@@ -1,0 +1,111 @@
+// Package folder lists the pictures in a folder in the order Finder shows
+// them, for moving through them one by one.
+package folder
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Folder is the pictures in a directory, by name, sorted with Less.
+type Folder struct {
+	Dir   string
+	Names []string
+}
+
+// Len returns how many pictures f has.
+func (f Folder) Len() int { return len(f.Names) }
+
+// Path returns the path of the i-th picture.
+func (f Folder) Path(i int) string { return filepath.Join(f.Dir, f.Names[i]) }
+
+// Index returns the index of the picture named name, or -1.
+func (f Folder) Index(name string) int {
+	i, ok := slices.BinarySearchFunc(f.Names, name, compare)
+	if !ok {
+		return -1
+	}
+	return i
+}
+
+// Without returns f without the picture named name, as after it is
+// trashed.
+func (f Folder) Without(name string) Folder {
+	i := f.Index(name)
+	if i < 0 {
+		return f
+	}
+	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1)}
+}
+
+// Read lists the pictures Supported finds in dir, leaving out hidden
+// files and folders.
+func Read(dir string) (Folder, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return Folder{}, err
+	}
+	f := Folder{Dir: dir}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !Supported(name) || !isFile(dir, e) {
+			continue
+		}
+		f.Names = append(f.Names, name)
+	}
+	slices.SortFunc(f.Names, compare)
+	return f, nil
+}
+
+// isFile says whether e is a regular file, or a link to one.
+func isFile(dir string, e fs.DirEntry) bool {
+	switch t := e.Type(); {
+	case t.IsRegular():
+		return true
+	case t&fs.ModeSymlink != 0:
+		info, err := os.Stat(filepath.Join(dir, e.Name()))
+		return err == nil && info.Mode().IsRegular()
+	}
+	return false
+}
+
+// ErrNoPictures is Open's error for a folder with no pictures in it.
+var ErrNoPictures = errors.New("folder: no pictures")
+
+// Open reads the folder of what path names: for a file, its directory,
+// with the index of the file in it, which is kept even when its name is
+// not one Supported knows, since the user chose it; for a directory, the
+// directory itself and its first picture.
+func Open(path string) (Folder, int, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return Folder{}, 0, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return Folder{}, 0, err
+	}
+	if info.IsDir() {
+		f, err := Read(path)
+		if err == nil && f.Len() == 0 {
+			err = ErrNoPictures
+		}
+		return f, 0, err
+	}
+	dir, name := filepath.Split(path)
+	dir = filepath.Clean(dir)
+	f, err := Read(dir)
+	if err != nil {
+		// A folder the app may not list still shows the file itself.
+		return Folder{Dir: dir, Names: []string{name}}, 0, nil
+	}
+	i, ok := slices.BinarySearchFunc(f.Names, name, compare)
+	if !ok {
+		f.Names = slices.Insert(f.Names, i, name)
+	}
+	return f, i, nil
+}

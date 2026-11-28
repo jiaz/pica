@@ -1,0 +1,196 @@
+# Pica requirements
+
+Pica is a small, fast photo viewer: double-click a photo and it is on screen at once, arrow keys move
+through the folder, and nothing else gets in the way. It shows pictures and never edits them.
+
+It is built with [NSGo](https://github.com/nsgo-dev/nsgo), so each platform draws it with its own
+native views and one Go code base builds every target.
+
+## Phases
+
+| Phase | What it is |
+| --- | --- |
+| v1 | The everyday viewer below, polished on macOS. |
+| v2 | Culling for photographers: full RAW decoding, star ratings and pick/reject flags, two photos side by side with zoom kept in sync, a histogram. Planned in GitHub Issues, not in v1. |
+
+## Platforms
+
+- **macOS** is the only platform built for now: every feature and performance target is checked on
+  it.
+- **Windows and Linux** only have to compile, which CI checks on every change; they aren't tested.
+  They show what NSGo's decoders read there (JPEG, PNG, GIF, WebP, SVG).
+- Phones and the web are out of v1's scope.
+
+## Formats
+
+Pictures decode with the system's decoders, so the app stays small and gets hardware decoding and
+color management for free.
+
+| Format | macOS (ImageIO) |
+| --- | --- |
+| JPEG, PNG, GIF, WebP | Yes |
+| Animated GIF, animated WebP, APNG | Plays |
+| HEIC/HEIF, AVIF | Yes |
+| TIFF, BMP | Yes |
+| RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG) | Yes |
+| SVG | Yes |
+
+- Camera RAW files show the JPEG preview their camera embedded, which is ready at once, where it
+  is large enough to stand in for the RAW (2560 pixels on its long side), as for Nikon, Fujifilm and
+  iPhone DNG files. The TIFF-based formats (NEF, ARW, CR2, PEF and others) always show their preview,
+  however large: ImageIO misreads them from their bytes alone, which is how NSGo hands them over.
+  Sony's preview is 1616×1080, so ARW files show at that size. Canon CR3, Olympus ORF and Panasonic RW2
+  decode with ImageIO. Full RAW decoding is v2's.
+- Photos turn upright as their EXIF orientation says.
+- An embedded color profile (Display P3 from an iPhone, Adobe RGB) is honored, so colors match
+  Preview's.
+
+## v1 features
+
+### Opening
+
+- Double-click in Finder (Pica registers the formats above as a viewer), Open With, drag onto the
+  window or the Dock icon, File > Open (a photo) or File > Open Folder…, both also buttons in the
+  empty window, and `open -a Pica photo.jpg` from a terminal.
+- When launched without a photo or folder, Pica follows its startup setting: **Last opened folder**
+  (the default; falls back to the empty window on first launch or if the folder was moved),
+  **Default folder** (the system Pictures folder by default, customizable to any folder), or
+  **Empty window**. Opening a photo or folder from Finder or the command line always opens it
+  directly.
+- Opening a folder shows its first photo.
+- Opening a photo makes its folder the set to move through, sorted by name as Finder sorts it
+  (case-insensitive, numbers by value: `IMG_2` before `IMG_10`).
+- The window's title metadata tracks the file's name (or the browsed folder's name when it holds
+  no photos) for the Window menu and Mission Control; on desktop the system title bar is hidden so
+  content and the sidebar run edge-to-edge under the window controls, and the window opens at its
+  last size. On Windows, full-height Windows 11 caption buttons (`36 pt`) sit flush at the top-right
+  over a soft top gradient scrim on photos (leaving the photo edge-to-edge without letterboxing),
+  and the info panel insets its top content clear of them.
+
+### Viewing
+
+- The photo fits the window on a dark background, never upscaled past 100% when fitting.
+- ← / → (and Space / Shift+Space) go to the next and previous photo; Home / End to the first and last.
+- The two photos on each side of the current one are decoded ahead, so moving to them shows no blank
+  frame.
+- Animated pictures play.
+
+### Zoom and pan
+
+- Fit to window and actual size (100%, one image pixel per screen pixel): `0` fits, `1` shows actual
+  size, double-click toggles between them at the clicked point. Moving to another photo fits it.
+- Trackpad pinch and Command+scroll zoom around the pointer; `+` / `-` (and Command+`+` / `-`) zoom
+  in steps. Zoom ranges from the fit to 1600%; zooming out to the fit fits again, following the
+  window's size.
+- When zoomed in, drag or two-finger scroll pans, kept inside the photo's edges.
+- Zoomed-in photos decode at the resolution shown, so 100% is sharp.
+
+### Actions
+
+- Rotate the view left or right (`[` / `]`); the file is not changed.
+- Full screen (`F`, or the green button), Escape leaves it.
+- Move to Trash (Command+Delete) and go to the next photo.
+- Show in Finder (Explorer, the file manager), and Copy (Command+C): on macOS the file and its image
+  data, so Finder pastes a copy and other apps paste the picture; elsewhere JPEG, PNG, GIF and WebP
+  as an image.
+
+### Info panel
+
+`I` shows and hides a side panel with what the file says about itself:
+
+- File: name, folder, size on disk, pixel dimensions, format, color profile (the embedded ICC
+  profile's name, or the color space a HEIC, AVIF or PNG names).
+- Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
+  flash.
+- When: date taken (with its time zone when the file has one).
+- Where: GPS coordinates when present.
+
+### Filmstrip
+
+`T` shows and hides a strip of thumbnails of the folder along the bottom: the current photo is
+selected and kept in view, and clicking another goes to it.
+
+### Folder grid
+
+`G` shows the whole folder as a grid of thumbnails with the current photo selected; arrow keys move
+the selection, Return or a double-click opens one, and `G` or Escape goes back to the photo.
+Thumbnails load only as they scroll into view.
+
+### Folder browsing
+
+- `B` (or Command+`B`, or the circular glass sidebar toggle button—placed at the top-right of the
+  sidebar header beside the window controls when open, and floating beside the window controls when
+  closed, like macOS Photos) toggles a collapsible full-height left **Folders** sidebar (remembered
+  between runs, using macOS sidebar vibrancy) in both single-photo and grid modes. It places quick
+  **Places** (Pictures, Desktop, Downloads) fixed at the top, followed by **Navigation** (with an
+  Open Folder button), a pinned parent folder row, and an independently scrollable list of sibling
+  folders nested under the parent in Finder's natural order, with the current folder highlighted and
+  its immediate subfolders indented beneath it.
+- Even with the sidebar closed, Command+↑ opens the parent folder, Command+Option+← / → switches to
+  the previous or next sibling folder (also in the Go menu), and the top-left navigation menu offers
+  Parent Folder, Previous/Next Folder, and Sibling Folders / Subfolders submenus.
+- Navigating into a folder that contains no photos directly keeps the folder open in the sidebar and
+  navigation bar and shows a quiet empty-state message with an icon on the stage.
+- Neighbor directories are read lazily off the main thread only when browsing UI is open, keeping
+  cold double-click launch latency unaffected.
+
+### Settings
+
+- Command+`,` (or Pica > Settings…, or Settings… in the navigation and context menus) opens a
+  standalone Settings window on macOS (falling back to an in-window dialog where secondary windows
+  are unavailable).
+- **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
+  by default, with Choose… and Pictures reset), or Empty window.
+- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, and Info panel.
+
+### Floating toolbar and menus
+
+So users never have to remember keyboard shortcuts, Pica splits view navigation and photo actions
+into two floating glass pills plus matching menus:
+
+- **Top-left sidebar toggle & navigation pill**: anchored along the unified top bar in the same
+  vertical alignment as the window controls. The circular glass Folders sidebar toggle (`B`) lives
+  at the top-right of the sidebar header while open, and floats right beside the window controls
+  while closed (staying visible in windowed mode, including on an empty window, and auto-hiding
+  with the HUD in full screen). Beside it, the floating navigation & view pill stays in the exact
+  same position across single-photo and grid modes, holding a segmented Single Photo / All Photos
+  switcher (`G`) and a folder and position button (`Folder · 3 / 24` in photo view,
+  `Folder · 24 photos` in grid view) that opens a Navigation & View menu (Parent Folder,
+  Previous/Next Folder, Sibling Folders, Subfolders, Single Photo, All Photos, Folders Sidebar,
+  Filmstrip, Show Info, Full Screen, Keep Toolbar Visible, First/Last Photo, Open, Open Folder,
+  Settings).
+- **Bottom photo toolbar**: centered near the bottom of the photo stage (centered under the photo
+  when the info panel is open, and above the filmstrip when it is open). It holds previous/next
+  navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, quick toggles for filmstrip
+  and info, and a photo actions menu (`•••`) with Copy, Show in Finder, Keep Toolbar Visible, and
+  Move to Trash. Narrow windows fold rotate into `•••` so the bar never overflows.
+- Tooltips on buttons and rows in the menus show their keyboard shortcuts.
+- In single-photo view, both floating pills fade in together on pointer movement over the stage and
+  fade out after 2 seconds of stillness (leaving zero timers running while idle), stay visible
+  while either pill is hovered, focused, or has a menu open, and can be pinned visible via Keep
+  Toolbar Visible (remembered between runs, also in the View menu). In grid view, the top-left
+  navigation pill stays visible and no bottom bar is shown.
+- Right-clicking the stage opens a context menu for the photo's actions (or Open / Open Folder when
+  empty).
+
+## Performance targets
+
+Measured on an Apple silicon Mac with a 24-megapixel JPEG unless stated. `TestPerformanceOnMac`
+measures what a test inside the app can (`go tool nsgo test -target macos -run
+TestPerformanceOnMac`, 60 JPEGs of 6016×4000 in a 1200×800 window); the last column is its result on
+an M5 Pro on 2026-11-26.
+
+| What | Target | Measured |
+| --- | --- | --- |
+| Launch from a double-click to the photo on screen | ≤ 300 ms | 275–304 ms (median 280) from the process's start, launched by `open -a` on an Apple silicon Mac (Apple M6) with a 4500×3000 JPEG; 220–236 ms when the executable runs directly. Of that, NSGo's start (main to the window's root) is 150 ms, and LaunchServices adds 40–60 ms before main |
+| Next or previous photo when it was decoded ahead | ≤ one frame (16 ms) | decoded 260–290 ms before moving to it, so moving only changes which photo shows |
+| Next or previous photo when it was not (a jump) | ≤ 150 ms | 51–64 ms |
+| CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
+| Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
+| Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
+| Download size (macOS) | ≤ 15 MB | 13.2 MB app, about 4 MB disk image |
+
+## Not in v1
+
+Editing of any kind (crop, adjust, metadata), libraries, albums or catalogs, cloud sync, sharing to
+services, printing, slideshows (an issue), and the v2 culling features.

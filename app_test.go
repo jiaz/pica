@@ -1,0 +1,316 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+)
+
+// TestMain gives the platform the main thread under nsgo test -target.
+func TestMain(m *testing.M) { nsgotest.Main(m) }
+
+// photos writes PNGs of the given sizes into a new folder, named a.png,
+// b.png and so on, and returns the folder. Headless, app's platform reads
+// the sizes it is given rather than the files.
+func photos(t *testing.T, app *nsgotest.App, sizes ...image.Point) string {
+	t.Helper()
+	dir := t.TempDir()
+	if app.ImageSizes == nil {
+		app.ImageSizes = map[string]core.Size{}
+	}
+	for i, s := range sizes {
+		img := image.NewRGBA(image.Rect(0, 0, s.X, s.Y))
+		for p := range len(img.Pix) / 4 {
+			img.Pix[p*4], img.Pix[p*4+3] = uint8(40*i), 255
+		}
+		img.Set(0, 0, color.White)
+		path := filepath.Join(dir, string(rune('a'+i))+".png")
+		app.ImageSizes[fileURL(path)] = core.Size{Width: core.Points(s.X), Height: core.Points(s.Y)}
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	return dir
+}
+
+// shown waits until photo name is the one on screen. Headless, where
+// nothing decodes, it first reports the photo's picture loaded, as a
+// platform does once it decodes it: until then the photo before it stays.
+func shown(t *testing.T, app *nsgotest.App, name string) {
+	t.Helper()
+	if nsgotest.Target() == "" {
+		app.WaitFor("id:photo:"+name, 2*time.Second)
+		load(app, name)
+	}
+	app.WaitUntil(2*time.Second, func() bool {
+		v := app.Query("id:photo:" + name)
+		return len(v) == 1 && v[0].Style.Opacity == 1
+	})
+}
+
+// load reports photo name's picture loaded, as the platform does once it
+// decodes it; headless nothing decodes.
+func load(app *nsgotest.App, name string) {
+	size := core.Size{Width: 10, Height: 10}
+	for uri, s := range app.ImageSizes {
+		if strings.HasSuffix(uri, "/"+name) {
+			size = s
+		}
+	}
+	app.Load("id:photo:"+name, size)
+}
+
+func TestEmptyWindowOffersToOpen(t *testing.T) {
+	app := nsgotest.Start(t, Root)
+	app.Surface("title:Pica")
+	app.Find("text:Open a photo")
+	app.Find("role:button Open…")
+	app.Find("role:button Open Folder…")
+}
+
+func TestOpenFolderShowsItsFirstPhoto(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("a real platform shows its own folder picker, which the test can't answer")
+	}
+	app := nsgotest.Start(t, Root)
+	dir := photos(t, app, image.Pt(400, 300), image.Pt(300, 400))
+	app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
+		return []core.Directory{{Name: filepath.Base(dir), Path: dir}}
+	}
+	app.Press("role:button Open Folder…")
+	shown(t, app, "a.png")
+	if n := len(app.DirectoryPicks); n != 1 {
+		t.Fatalf("folder picks = %d, want 1", n)
+	}
+}
+
+func TestDroppedPhotoShowsFittedAndArrowsMoveThroughFolder(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	dir := photos(t, app, image.Pt(800, 400), image.Pt(400, 800), image.Pt(100, 50), image.Pt(60, 60))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "b.png")))
+	// It mounts at once to decode, hidden, at the stage's size.
+	if v := app.WaitFor("id:photo:b.png", time.Second); v.Style.Opacity != 0 || v.Frame.Size.Width != 400 {
+		t.Fatalf("b.png before its picture loaded: opacity %v, frame %+v; want hidden at the stage's size", v.Style.Opacity, v.Frame)
+	}
+	if app.Exists("id:photo:a.png") {
+		t.Fatal("a neighbor mounted before the photo loaded")
+	}
+	load(app, "b.png")
+
+	// A tall photo fits the window's height, centered across it.
+	f := app.Find("id:photo:b.png").Frame
+	if f.Size.Height != 400 || f.Size.Width != 200 || f.Origin.X != 100 {
+		t.Fatalf("b.png's frame = %+v, want 200×400 at x 100", f)
+	}
+	// Once it shows, its neighbors are laid out under it, hidden.
+	if v := app.WaitFor("id:photo:a.png", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("a.png's opacity = %v, want 0", v.Style.Opacity)
+	}
+
+	app.Surface("title:b.png") // the window's title is the photo's name
+
+	app.Key("right")
+	shown(t, app, "c.png")
+	app.Surface("title:c.png")
+	app.Key("end")
+	shown(t, app, "d.png")
+	app.Key("right") // the last photo stays
+	shown(t, app, "d.png")
+	app.Key("home")
+	shown(t, app, "a.png")
+	app.Key("space")
+	shown(t, app, "b.png")
+	app.Key("shift+space")
+	shown(t, app, "a.png")
+}
+
+func TestPhotosAreNeverBlownUpWhenFitting(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	dir := photos(t, app, image.Pt(100, 50))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	f := app.Find("id:photo:a.png").Frame
+	// One photo pixel per screen pixel at most: at most 100 points wide
+	// at 1x, 50 at 2x.
+	if f.Size.Width > 100 || f.Size.Width*2 != f.Size.Height*4 {
+		t.Fatalf("a.png's frame = %+v, want at most 100×50 and 2:1", f)
+	}
+}
+
+func TestOnlyTheCurrentPhotoAndItsNeighborsStayMounted(t *testing.T) {
+	app := nsgotest.Start(t, Root)
+	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	load(app, "a.png")
+	app.WaitFor("id:photo:c.png", time.Second)
+	if app.Exists("id:photo:d.png") {
+		t.Fatal("d.png is mounted three photos away from a.png")
+	}
+	app.Key("end")
+	shown(t, app, "f.png")
+	app.WaitForGone("id:photo:a.png", time.Second)
+}
+
+func TestFolderWithoutPhotosSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	app := nsgotest.Start(t, Root)
+	app.DropFiles("id:stage", fileURL(dir))
+	app.WaitFor("text:There are no photos in “"+filepath.Base(dir)+"”.", time.Second)
+}
+
+func TestBrokenPhotoSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "broken.jpg"), []byte("not a jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := nsgotest.Start(t, Root)
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "broken.jpg")))
+	// Headless nothing decodes: report the load of no picture.
+	app.WaitFor("id:photo:broken.jpg", time.Second)
+	app.Load("id:photo:broken.jpg", core.Size{})
+	app.WaitFor("text:Pica can't show “broken.jpg”.", 2*time.Second)
+}
+
+func TestFirstPathSkipsFlags(t *testing.T) {
+	dir := t.TempDir()
+	if got := firstPath([]string{"-NSDocumentRevisionsDebugMode", "YES", "--nsgo-lang=en", dir}); got != dir {
+		t.Fatalf("firstPath = %q, want %q", got, dir)
+	}
+	if got := firstPath([]string{"-flag", "/no/such/file"}); got != "" {
+		t.Fatalf("firstPath = %q, want none", got)
+	}
+}
+
+func TestFileURLRoundTrips(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a photo #1.jpg")
+	if got := pathOf(fileURL(p)); got != p {
+		t.Fatalf("pathOf(fileURL(%q)) = %q", p, got)
+	}
+}
+
+// frameOf returns where photo name shows in the stage.
+func frameOf(app *nsgotest.App, name string) core.Bounds {
+	return app.Find("id:photo:" + name).Frame
+}
+
+// zoomed opens a 2000×1000 photo a.png, with b.png after it, in a
+// 400×400 window, fitted at 400×200.
+func zoomed(t *testing.T) *nsgotest.App {
+	t.Helper()
+	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	dir := photos(t, app, image.Pt(2000, 1000), image.Pt(2000, 1000))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	if f := frameOf(app, "a.png"); f.Size.Width != 400 || f.Size.Height != 200 {
+		t.Fatalf("fitted frame = %+v, want 400×200", f)
+	}
+	return app
+}
+
+func fitted(t *testing.T, app *nsgotest.App, name string) {
+	t.Helper()
+	if f := frameOf(app, name); f.Size.Width != 400 || f.Origin.X != 0 || f.Origin.Y != 100 {
+		t.Fatalf("%s's frame = %+v, want fitted at 400×200", name, f)
+	}
+}
+
+func TestZoomKeysAndDoubleClick(t *testing.T) {
+	app := zoomed(t)
+	ratio := float32(app.Find("id:stage").Frame.Size.Width) / 400 // 1 headless
+	_ = ratio
+
+	app.Key("1")
+	actual := frameOf(app, "a.png")
+	if actual.Size.Width <= 400 || actual.Size.Width != 2*actual.Size.Height || actual.Origin.X != (400-actual.Size.Width)/2 {
+		t.Fatalf("actual size frame = %+v, want 2:1, wider than the window, centered", actual)
+	}
+	app.Key("0")
+	fitted(t, app, "a.png")
+
+	app.DoublePress("id:stage")
+	if f := frameOf(app, "a.png"); f.Size != actual.Size {
+		t.Fatalf("double click: frame = %+v, want actual size %+v", f, actual.Size)
+	}
+	app.DoublePress("id:stage")
+	fitted(t, app, "a.png")
+
+	app.Key("=")
+	if f := frameOf(app, "a.png"); f.Size.Width <= 400 {
+		t.Fatalf("zoom in: frame = %+v, want wider than the fit", f)
+	}
+	app.Key("-")
+	fitted(t, app, "a.png")
+
+	// The next photo shows fitted, whatever the last one's zoom.
+	app.Key("1")
+	app.Key("right")
+	shown(t, app, "b.png")
+	fitted(t, app, "b.png")
+}
+
+func TestPinchZoomsAroundTheFingersAndDragPans(t *testing.T) {
+	app := zoomed(t)
+	app.Pinch("id:stage", 1.5, 2)
+	f := frameOf(app, "a.png")
+	if f.Size.Width != 800 || f.Origin.X != -200 || f.Origin.Y != 0 {
+		t.Fatalf("pinched to 2x at the center: frame = %+v, want 800×400 at -200, 0", f)
+	}
+	app.Pan("id:stage", core.Point{X: 50}, core.Point{X: 100})
+	if f := frameOf(app, "a.png"); f.Origin.X != -100 {
+		t.Fatalf("dragged right 100: frame = %+v, want x -100", f)
+	}
+	app.Pan("id:stage", core.Point{X: 1000})
+	if f := frameOf(app, "a.png"); f.Origin.X != 0 {
+		t.Fatalf("dragged far right: frame = %+v, want x 0, no gap", f)
+	}
+	app.Pinch("id:stage", 0.5, 0.2)
+	fitted(t, app, "a.png")
+}
+
+func TestCommandScrollZoomsAndScrollPans(t *testing.T) {
+	app := zoomed(t)
+	app.Wheel("id:stage", core.Point{Y: 40}, core.Modifiers{})
+	fitted(t, app, "a.png") // a fitted photo doesn't scroll
+
+	app.Wheel("id:stage", core.Point{Y: 200}, core.Modifiers{Platform: true})
+	f := frameOf(app, "a.png")
+	if f.Size.Width <= 400 {
+		t.Fatalf("Command+scroll: frame = %+v, want zoomed in", f)
+	}
+	app.Wheel("id:stage", core.Point{X: -30}, core.Modifiers{})
+	if g := frameOf(app, "a.png"); g.Origin.X != f.Origin.X-30 {
+		t.Fatalf("scroll left 30: x = %v, want %v", g.Origin.X, f.Origin.X-30)
+	}
+	app.Wheel("id:stage", core.Point{Y: -1000}, core.Modifiers{Platform: true})
+	fitted(t, app, "a.png")
+}
+
+func TestJumpKeepsTheLastPhotoUntilTheNextDecodes(t *testing.T) {
+	app := folderOf(t, 10, 400, 400) // a.png shows
+	app.Key("end")
+	// j.png is mounted to decode, hidden; a.png stays on screen.
+	if v := app.WaitFor("id:photo:j.png", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("j.png shows before its picture loaded (opacity %v)", v.Style.Opacity)
+	}
+	if v := app.Find("id:photo:a.png"); v.Style.Opacity != 1 {
+		t.Fatalf("a.png left the screen before j.png could show (opacity %v)", v.Style.Opacity)
+	}
+	app.Surface("title:j.png")
+	load(app, "j.png")
+	shown(t, app, "j.png")
+	app.WaitForGone("id:photo:a.png", time.Second)
+}

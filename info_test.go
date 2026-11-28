@@ -1,0 +1,75 @@
+package main
+
+import (
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/exiftest"
+)
+
+func TestInfoPanelSaysWhatThePhotoSays(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(800, 600))
+	path, err := exiftest.PhoneJPEG(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.ImageSizes = map[string]core.Size{fileURL(path): {Width: 4032, Height: 3024}}
+	app.DropFiles("id:stage", fileURL(path))
+	shown(t, app, "IMG_0001.jpg")
+	if app.Exists("id:info") {
+		t.Fatal("the info panel shows before it's asked for")
+	}
+	fit := frameOf(app, "IMG_0001.jpg")
+
+	app.Key("i")
+	app.WaitFor("text:Apple iPhone 15 Pro", time.Second)
+	for _, want := range []string{
+		"IMG_0001.jpg", filepath.Dir(path), "4032 × 3024 (12.2 MP)", "JPG", "Color profile", "Display P3",
+		"50 mm (75 mm in 35 mm)", "ƒ/1.8", "1/125 s", "200", "−2/3 EV", "Did not fire",
+		"November 20, 2026", "UTC−08:00", "47.6100° N, 122.2000° W",
+	} {
+		if !strings.Contains(strings.Join(app.Texts(), "\n"), want) {
+			t.Errorf("the panel doesn't say %q:\n%s", want, strings.Join(app.Texts(), "\n"))
+		}
+	}
+	// The photo fits the room left beside the panel.
+	if f := frameOf(app, "IMG_0001.jpg"); f.Size.Width >= fit.Size.Width || f.Origin.X+f.Size.Width > 800-infoWidth {
+		t.Fatalf("photo's frame beside the panel = %+v, before %+v", f, fit)
+	}
+	app.Key("i")
+	app.WaitForGone("id:info", time.Second)
+}
+
+func TestInfoPanelFollowsThePhoto(t *testing.T) {
+	app := nsgotest.Start(t, Root)
+	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	app.Key("i")
+	app.WaitFor("id:info", time.Second)
+	app.Key("right")
+	app.WaitFor("id:info-name", time.Second)
+	if got := app.Find("id:info-name").Text; got != "b.png" {
+		t.Fatalf("the panel names %q, want b.png", got)
+	}
+}
+
+func TestHomeAbbreviated(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip(err)
+	}
+	if got := homeAbbreviated(filepath.Join(home, "Pictures", "Trip")); got != filepath.Join("~", "Pictures", "Trip") {
+		t.Fatalf("homeAbbreviated = %q", got)
+	}
+	if got := homeAbbreviated(home + "x"); got != home+"x" {
+		t.Fatalf("homeAbbreviated(%q) = %q, want it unchanged", home+"x", got)
+	}
+}

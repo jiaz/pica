@@ -1,0 +1,92 @@
+# AGENTS.md
+
+Pica is a small, fast native photo viewer written in Go with [NSGo](https://github.com/nsgo-dev/nsgo):
+Go runs the logic, the reactive graph and layout, and each platform draws with its own views.
+**[docs/requirements.md](docs/requirements.md) is what it must do and how fast**; read it before
+changing behavior, and change it in the same PR when a decision changes.
+
+## Platforms
+
+**Pica is built for macOS only, for now.** Windows and Linux only have to compile: CI vets them
+(`go tool nsgo check -target macos_arm64,windows_x64,linux_x64`), and that is all. Don't test them,
+run them, or build features or fixes for them; keep platform-specific code behind build tags so
+they keep compiling.
+
+## NSGo
+
+- NSGo is early and its API changes between releases. The version is pinned in `go.mod` (the
+  `require` and the `tool` lines). Read the pinned source, not memory or `main`'s docs, before using
+  an API: `go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo` holds `docs/public/en`,
+  `docs/architecture` (how each backend does it), `examples/` and `skills/nsgo/SKILL.md`.
+- Run everything through the tool, never `go build`, `go vet`, `go test` or `go run` directly: it
+  generates the catalogs and vets every target's build tags.
+- **No cgo and no hand-written C.** Reach system APIs through NSGo's services first, then purego or
+  `syscall`. NSGo rejects app packages with cgo files.
+- On macOS, NSGo decodes images with ImageIO at the size the image view shows them
+  (`internal/platform/apple/image.go`), and decodes again when the view grows past 1.25 times that.
+  Pica relies on it: a photo's view mounts at once, hidden, at the stage's size (its fitted size),
+  so decoding starts without first reading its size; its load reports its upright pixel size, which
+  lays it out, and it shows then. Fitting decodes small and fast, and zooming in makes it sharp.
+  Windows and Linux decode in Go (JPEG, PNG, GIF, WebP, SVG).
+- NSGo hands ImageIO a file's bytes without its type, so ImageIO reads the TIFF-based camera RAW
+  formats (NEF, ARW, CR2, …) as plain TIFF: a thumbnail, or nothing. Pica shows RAW files by their
+  embedded JPEG preview instead (`internal/rawpreview`, `sources.go`).
+- NSGo matches a key binding by the character the current keyboard layout types for the key
+  (`keyName` in `internal/platform/macos/macos.go`), so punctuation can differ by layout: Pinyin's
+  types `【` and `】` for `[` and `]`. Bind such layouts' characters too, and check a new punctuation
+  key in a real window (`nsgo test -target macos`), where headless tests can't tell.
+- Every user-visible word lives in `locales/` (ICU MessageFormat YAML) and is reached through the
+  generated functions, never a string literal.
+
+## Layout
+
+- `app.go`: `main` and the root view. Beside it in package `main`: `viewer.go` (opening, the folder,
+  the stage, decoding ahead), `zoom.go` (zoom and pan gestures), `actions.go` (rotate, full screen,
+  Trash, reveal, copy), `info.go` (the info panel), `thumbs.go` (filmstrip and grid), `folders.go`
+  (folder sidebar and parent/sibling/subfolder navigation), `settings.go` (Settings window and
+  startup folder), `toolbar.go` (floating HUD pills and menus), `window.go` (the window's frame
+  between runs).
+- `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
+- `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
+- `sources.go`: what each photo's views show; `internal/rawpreview`: the JPEG a camera embedded
+  in a RAW file, turned upright.
+- `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
+  file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
+  builds ICC profiles.
+- `assets/AppIcon.icns`: the app icon, a pixel-art magpie (Pica pica), which NSGo packs into the
+  macOS app as is. `assets/Icon.png` is its 1024-pixel image, which the other targets take; replace
+  the two together (`iconutil -c iconset` extracts the PNG from the `.icns`).
+- Pure logic goes in `internal/` packages with plain `testing` tests; UI behavior is tested with
+  `nsgotest` (headless, as a user acts: press, type, read what shows). Headless, nothing decodes:
+  report a picture's load with `app.Load` (the tests' `load` and `shown` helpers pass the size
+  `photos` registered in `app.ImageSizes`), or its failure with a load of no pixels.
+- `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
+  decoding HEIC, sharp zoom, and the performance targets of `docs/requirements.md`, whose results
+  are written there.
+
+## Commands
+
+```sh
+go tool nsgo dev .                                   # run with hot reload (opens a window)
+gofmt -l $(git ls-files '*.go')                      # CI fails on unformatted files
+go tool nsgo check                                   # vet the host target
+go tool nsgo check -target macos_arm64,windows_x64,linux_x64   # vet what CI vets
+go tool nsgo test                                    # headless tests, every package
+go tool nsgo test -target macos                      # the same tests in real windows, without taking focus
+go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
+go tool nsgo build                                   # dist/: the .app, installers in dist/releases
+```
+
+`nsgo test -target macos` windows take only the test's input and don't activate the app, so they
+don't disturb the desktop; `app.Screenshot("name")` saves to `.nsgo/test/screenshots/`.
+
+## Git workflow
+
+- Work on a branch, never on `main`: `<kind>-<slug>` with kind `feat`, `fix`, `perf`, `refactor`,
+  `chore`, `docs` or `ci`. Stage explicit paths, never `git add -A` or `git add .`.
+- One concern per PR, small enough to read in one sitting. Title `<kind>(<area>): <what it does>`
+  (area: `viewer`, `zoom`, `info`, `thumbs`, `files`, `build`, `ci`, `docs`); the description says
+  what changed and why, how it was verified, and has screenshots when what the window shows changes.
+- Merge once CI checks pass on the head commit; merge `origin/main` into the branch first if it
+  moved. Releases and tags only when asked.
+- Work left for later goes into a GitHub issue with enough context to pick it up.

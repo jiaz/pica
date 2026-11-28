@@ -1,0 +1,122 @@
+appName: Pica
+
+emptyTitle: Open a photo
+emptyHint: Drop a photo or a folder here.
+openButton: Open…
+openFolderButton: Open Folder…
+pickerTitle: Choose a photo
+folderPickerTitle: Choose a folder of photos
+
+cannotShow: Pica can't show “{name}”.
+cannotOpen: Pica can't open “{name}”.
+noPictures: There are no photos in “{name}”.
+cannotTrash: Pica couldn't move “{name}” to the Trash.
+ok: OK
+
+menuFile: File
+menuOpen: Open…
+menuOpenFolder: Open Folder…
+menuEdit: Edit
+menuView: View
+menuActualSize: Actual Size
+menuFit: Zoom to Fit
+menuZoomIn: Zoom In
+menuZoomOut: Zoom Out
+menuPhoto: Photo
+menuRotateLeft: Rotate Left
+menuRotateRight: Rotate Right
+menuShowInFinder: Show in Finder
+menuShowInExplorer: Show in Explorer
+menuShowInFolder: Show in Folder
+menuTrash: Move to Trash
+menuShowInfo: Show Info
+menuSinglePhoto: Single Photo
+menuGrid: All Photos
+menuFilmstrip: Filmstrip
+menuKeepToolbar: Keep Toolbar Visible
+menuFullScreen: Full Screen
+menuExitFullScreen: Exit Full Screen
+menuCopy: Copy
+gridLabel: Photos in this folder
+gridCount: "{count, plural, one {# photo} other {# photos}}"
+navLabel: Navigation and view
+toolbarLabel: Photo controls
+toolbarMore: Photo Actions
+toolbarPosition: "{current} / {total}"
+toolbarFit: Fit
+toolbarPercent: "{percent}%"
+toolbarShortcut: "{label}  {key}"
+
+infoFile: FILE
+infoFolder: Folder
+infoSize: Size
+infoDimensions: Dimensions
+infoPixels: "{w} × {h} ({mp} MP)"
+infoPreviewPixels: "{w} × {h} (the camera's preview)"
+infoFormat: Format
+infoColorProfile: Color profile
+infoCameraSection: CAMERA
+infoCamera: Camera
+infoLens: Lens
+infoFocalLength: Focal length
+infoMillimeters: "{mm} mm"
+infoFocal35: "{mm} mm ({mm35} mm in 35 mm)"
+infoAperture: Aperture
+infoShutter: Shutter
+infoSeconds: "{s} s"
+infoISO: ISO
+infoExposureBias: Exposure
+infoEV: "{ev} EV"
+infoFlash: Flash
+infoFlashFired: Fired
+infoFlashNotFired: Did not fire
+infoTakenSection: TAKEN
+infoTaken: Date
+infoLocation: Location
+menuGo: Go
+menuNext: Next Photo
+menuPrevious: Previous Photo
+menuFirst: First Photo
+menuLast: Last Photo
+menuParentFolder: Parent Folder
+menuPrevFolder: Previous Folder
+menuNextFolder: Next Folder
+menuFoldersSidebar: Folders Sidebar
+menuSettings: Settings…
+menuWindow: Window
+
+sidebarTitle: Folders
+sidebarParent: Parent Folder
+sidebarParentName: "Up to {name}"
+sidebarPlaces: PLACES
+sidebarNavigation: NAVIGATION
+sidebarSiblings: Sibling Folders
+sidebarSubfolders: Subfolders
+sidebarBack: Back
+sidebarNoSubfolders: No subfolders
+sidebarPlacePictures: Pictures
+sidebarPlaceDesktop: Desktop
+sidebarPlaceDownloads: Downloads
+
+settingsTitle: Settings
+settingsStartupSection: When Pica opens
+settingsStartupFooter: Opening a photo or folder from Finder or the command line always opens it directly.
+settingsStartupLast: Last opened folder
+settingsStartupLastEmpty: Opens the empty window if none yet
+settingsStartupFolder: Default folder
+settingsStartupFolderHint: Pictures folder
+settingsStartupEmpty: Empty window
+settingsStartupEmptyDetail: Start with the Open a photo screen
+settingsChooseFolder: Choose…
+settingsUsePictures: Pictures
+settingsDefaultFolderPickerTitle: Choose a default startup folder
+settingsInterfaceSection: Interface
+settingsInterfaceSidebar: Folders sidebar
+settingsInterfaceSidebarDetail: Show the folder browser on the left
+settingsInterfaceToolbar: Keep toolbar visible
+settingsInterfaceToolbarDetail: Keep floating controls visible instead of fading out
+settingsInterfaceFilmstrip: Filmstrip
+settingsInterfaceFilmstripDetail: Show thumbnail strip along the bottom
+settingsInterfaceInfo: Info panel
+settingsInterfaceInfoDetail: Show photo details panel on the right
+settingsClose: Done

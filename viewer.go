@@ -1,0 +1,655 @@
+package main
+
+import (
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+
+	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/viewport"
+	"github.com/jiaz/pica/locales"
+)
+
+// ahead is how many photos on each side of the current one stay decoded,
+// so moving to them shows them at once.
+const ahead = 2
+
+// onPhotoLoad, when set, hears each photo's view finish loading its
+// picture, on the engine goroutine: the performance test times it.
+var onPhotoLoad func(path string)
+
+// notice is what shows instead of a photo: nothing, or why there is none.
+type notice struct {
+	kind noticeKind
+	name string
+}
+
+type noticeKind uint8
+
+const (
+	noticeNone noticeKind = iota
+	noticeCannotOpen
+	noticeNoPictures
+)
+
+// viewer shows one photo of a folder at a time, fitted to the window or
+// zoomed, with its neighbors decoded ahead under it, fitted.
+type viewer struct {
+	cx     *core.Scope
+	folder *core.Signal[*folder.Folder] // nil until a photo opens
+	dir    *core.Signal[string]         // current browsed directory, even if it has no photos
+	index  *core.Signal[int]
+	notice *core.Signal[notice]
+	stage  *core.Signal[viewport.Size] // the room photos show in
+	zoom   *core.Signal[viewport.View] // the current photo's; fitted again for each photo
+
+	// gesture is the zoom a pinch or a drag began from, and stageDragging
+	// suppresses waking the floating toolbar during an active gesture.
+	gesture       viewport.View
+	stageDragging bool
+
+	// sizes are the upright pixel sizes of the photos whose pictures have
+	// loaded, as their loads said, and broken the ones that can't be
+	// shown; changes bumps when either changes. All three belong to the
+	// engine goroutine.
+	sizes   map[string]viewport.Size
+	broken  map[string]bool
+	changes *core.Signal[uint64]
+	// turns are the quarter turns clockwise each photo shows rotated by,
+	// for this run; changes bumps with them too.
+	turns map[string]int
+	// loaded are the photos whose views show their decoded picture.
+	loaded map[string]bool
+	// previous is the photo that showed before a move to one not decoded
+	// yet, which stays on screen until that one is: a jump never shows an
+	// empty stage. "" when there is none.
+	previous string
+	// firstLogged says the first photo's time to show was logged.
+	firstLogged bool
+	// src says what each photo's views show: a RAW's embedded preview.
+	src *sources
+
+	opening uint64 // the latest open, so an older one finishing late is dropped
+
+	// infoShown says whether the info panel shows, kept between runs;
+	// details are the photos' read for it, and detailsRead bumps as one
+	// is read.
+	infoShown    *core.Persisted[bool]
+	stripShown   *core.Persisted[bool] // the filmstrip, kept between runs
+	sidebarShown *core.Persisted[bool] // the folder sidebar, kept between runs
+	gridShown    *core.Signal[bool]
+	details      map[string]details
+	detailsRead  *core.Signal[uint64]
+
+	// Folder browsing and startup preferences.
+	neighbors     *core.Signal[folder.Neighbors]
+	neighborsGen  uint64
+	startupMode   *core.Persisted[string]
+	startupFolder *core.Persisted[string]
+	lastDir       *core.Persisted[string]
+	settingsModal *core.Signal[bool]
+
+	// Floating HUD state: toolbarPinned keeps both floating pills visible
+	// between runs; toolbarActive is transient pointer activity, held open
+	// while either pill is hovered, focused, or has a menu open.
+	toolbarPinned   *core.Persisted[bool]
+	toolbarActive   *core.Signal[bool]
+	toolbarHover    *core.Signal[bool]
+	navHover        *core.Signal[bool]
+	toolbarMenuOpen *core.Signal[bool]
+	navMenuOpen     *core.Signal[bool]
+	contextMenuOpen *core.Signal[bool]
+	toolbarFocused  *core.Signal[bool]
+	navFocused      *core.Signal[bool]
+	toolbarHideStop func() bool
+}
+
+func newViewer(cx *core.Scope) *viewer {
+	v := &viewer{
+		cx:     cx,
+		folder: core.NewSignal[*folder.Folder](cx, nil),
+		dir:    core.NewSignal(cx, ""),
+		index:  core.NewSignal(cx, 0),
+		notice: core.NewSignal(cx, notice{}),
+		stage:  core.NewSignal(cx, viewport.Size{}),
+		zoom:   core.NewSignal(cx, viewport.View{}),
+		sizes:  map[string]viewport.Size{},
+		broken: map[string]bool{},
+		turns:  map[string]int{},
+		loaded: map[string]bool{},
+		src:    newSources(cx),
+
+		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
+		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
+		sidebarShown:  core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
+		gridShown:     core.NewSignal(cx, false),
+		details:       map[string]details{},
+		detailsRead:   core.NewSignal(cx, uint64(0)),
+		changes:       core.NewSignal(cx, uint64(0)),
+		neighbors:     core.NewSignalFunc(cx, folder.Neighbors{}, nil),
+		startupMode:   core.NewPersisted(cx, "startup.mode", startupLast, core.PersistOptions{}),
+		startupFolder: core.NewPersisted(cx, "startup.folder", "", core.PersistOptions{}),
+		lastDir:       core.NewPersisted(cx, "startup.lastDir", "", core.PersistOptions{}),
+		settingsModal: core.NewSignal(cx, false),
+
+		toolbarPinned:   core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
+		toolbarActive:   core.NewSignal(cx, false),
+		toolbarHover:    core.NewSignal(cx, false),
+		navHover:        core.NewSignal(cx, false),
+		toolbarMenuOpen: core.NewSignal(cx, false),
+		navMenuOpen:     core.NewSignal(cx, false),
+		contextMenuOpen: core.NewSignal(cx, false),
+		toolbarFocused:  core.NewSignal(cx, false),
+		navFocused:      core.NewSignal(cx, false),
+	}
+	cx.Cleanup(v.cancelToolbarHide)
+	return v
+}
+
+// open shows the photo path names, with its folder to move through; a
+// folder opens at its first photo. The folder is read off the engine.
+func (v *viewer) open(path string) { v.openPath(path, false) }
+
+// openPath opens path; when quiet is true (used for automatic startup folders),
+// a missing or unreadable path leaves the empty screen without an error notice.
+func (v *viewer) openPath(path string, quiet bool) {
+	mark("open")
+	v.opening++
+	n := v.opening
+	go func() {
+		if quiet && !isExistingDir(path) {
+			return
+		}
+		// A file shows at once, alone, while its folder is listed, which
+		// takes a while for a large one.
+		alone := false
+		abs, absErr := filepath.Abs(path)
+		if absErr == nil {
+			if info, err := os.Stat(abs); err == nil && info.Mode().IsRegular() {
+				alone = true
+				f := folder.Folder{Dir: filepath.Dir(abs), Names: []string{filepath.Base(abs)}}
+				v.cx.Post(func() {
+					if n == v.opening {
+						v.show(&f, 0)
+					}
+				})
+			}
+		}
+		f, i, err := folder.Open(path)
+		v.cx.Post(func() {
+			if n != v.opening {
+				return
+			}
+			switch {
+			case err != nil && alone:
+				// The file shows alone; its folder can't be listed.
+			case errors.Is(err, folder.ErrNoPictures):
+				dir := path
+				if absErr == nil {
+					dir = filepath.Clean(abs)
+				}
+				v.cx.Batch(func() {
+					v.folder.Set(nil)
+					v.dir.Set(dir)
+					v.index.Set(0)
+					v.gridShown.Set(false)
+					v.notice.Set(notice{noticeNoPictures, filepath.Base(dir)})
+				})
+				if !quiet {
+					v.rememberDir(dir)
+				}
+			case err != nil:
+				if !quiet {
+					v.notice.Set(notice{noticeCannotOpen, filepath.Base(path)})
+				}
+			case alone:
+				mark("listed")
+				// The same photo, now among its folder's: its zoom stays.
+				v.cx.Batch(func() {
+					v.folder.Set(&f)
+					v.dir.Set(f.Dir)
+					v.index.Set(i)
+				})
+				v.rememberDir(f.Dir)
+			default:
+				mark("listed")
+				v.show(&f, i)
+			}
+		})
+	}()
+}
+
+// show shows the i-th photo of f, fitted.
+func (v *viewer) show(f *folder.Folder, i int) {
+	v.cx.Batch(func() {
+		v.notice.Set(notice{})
+		v.folder.Set(f)
+		v.dir.Set(f.Dir)
+		v.index.Set(i)
+		v.zoom.Set(viewport.View{})
+	})
+	v.rememberDir(f.Dir)
+}
+
+// pick asks for a photo to open.
+func (v *viewer) pick() {
+	types := make([]string, 0, len(folder.Extensions()))
+	for _, ext := range folder.Extensions() {
+		types = append(types, "."+ext)
+	}
+	slices.Sort(types)
+	v.cx.PickFiles(core.PickFilesOptions{Types: types, Title: locales.PickerTitle(v.cx)}, func(files []core.File, err error) {
+		if err == nil && len(files) > 0 && files[0].Path != "" {
+			v.open(files[0].Path)
+		}
+	})
+}
+
+// pickFolder asks for a folder to open. NSGo's file picker can't choose
+// a folder, so folders have a picker of their own.
+func (v *viewer) pickFolder() {
+	v.cx.PickDirectories(core.PickDirectoriesOptions{Title: locales.FolderPickerTitle(v.cx)}, func(dirs []core.Directory, err error) {
+		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
+			v.open(dirs[0].Path)
+		}
+	})
+}
+
+// current returns the path of the photo shown, "" when none is.
+func (v *viewer) current() string {
+	f := v.folder.Get()
+	if f == nil || v.notice.Get().kind != noticeNone {
+		return ""
+	}
+	return f.Path(v.index.Get())
+}
+
+// window returns the current photo and its neighbors, the ones kept
+// decoded. The neighbors join once the current photo shows, so they don't
+// slow its decoding down.
+func (v *viewer) window() []string {
+	f := v.folder.Get()
+	if f == nil {
+		return nil
+	}
+	i := v.index.Get()
+	v.changes.Get()
+	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
+		if v.previous != "" && v.previous != p && v.loaded[v.previous] {
+			return []string{p, v.previous}
+		}
+		return []string{p}
+	}
+	var paths []string
+	for j := max(0, i-ahead); j <= min(f.Len()-1, i+ahead); j++ {
+		paths = append(paths, f.Path(j))
+	}
+	return paths
+}
+
+// goTo shows the i-th photo of the folder, clamped to it.
+func (v *viewer) goTo(i int) {
+	f := v.folder.GetUntracked()
+	if f == nil || f.Len() == 0 {
+		return
+	}
+	if shown := v.shown(); shown != "" {
+		v.previous = shown
+	}
+	v.cx.Batch(func() {
+		v.index.Set(min(max(i, 0), f.Len()-1))
+		v.zoom.Set(viewport.View{})
+	})
+}
+
+// shown returns the photo on screen: the current one once it shows its
+// picture or can't, else the one that showed before it, if it still shows.
+func (v *viewer) shown() string {
+	p := v.current()
+	v.changes.Get()
+	if p == "" || v.loaded[p] || v.broken[p] {
+		return p
+	}
+	if v.loaded[v.previous] {
+		return v.previous
+	}
+	return p
+}
+
+func (v *viewer) step(d int) { v.goTo(v.index.GetUntracked() + d) }
+
+func (v *viewer) first() { v.goTo(0) }
+
+func (v *viewer) last() {
+	if f := v.folder.GetUntracked(); f != nil {
+		v.goTo(f.Len() - 1)
+	}
+}
+
+// bindKeys binds the keys that move through the folder.
+func (v *viewer) bindKeys() {
+	for key, fn := range map[string]func(){
+		"right":       func() { v.step(1) },
+		"space":       func() { v.step(1) },
+		"left":        func() { v.step(-1) },
+		"shift+space": func() { v.step(-1) },
+		"home":        v.first,
+		"end":         v.last,
+	} {
+		v.cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
+	}
+}
+
+// validUTF8 replaces invalid UTF-8 sequences so platform text engines
+// never receive malformed bytes from filenames or metadata.
+func validUTF8(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
+
+// title is the window's: the photo's name, the browsed folder's name, or the app's.
+func (v *viewer) title() string {
+	if p := v.current(); p != "" {
+		return validUTF8(filepath.Base(p))
+	}
+	if d := v.dir.Get(); d != "" {
+		base := filepath.Base(d)
+		if base == "" || base == string(filepath.Separator) {
+			return validUTF8(d)
+		}
+		return validUTF8(base)
+	}
+	return locales.AppName(v.cx)
+}
+
+// view is the window's content: the optional left folder sidebar beside the
+// stage, its floating photo toolbar, the info panel, the filmstrip or grid,
+// the window drag strip, the closed-state sidebar toggle, and the top-left
+// navigation/view pill shared across single-photo and grid modes.
+func (v *viewer) view() core.Node {
+	v.cx.Effect(v.readDetails)
+	v.cx.Effect(v.syncNeighbors)
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Direction: core.Row}, Children: []core.Node{
+		core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Direction: core.Row}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
+					v.stageContextMenu(v.cx, v.stageView()),
+					v.topScrim(v.cx),
+					core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+				}},
+				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
+			}},
+			core.Show{When: func() bool { return v.stripShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+			core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
+			v.topDragBar(v.cx),
+			core.Show{When: func() bool { return !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
+			core.Show{When: func() bool { return v.current() != "" || v.dir.Get() != "" }, Then: v.navBar},
+		}},
+		v.settingsDialog(v.cx),
+	}}
+}
+
+// handleFileDrop opens the first local file or folder URI dropped onto the window.
+func (v *viewer) handleFileDrop(uris []string) {
+	if len(uris) > 0 {
+		if p := pathOf(uris[0]); p != "" {
+			v.open(p)
+		}
+	}
+}
+
+// stageView is the stage the photos show on, with what shows instead of
+// them.
+func (v *viewer) stageView() core.Node {
+	cx := v.cx
+	return core.View{
+		TestID: "stage",
+		StyleFunc: func() core.Style {
+			return core.Style{FlexGrow: 1, FlexShrink: 1, Overflow: core.Hidden, Background: ui.ColorsOf(cx).Background()}
+		},
+		OnLayout: func(b core.Bounds) {
+			v.stage.Set(viewport.Size{W: float64(b.Size.Width), H: float64(b.Size.Height)})
+		},
+		OnMouseEnter:  v.wakeToolbar,
+		OnMouseMove:   v.wakeToolbar,
+		OnMouseLeave:  v.stageMouseLeave,
+		OnPinch:       v.pinch,
+		OnWheel:       v.wheel,
+		OnPan:         v.drag,
+		PanActivation: core.PanActivation{ActiveOffsetX: 3, ActiveOffsetY: 3},
+		OnPress:       v.press,
+		OnFileDrop:    v.handleFileDrop,
+		Children: []core.Node{
+			core.Each(v.window, func(p string) string { return p }, v.photo),
+			core.Show{When: func() bool { return v.folder.Get() == nil && v.notice.Get().kind == noticeNone }, Then: v.empty},
+			core.Show{When: v.shownBroken, Then: v.message},
+		},
+	}
+}
+
+// shownBroken says whether something stands in for a photo: an error
+// opening, or a current photo that can't be shown.
+func (v *viewer) shownBroken() bool {
+	if v.notice.Get().kind != noticeNone {
+		return true
+	}
+	v.changes.Get()
+	p := v.current()
+	return p != "" && v.broken[p]
+}
+
+// photo is one photo of the window, mounted at once so the platform starts
+// decoding it: at the stage's size, which is the size it shows fitted,
+// until its picture loads and says its own. It shows while it is the photo
+// on screen (shown), and decodes either way.
+func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.Node {
+	path := item()
+	// The decoded picture goes with the view.
+	cx.Cleanup(func() { delete(v.loaded, path) })
+	return core.Image{
+		TestID: "photo:" + filepath.Base(path),
+		SourceFunc: func() core.ImageSource {
+			src, _ := v.src.of(path, false)
+			return src
+		},
+		ResizeMode:   core.Contain,
+		FadeDuration: time.Nanosecond, // shown at once, never faded in
+		LabelFunc:    func() string { return validUTF8(filepath.Base(path)) },
+		StyleFunc:    func() core.Style { return v.photoStyle(path) },
+		OnLoad: func(px core.Size) {
+			if px.Width <= 0 || px.Height <= 0 {
+				v.broken[path] = true
+				v.changes.Update(func(n uint64) uint64 { return n + 1 })
+				return
+			}
+			if v.current() == path {
+				v.logFirstPhoto()
+			}
+			v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
+			v.loaded[path] = true
+			v.changes.Update(func(n uint64) uint64 { return n + 1 })
+			if onPhotoLoad != nil {
+				onPhotoLoad(path)
+			}
+		},
+		OnError: func(error) {
+			v.broken[path] = true
+			v.changes.Update(func(n uint64) uint64 { return n + 1 })
+		},
+	}
+}
+
+// photoStyle places the photo at path: the current one as it is zoomed,
+// its neighbors fitted and hidden.
+func (v *viewer) photoStyle(path string) core.Style {
+	v.changes.Get()
+	if _, known := v.sizes[path]; !known {
+		// Until its picture says its size: the stage, hidden.
+		stage := v.stage.Get()
+		return core.Style{Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0),
+			Width: core.Pt(core.Points(stage.W)), Height: core.Pt(core.Points(stage.H)), Opacity: core.Alpha(0)}
+	}
+	current := v.current() == path
+	view := viewport.View{}
+	if current {
+		view = v.zoom.Get()
+	}
+	turns := v.turnsOf(path)
+	r := rotated(v.stageOf(path).Frame(view), turns)
+	s := core.Style{
+		Transform: core.Transform{Rotate: float32(90 * turns)},
+		Position:  core.Absolute,
+		Left:      core.Pt(core.Points(r.X)), Top: core.Pt(core.Points(r.Y)),
+		Width: core.Pt(core.Points(r.W)), Height: core.Pt(core.Points(r.H)),
+	}
+	if v.shown() != path {
+		s.Opacity = core.Alpha(0)
+	}
+	return s
+}
+
+// empty is the window with no photo: how to open one.
+func (v *viewer) empty(cx *core.Scope) core.Node {
+	return core.View{
+		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+		Style:   center,
+		Children: []core.Node{
+			core.Text{ContentFunc: func() string { return locales.EmptyTitle(cx) }, Style: core.Style{FontSize: 20, FontWeight: core.FontWeightSemibold}},
+			core.Text{ContentFunc: func() string { return locales.EmptyHint(cx) }, StyleFunc: func() core.Style {
+				return core.Style{Color: ui.ColorsOf(cx).Muted()}
+			}},
+			core.View{Style: core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 8}}, Children: []core.Node{
+				ui.Button{TextFunc: func() string { return locales.OpenButton(cx) }, OnPress: v.pick},
+				ui.Button{TextFunc: func() string { return locales.OpenFolderButton(cx) }, OnPress: v.pickFolder, Variant: ui.ButtonSecondary},
+			}},
+		},
+	}
+}
+
+// message says why no photo shows, paired with a subtle empty-state icon.
+func (v *viewer) message(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.View{
+		Style: core.Style{
+			Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
+			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 12, Padding: core.All(24),
+		},
+		Children: []core.Node{
+			core.View{
+				TestID: "message-icon",
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:          core.Pt(56),
+						Height:         core.Pt(56),
+						CornerRadius:   16,
+						BorderCurve:    core.BorderCurveContinuous,
+						BorderWidth:    1,
+						BorderColor:    ui.Alpha(colors.Text(), 0.08),
+						Background:     ui.Alpha(colors.Text(), 0.045),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
+				},
+				Children: []core.Node{ui.Icon(lucide.ImageOff, 24, colors.Muted)},
+			},
+			core.Text{
+				TestID: "message",
+				ContentFunc: func() string {
+					switch n := v.notice.Get(); n.kind {
+					case noticeNoPictures:
+						return locales.NoPictures(cx, validUTF8(n.name))
+					case noticeCannotOpen:
+						return locales.CannotOpen(cx, validUTF8(n.name))
+					}
+					return locales.CannotShow(cx, validUTF8(filepath.Base(v.current())))
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   15,
+						FontWeight: core.FontWeightMedium,
+						Color:      colors.Muted(),
+					}
+				},
+			},
+		},
+	}
+}
+
+// center fills the stage and centers what it holds.
+var center = core.Style{
+	Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
+	AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.All(24),
+}
+
+// menu is the application menu.
+func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
+	none := v.folder.Get() == nil
+	noDir := v.dir.Get() == ""
+	noParent := v.parentDir() == ""
+	return []desktop.MenuItem{
+		{Label: tr.AppName(), Items: []desktop.MenuItem{
+			{Role: desktop.MenuAbout}, {Separator: true},
+			{Label: tr.MenuSettings(), Shortcut: "mod+,", OnSelect: v.openSettings}, {Separator: true},
+			{Role: desktop.MenuHide}, {Role: desktop.MenuHideOthers}, {Role: desktop.MenuShowAll}, {Separator: true},
+			{Role: desktop.MenuQuit},
+		}},
+		{Label: tr.MenuFile(), Items: []desktop.MenuItem{
+			{Label: tr.MenuOpen(), Shortcut: "mod+o", OnSelect: v.pick},
+			{Label: tr.MenuOpenFolder(), Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
+			{Separator: true},
+			{Role: desktop.MenuClose},
+		}},
+		{Label: tr.MenuEdit(), Items: []desktop.MenuItem{
+			{Role: desktop.MenuUndo}, {Role: desktop.MenuRedo}, {Separator: true},
+			{Role: desktop.MenuCut}, {Role: desktop.MenuCopy, OnSelect: v.copyPhoto}, {Role: desktop.MenuPaste}, {Role: desktop.MenuSelectAll},
+		}},
+		{Label: tr.MenuView(), Items: v.viewMenu(tr)},
+		{Label: tr.MenuPhoto(), Items: v.photoMenu(tr)},
+		{Label: tr.MenuGo(), Items: []desktop.MenuItem{
+			{Label: tr.MenuNext(), Shortcut: "right", Disabled: none, OnSelect: func() { v.step(1) }},
+			{Label: tr.MenuPrevious(), Shortcut: "left", Disabled: none, OnSelect: func() { v.step(-1) }},
+			{Separator: true},
+			{Label: tr.MenuFirst(), Shortcut: "home", Disabled: none, OnSelect: v.first},
+			{Label: tr.MenuLast(), Shortcut: "end", Disabled: none, OnSelect: v.last},
+			{Separator: true},
+			{Label: tr.MenuParentFolder(), Shortcut: "mod+up", Disabled: noParent, OnSelect: v.openParent},
+			{Label: tr.MenuPrevFolder(), Shortcut: "mod+alt+left", Disabled: noDir, OnSelect: func() { v.stepSibling(-1) }},
+			{Label: tr.MenuNextFolder(), Shortcut: "mod+alt+right", Disabled: noDir, OnSelect: func() { v.stepSibling(1) }},
+		}},
+		{Label: tr.MenuWindow(), Items: []desktop.MenuItem{
+			{Role: desktop.MenuMinimize}, {Role: desktop.MenuZoom}, {Role: desktop.MenuToggleFullScreen}, {Separator: true},
+			{Role: desktop.MenuBringAllToFront},
+		}},
+	}
+}
+
+// fileURL returns the file: URL of a local path, as Image sources take it.
+func fileURL(path string) string {
+	p := filepath.ToSlash(path)
+	if runtime.GOOS == "windows" && !strings.HasPrefix(p, "/") {
+		p = "/" + p // C:/x is file:///C:/x
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+// pathOf returns the local path a dropped file: URL names, folders
+// included, or "".
+func pathOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") {
+		return ""
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		p = strings.TrimPrefix(p, "/")
+	}
+	return filepath.FromSlash(p)
+}

@@ -1,0 +1,190 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+
+	"github.com/jiaz/pica/internal/viewport"
+	"github.com/jiaz/pica/locales"
+)
+
+// turnsOf returns how many quarter turns clockwise the photo at path is
+// shown rotated by; the file itself never changes.
+func (v *viewer) turnsOf(path string) int {
+	v.changes.Get()
+	return v.turns[path]
+}
+
+// rotate turns the current photo's view a quarter clockwise (dir 1) or
+// counterclockwise (dir -1), fitted again.
+func (v *viewer) rotate(dir int) {
+	p := v.shownPath()
+	if p == "" {
+		return
+	}
+	v.cx.Batch(func() {
+		v.turns[p] = ((v.turns[p]+dir)%4 + 4) % 4
+		v.changes.Update(func(n uint64) uint64 { return n + 1 })
+		v.zoom.Set(viewport.View{})
+	})
+}
+
+// shownPath is current without following it, for handlers.
+func (v *viewer) shownPath() string {
+	var p string
+	v.cx.Untrack(func() { p = v.current() })
+	return p
+}
+
+// rotated returns the frame of the view of a photo turned by turns
+// quarters whose turned picture shows at r: the same center, its sides
+// swapped for an odd number of turns, since the view is laid out unturned
+// and then turned around its center.
+func rotated(r viewport.Rect, turns int) viewport.Rect {
+	if turns%2 == 0 {
+		return r
+	}
+	return viewport.Rect{X: r.X + (r.W-r.H)/2, Y: r.Y + (r.H-r.W)/2, W: r.H, H: r.W}
+}
+
+// toggleFullScreen enters or leaves full screen.
+func (v *viewer) toggleFullScreen() { v.cx.ToggleFullScreen() }
+
+// escape dismisses any open menu first, else leaves full screen.
+func (v *viewer) escape() {
+	if v.closeMenus() {
+		return
+	}
+	v.leaveFullScreen()
+}
+
+// leaveFullScreen leaves full screen, as Escape does.
+func (v *viewer) leaveFullScreen() {
+	if v.cx.Env().FullScreen() {
+		v.cx.SetFullScreen(false)
+	}
+}
+
+// trash moves the current photo to the Trash and shows the next one, or
+// the previous one after the last.
+func (v *viewer) trash() {
+	p := v.shownPath()
+	if p == "" {
+		return
+	}
+	desktop.TrashFile(v.cx, p, func(_ string, err error) {
+		if err != nil {
+			v.cx.ShowAlert(core.AlertConfig{
+				Title:   locales.CannotTrash(v.cx, validUTF8(filepath.Base(p))),
+				Message: validUTF8(err.Error()),
+				Actions: []core.AlertAction{{Label: locales.Ok(v.cx)}},
+			}, nil)
+			return
+		}
+		v.removed(p)
+	})
+}
+
+// removed forgets the photo at path, gone from its folder.
+func (v *viewer) removed(path string) {
+	f := v.folder.GetUntracked()
+	if f == nil {
+		return
+	}
+	rest := f.Without(filepath.Base(path))
+	if v.previous == path {
+		v.previous = ""
+	}
+	delete(v.sizes, path)
+	delete(v.turns, path)
+	v.cx.Batch(func() {
+		v.changes.Update(func(n uint64) uint64 { return n + 1 })
+		v.zoom.Set(viewport.View{})
+		if rest.Len() == 0 {
+			v.folder.Set(nil)
+			v.dir.Set("")
+			v.index.Set(0)
+			return
+		}
+		v.folder.Set(&rest)
+		v.index.Set(min(v.index.GetUntracked(), rest.Len()-1))
+	})
+}
+
+// reveal shows the current photo selected in Finder, Explorer or the file
+// manager.
+func (v *viewer) reveal() {
+	if p := v.shownPath(); p != "" {
+		desktop.RevealFile(v.cx, p, nil)
+	}
+}
+
+// copyPhoto puts the current photo on the clipboard, read off the engine.
+func (v *viewer) copyPhoto() {
+	p := v.shownPath()
+	if p == "" {
+		return
+	}
+	go func() {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return
+		}
+		v.cx.Post(func() { copyToClipboard(v.cx, p, data) })
+	}()
+}
+
+// bindActionKeys binds the keys of the photo's actions.
+func (v *viewer) bindActionKeys() {
+	for key, fn := range map[string]func(){
+		"[": func() { v.rotate(-1) },
+		"]": func() { v.rotate(1) },
+		// NSGo names a key by what the keyboard layout types: Pinyin's
+		// types full-width brackets on the same keys.
+		"【":             func() { v.rotate(-1) },
+		"】":             func() { v.rotate(1) },
+		"f":             v.toggleFullScreen,
+		"escape":        v.escape,
+		"mod+backspace": v.trash,
+		"mod+c":         v.copyPhoto,
+		"i":             v.toggleInfo,
+		"t":             v.toggleStrip,
+		"g":             v.toggleGrid,
+		"b":             v.toggleSidebar,
+		"mod+b":         v.toggleSidebar,
+		"mod+i":         v.toggleInfo,
+		"mod+up":        v.openParent,
+		"mod+alt+left":  func() { v.stepSibling(-1) },
+		"mod+alt+right": func() { v.stepSibling(1) },
+		"mod+,":         v.openSettings,
+	} {
+		v.cx.OnKey(key, fn)
+	}
+}
+
+// revealLabel is Show in Finder's name on this platform.
+func (v *viewer) revealLabel(tr locales.Messages) string {
+	switch v.cx.Env().OS() {
+	case core.OSMacOS:
+		return tr.MenuShowInFinder()
+	case core.OSWindows:
+		return tr.MenuShowInExplorer()
+	}
+	return tr.MenuShowInFolder()
+}
+
+// photoMenu is the Photo menu: what acts on the current photo.
+func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
+	none := v.current() == ""
+	return []desktop.MenuItem{
+		{Label: tr.MenuRotateLeft(), Shortcut: "[", Disabled: none, OnSelect: func() { v.rotate(-1) }},
+		{Label: tr.MenuRotateRight(), Shortcut: "]", Disabled: none, OnSelect: func() { v.rotate(1) }},
+		{Separator: true},
+		{Label: tr.MenuShowInfo(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), OnSelect: v.toggleInfo},
+		{Label: v.revealLabel(tr), Disabled: none, OnSelect: v.reveal},
+		{Label: tr.MenuTrash(), Shortcut: "mod+backspace", Disabled: none, OnSelect: v.trash},
+	}
+}

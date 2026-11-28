@@ -1,0 +1,200 @@
+package main
+
+import (
+	"encoding/json"
+	"image"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+)
+
+// persistedJSON formats a value the way core.NewPersisted stores it so tests
+// can seed storage across simulated launches.
+func persistedJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(struct {
+		Version int `json:"version"`
+		Value   any `json:"value"`
+	}{Value: v})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestStartupLastFolderOpensRememberedDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Kyoto")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-create a photo before starting the app so startup opens it immediately.
+	tmp := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	writeTestPhoto(t, tmp, dir, "a.png", image.Pt(400, 300))
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.Storage(map[string]string{
+			"startup.mode":    persistedJSON(t, startupLast),
+			"startup.lastDir": persistedJSON(t, dir),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(filepath.Join(dir, "a.png")): {Width: 400, Height: 300},
+	}
+	shown(t, app, "a.png")
+	app.Surface("title:a.png")
+}
+
+func TestStartupMissingLastFolderFallsBackToEmpty(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "DeletedAlbum")
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.Storage(map[string]string{
+			"startup.mode":    persistedJSON(t, startupLast),
+			"startup.lastDir": persistedJSON(t, missing),
+		}),
+	)
+	app.Find("text:Open a photo")
+	if app.Exists("id:message") {
+		t.Fatal("missing saved startup folder should fall back silently to empty window")
+	}
+}
+
+func TestStartupDefaultFolderOpensPicturesOrCustomDir(t *testing.T) {
+	pics := filepath.Join(t.TempDir(), "Pictures")
+	custom := filepath.Join(t.TempDir(), "Favorites")
+	if err := os.MkdirAll(pics, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(custom, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	writeTestPhoto(t, helper, pics, "from-pics.png", image.Pt(400, 300))
+	writeTestPhoto(t, helper, custom, "from-custom.png", image.Pt(400, 300))
+
+	// Default folder with no custom override opens system Pictures.
+	appPics := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+		nsgotest.Storage(map[string]string{
+			"startup.mode": persistedJSON(t, startupFolder),
+		}),
+	)
+	appPics.ImageSizes = map[string]core.Size{
+		fileURL(filepath.Join(pics, "from-pics.png")): {Width: 400, Height: 300},
+	}
+	shown(t, appPics, "from-pics.png")
+
+	// Default folder with custom path opens that custom folder instead.
+	appCustom := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+		nsgotest.Storage(map[string]string{
+			"startup.mode":   persistedJSON(t, startupFolder),
+			"startup.folder": persistedJSON(t, custom),
+		}),
+	)
+	appCustom.ImageSizes = map[string]core.Size{
+		fileURL(filepath.Join(custom, "from-custom.png")): {Width: 400, Height: 300},
+	}
+	shown(t, appCustom, "from-custom.png")
+}
+
+func TestStartupEmptyIgnoresSavedLastFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Kyoto")
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	writeTestPhoto(t, helper, dir, "a.png", image.Pt(400, 300))
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.Storage(map[string]string{
+			"startup.mode":    persistedJSON(t, startupEmpty),
+			"startup.lastDir": persistedJSON(t, dir),
+		}),
+	)
+	app.Find("text:Open a photo")
+}
+
+func TestLaunchPathOverridesStartupFolder(t *testing.T) {
+	saved := filepath.Join(t.TempDir(), "Saved")
+	opened := filepath.Join(t.TempDir(), "Opened")
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	writeTestPhoto(t, helper, saved, "old.png", image.Pt(400, 300))
+	openedPhoto := writeTestPhoto(t, helper, opened, "new.png", image.Pt(400, 300))
+
+	prev := launchPath
+	launchPath = openedPhoto
+	t.Cleanup(func() { launchPath = prev })
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(800, 600),
+		nsgotest.Storage(map[string]string{
+			"startup.mode":    persistedJSON(t, startupLast),
+			"startup.lastDir": persistedJSON(t, saved),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(openedPhoto): {Width: 400, Height: 300},
+	}
+	shown(t, app, "new.png")
+}
+
+func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless multi-window test with mocked directory picker")
+	}
+	pics := filepath.Join(t.TempDir(), "Pictures")
+	custom := filepath.Join(t.TempDir(), "CustomPhotos")
+	if err := os.MkdirAll(pics, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(custom, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+	)
+	app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
+		return []core.Directory{{Name: filepath.Base(custom), Path: custom}}
+	}
+
+	// Open standalone Settings window with Cmd+,.
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.Find("id:settings-window")
+
+	// Default startup option is "Last opened folder".
+	if !settings.Find("id:settings-startup-last").Props.Checked {
+		t.Fatal("default startup option should be Last opened folder")
+	}
+
+	// Switch to Empty window, then choose a custom default folder.
+	settings.Press("id:settings-startup-empty")
+	if !settings.Find("id:settings-startup-empty").Props.Checked {
+		t.Fatal("Empty window option did not check")
+	}
+	settings.Press("id:settings-choose-folder")
+	if !settings.Find("id:settings-startup-folder").Props.Checked {
+		t.Fatal("choosing a default folder should select Default folder mode")
+	}
+	settings.WaitFor("id:settings-reset-folder", time.Second)
+	settings.Press("id:settings-reset-folder")
+	settings.WaitForGone("id:settings-reset-folder", time.Second)
+
+	// Interface toggles update the main window live.
+	settings.Press("id:settings-switch-sidebar")
+	app.WaitFor("id:sidebar", time.Second)
+	settings.Press("id:settings-switch-sidebar")
+	app.WaitForGone("id:sidebar", time.Second)
+
+	// Escape closes the Settings window.
+	settings.Key("escape")
+}

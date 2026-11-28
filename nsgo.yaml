@@ -1,0 +1,182 @@
+name: Pica
+id: com.flintwright.pica
+version: 0.1.0
+
+# macOS and iOS use assets/AppIcon.icon, or assets/AppIcon.icns on macOS; the
+# other targets, and Apple ones without those, use assets/Icon.png. An Apple
+# TV's icon is a wide layered card and an Apple Watch's is drawn in circles,
+# so each takes files of its own; name them here:
+# icon:
+#   apple: assets/AppIcon.icon  # an Icon Composer .icon; macOS also takes .icns
+#   png: assets/Icon.png        # a square PNG, 1024 pixels wide
+#   tvos: assets/AppIconTV.brandassets  # layered brand assets, or a wide PNG
+#   watchos: assets/AppIconWatch.icon   # an .icon drawn in circles, or a square PNG
+# nsgo dev uses the same names ending in -dev where they exist, or the files
+# dev.icon names.
+
+dev:
+  # native: this machine's backend; web: the browser; ios: a connected iPhone; ios_simulator; android: a connected device or emulator.
+  target: native
+  # true, the default, rebuilds and restarts on save; false runs once and exits with the app.
+  hot_reload: true
+
+build:
+  output: dist
+  # true opens the output directory after building.
+  open: false
+  targets: [macos_arm64, windows_x64, linux_x64]
+
+# The pictures Pica opens from the Finder, the Dock and Open With. Each imports the system's own
+# type, so Pica adds itself as a viewer without claiming the type. Windows and Linux decode only
+# JPEG, PNG, GIF, WebP and SVG for now; the others are registered for macOS.
+file_types:
+  - name: JPEG image
+    id: public.jpeg
+    extensions: [jpg, jpeg, jpe, jfif]
+    role: viewer
+    conforms: [public.image]
+  - name: PNG image
+    id: public.png
+    extensions: [png, apng]
+    role: viewer
+    conforms: [public.image]
+  - name: GIF image
+    id: com.compuserve.gif
+    extensions: [gif]
+    role: viewer
+    conforms: [public.image]
+  - name: WebP image
+    id: org.webmproject.webp
+    extensions: [webp]
+    role: viewer
+    conforms: [public.image]
+  - name: HEIC image
+    id: public.heic
+    extensions: [heic]
+    role: viewer
+    conforms: [public.image]
+  - name: HEIF image
+    id: public.heif
+    extensions: [heif, hif]
+    role: viewer
+    conforms: [public.image]
+  - name: AVIF image
+    id: public.avif
+    extensions: [avif]
+    role: viewer
+    conforms: [public.image]
+  - name: TIFF image
+    id: public.tiff
+    extensions: [tif, tiff]
+    role: viewer
+    conforms: [public.image]
+  - name: BMP image
+    id: com.microsoft.bmp
+    extensions: [bmp]
+    role: viewer
+    conforms: [public.image]
+  - name: SVG image
+    id: public.svg-image
+    extensions: [svg, svgz]
+    role: viewer
+    conforms: [public.image]
+  - name: JPEG 2000 image
+    id: public.jpeg-2000
+    extensions: [jp2, j2k]
+    role: viewer
+    conforms: [public.image]
+  - name: Photoshop image
+    id: com.adobe.photoshop-image
+    extensions: [psd]
+    role: viewer
+    conforms: [public.image]
+  - name: DNG raw image
+    id: com.adobe.raw-image
+    extensions: [dng]
+    role: viewer
+    conforms: [public.image]
+  - name: Canon CR2 raw image
+    id: com.canon.cr2-raw-image
+    extensions: [cr2]
+    role: viewer
+    conforms: [public.image]
+  - name: Canon CR3 raw image
+    id: com.canon.cr3-raw-image
+    extensions: [cr3]
+    role: viewer
+    conforms: [public.image]
+  - name: Canon CRW raw image
+    id: com.canon.crw-raw-image
+    extensions: [crw]
+    role: viewer
+    conforms: [public.image]
+  - name: Nikon raw image
+    id: com.nikon.raw-image
+    extensions: [nef]
+    role: viewer
+    conforms: [public.image]
+  - name: Nikon NRW raw image
+    id: com.nikon.nrw-raw-image
+    extensions: [nrw]
+    role: viewer
+    conforms: [public.image]
+  - name: Sony ARW raw image
+    id: com.sony.arw-raw-image
+    extensions: [arw]
+    role: viewer
+    conforms: [public.image]
+  - name: Sony SR2 raw image
+    id: com.sony.sr2-raw-image
+    extensions: [sr2]
+    role: viewer
+    conforms: [public.image]
+  - name: Sony SRF raw image
+    id: com.sony.raw-image
+    extensions: [srf]
+    role: viewer
+    conforms: [public.image]
+  - name: Fujifilm raw image
+    id: com.fuji.raw-image
+    extensions: [raf]
+    role: viewer
+    conforms: [public.image]
+  - name: Olympus raw image
+    id: com.olympus.raw-image
+    extensions: [orf]
+    role: viewer
+    conforms: [public.image]
+  - name: Panasonic raw image
+    id: com.panasonic.rw2-raw-image
+    extensions: [rw2]
+    role: viewer
+    conforms: [public.image]
+  - name: Leica raw image
+    id: com.leica.rwl-raw-image
+    extensions: [rwl]
+    role: viewer
+    conforms: [public.image]
+  - name: Pentax raw image
+    id: com.pentax.raw-image
+    extensions: [pef]
+    role: viewer
+    conforms: [public.image]
+  - name: Samsung raw image
+    id: com.samsung.raw-image
+    extensions: [srw]
+    role: viewer
+    conforms: [public.image]
+  - name: Hasselblad 3FR raw image
+    id: com.hasselblad.3fr-raw-image
+    extensions: [3fr]
+    role: viewer
+    conforms: [public.image]
+  - name: Hasselblad FFF raw image
+    id: com.hasselblad.fff-raw-image
+    extensions: [fff]
+    role: viewer
+    conforms: [public.image]
+  - name: Phase One raw image
+    id: com.phaseone.raw-image
+    extensions: [iiq]
+    role: viewer
+    conforms: [public.image]

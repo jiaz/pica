@@ -1,0 +1,7 @@
+# NSGo's build output and per-checkout state (dev bundles, test screenshots, profiles).
+/dist/
+/.nsgo/
+.DS_Store
+.env
+.env.*
+*.test

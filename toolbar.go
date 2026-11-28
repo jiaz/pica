@@ -1,0 +1,961 @@
+package main
+
+import (
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+
+	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/locales"
+)
+
+const (
+	// toolbarIdleDelay is how long the floating HUD pills stay visible
+	// after pointer movement stops on the stage.
+	toolbarIdleDelay = 2 * time.Second
+	// toolbarLeaveDelay is how quickly the HUD fades after the pointer
+	// leaves the stage.
+	toolbarLeaveDelay = 300 * time.Millisecond
+	// toolbarCompactWidth is the stage width below which secondary items
+	// fold into menus so the pills never overflow.
+	toolbarCompactWidth = 440
+	// toolbarButtonSize is the circular hit target of each toolbar icon.
+	toolbarButtonSize core.Points = 28
+)
+
+var toolbarFade = core.Transition{
+	Duration: 160 * time.Millisecond,
+	Easing:   core.EaseOut,
+}
+
+// hudVisible reports whether the photo-mode floating HUD (top-left
+// navigation pill and bottom photo toolbar) is currently shown.
+func (v *viewer) hudVisible() bool {
+	return v.toolbarPinned.Get() ||
+		v.toolbarActive.Get() ||
+		v.toolbarHover.Get() ||
+		v.navHover.Get() ||
+		v.toolbarMenuOpen.Get() ||
+		v.navMenuOpen.Get() ||
+		v.toolbarFocused.Get() ||
+		v.navFocused.Get()
+}
+
+// toolbarVisible reports whether the bottom photo toolbar is visible.
+func (v *viewer) toolbarVisible() bool { return v.hudVisible() }
+
+// navVisible reports whether the top-left navigation/view pill is visible:
+// always shown in grid mode or on an empty browsed folder, and sharing the
+// HUD auto-hide in photo mode.
+func (v *viewer) navVisible() bool { return v.gridShown.Get() || v.current() == "" || v.hudVisible() }
+
+// toolbarHeld reports, untracked, whether interaction keeps the HUD from
+// auto-hiding.
+func (v *viewer) toolbarHeld() bool {
+	return core.Untracked(v.cx, v.toolbarPinned.Get) ||
+		v.toolbarHover.GetUntracked() ||
+		v.navHover.GetUntracked() ||
+		v.toolbarMenuOpen.GetUntracked() ||
+		v.navMenuOpen.GetUntracked() ||
+		v.toolbarFocused.GetUntracked() ||
+		v.navFocused.GetUntracked()
+}
+
+// cancelToolbarHide stops any pending auto-hide timer so idle CPU stays ~0.
+func (v *viewer) cancelToolbarHide() {
+	if v.toolbarHideStop != nil {
+		v.toolbarHideStop()
+		v.toolbarHideStop = nil
+	}
+}
+
+// scheduleToolbarHide arms a single one-shot timer to fade out the HUD
+// unless something holds it visible.
+func (v *viewer) scheduleToolbarHide(d time.Duration) {
+	v.cancelToolbarHide()
+	if v.toolbarHeld() {
+		return
+	}
+	v.toolbarHideStop = v.cx.AfterFunc(d, func() {
+		v.toolbarHideStop = nil
+		if !v.toolbarHeld() {
+			v.toolbarActive.Set(false)
+		}
+	})
+}
+
+// wakeToolbar reveals the floating HUD when the pointer enters or moves
+// across the photo stage without dragging.
+func (v *viewer) wakeToolbar(e core.MouseEvent) {
+	if v.stageDragging || e.PressedButton != core.MouseButtonNone || v.shownPath() == "" {
+		return
+	}
+	v.toolbarActive.Set(true)
+	v.scheduleToolbarHide(toolbarIdleDelay)
+}
+
+// stageMouseLeave fades the floating HUD out shortly after the pointer
+// leaves the stage, unless a pill is hovered or pinned.
+func (v *viewer) stageMouseLeave(core.MouseEvent) {
+	if v.toolbarActive.GetUntracked() && !v.toolbarHeld() {
+		v.scheduleToolbarHide(toolbarLeaveDelay)
+	}
+}
+
+func (v *viewer) setHoldSignal(sig *core.Signal[bool], on bool) {
+	sig.Set(on)
+	if on {
+		v.cancelToolbarHide()
+	} else if v.toolbarActive.GetUntracked() {
+		v.scheduleToolbarHide(toolbarIdleDelay)
+	}
+}
+
+func (v *viewer) setToolbarHover(on bool)    { v.setHoldSignal(v.toolbarHover, on) }
+func (v *viewer) setNavHover(on bool)        { v.setHoldSignal(v.navHover, on) }
+func (v *viewer) setToolbarMenuOpen(on bool) { v.setHoldSignal(v.toolbarMenuOpen, on) }
+func (v *viewer) setNavMenuOpen(on bool)     { v.setHoldSignal(v.navMenuOpen, on) }
+func (v *viewer) setToolbarFocused(on bool)  { v.setHoldSignal(v.toolbarFocused, on) }
+func (v *viewer) setNavFocused(on bool)      { v.setHoldSignal(v.navFocused, on) }
+
+// toggleToolbarPinned switches whether the floating HUD stays visible
+// without pointer movement, persisted between runs.
+func (v *viewer) toggleToolbarPinned() {
+	pinned := !core.Untracked(v.cx, v.toolbarPinned.Get)
+	_ = v.toolbarPinned.Set(pinned)
+	if pinned {
+		v.cancelToolbarHide()
+	} else if v.toolbarActive.GetUntracked() {
+		v.scheduleToolbarHide(toolbarIdleDelay)
+	}
+}
+
+// closeMenus closes any open toolbar, navigation or context menu,
+// returning whether one was open.
+func (v *viewer) closeMenus() bool {
+	closed := false
+	if v.toolbarMenuOpen.GetUntracked() {
+		v.setToolbarMenuOpen(false)
+		closed = true
+	}
+	if v.navMenuOpen.GetUntracked() {
+		v.setNavMenuOpen(false)
+		closed = true
+	}
+	if v.contextMenuOpen.GetUntracked() {
+		v.contextMenuOpen.Set(false)
+		closed = true
+	}
+	return closed
+}
+
+// toolbarCompact reports whether the stage is narrow enough that secondary
+// controls should fold into menus.
+func (v *viewer) toolbarCompact() bool {
+	w := v.stage.Get().W
+	return w > 0 && w < toolbarCompactWidth
+}
+
+// glassPillStyle styles a floating glass capsule: Liquid Glass on macOS
+// 26+ with frosted dark glass blur fallback elsewhere.
+func glassPillStyle(cx *core.Scope) core.Style {
+	c := ui.ColorsOf(cx)
+	return ui.FinOf(cx).Glass().Over(core.Style{
+		Direction:    core.Row,
+		AlignItems:   core.AlignCenter,
+		Gap:          2,
+		Padding:      core.Symmetric(5, 8),
+		CornerRadius: 22,
+		BorderCurve:  core.BorderCurveContinuous,
+		BorderWidth:  1,
+		BorderColor:  ui.Alpha(c.Text(), 0.14),
+		Background:   ui.Alpha(c.Surface(), 0.78),
+		GlassEffect:  core.GlassRegular,
+	})
+}
+
+// shortcutHint formats a localized action label with its platform key label
+// for toolbar tooltips, e.g. "Rotate Left  [".
+func shortcutHint(cx *core.Scope, label, key string) string {
+	if key == "" {
+		return label
+	}
+	return locales.ToolbarShortcut(cx, label, cx.KeyLabel(key))
+}
+
+// toolbarDivider is a subtle vertical hairline between groups in a pill.
+func toolbarDivider(cx *core.Scope) core.Node {
+	return base.ToolbarSeparator{
+		Style: core.Style{Width: core.Pt(1), Height: core.Pt(16), Margin: core.Symmetric(0, 4)},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: ui.Alpha(ui.ColorsOf(cx).Text(), 0.14)}
+		},
+	}
+}
+
+// toolbarAction is a circular ghost icon button inside a floating pill,
+// with a tooltip showing its name and keyboard shortcut.
+func toolbarAction(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, disabled func() bool, onPress func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	btn := base.Button{
+		TestID:    testID,
+		LabelFunc: label,
+		Disabled:  disabled,
+		OnPress:   func(core.PressEvent) { onPress() },
+		Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		Style: core.Style{
+			Width:          core.Pt(toolbarButtonSize),
+			Height:         core.Pt(toolbarButtonSize),
+			CornerRadius:   toolbarButtonSize / 2,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Disabled:       ui.Dimmed(),
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+				FocusVisible: ui.FocusRing(cx, -2),
+			}
+		},
+		Children: []core.Node{ui.Icon(icon, 16, colors.Text)},
+	}
+	return ui.Tooltip{
+		Placement: core.PlaceTop,
+		TextFunc:  func() string { return shortcutHint(cx, label(), shortcut) },
+		Trigger:   btn,
+	}
+}
+
+// toolbarToggle is a circular toggle icon button inside a floating pill,
+// tinted in the accent color while on.
+func toolbarToggle(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, on func() bool, disabled func() bool, onToggle func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	tints := ui.TintsOf(cx)
+	ink := func() core.Color {
+		if on() {
+			return colors.Accent()
+		}
+		return colors.Text()
+	}
+	btn := base.Toggle{
+		TestID:   testID,
+		Label:    label(),
+		Pressed:  on,
+		Disabled: disabled,
+		OnChange: func(bool) { onToggle() },
+		Style: core.Style{
+			Width:          core.Pt(toolbarButtonSize),
+			Height:         core.Pt(toolbarButtonSize),
+			CornerRadius:   toolbarButtonSize / 2,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Disabled:       ui.Dimmed(),
+		},
+		StyleFunc: func() core.Style {
+			if on() {
+				return core.Style{
+					Background:   tints.Accent(),
+					Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			}
+			return core.Style{
+				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+				FocusVisible: ui.FocusRing(cx, -2),
+			}
+		},
+		Children: []core.Node{ui.Icon(icon, 16, ink)},
+	}
+	return ui.Tooltip{
+		Placement: core.PlaceTop,
+		TextFunc:  func() string { return shortcutHint(cx, label(), shortcut) },
+		Trigger:   btn,
+	}
+}
+
+// navModeSegment is one half of the top-left Single Photo / All Photos
+// segmented view switcher.
+func navModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, active func() bool, onPress func()) core.Node {
+	colors := ui.ColorsOf(cx)
+	ink := func() core.Color {
+		if active() {
+			return colors.Text()
+		}
+		return colors.Muted()
+	}
+	btn := base.Button{
+		TestID:    testID,
+		LabelFunc: label,
+		Selected:  active,
+		OnPress:   func(core.PressEvent) { onPress() },
+		Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		Style: core.Style{
+			Width:          core.Pt(30),
+			Height:         core.Pt(24),
+			CornerRadius:   12,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+		},
+		StyleFunc: func() core.Style {
+			if active() {
+				return core.Style{
+					Background:   ui.Alpha(colors.Text(), 0.16),
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			}
+			return core.Style{
+				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+				FocusVisible: ui.FocusRing(cx, -2),
+			}
+		},
+		Children: []core.Node{ui.Icon(icon, 14, ink)},
+	}
+	return ui.Tooltip{
+		Placement: core.PlaceBottom,
+		TextFunc:  func() string { return shortcutHint(cx, label(), shortcut) },
+		Trigger:   btn,
+	}
+}
+
+// navBar is the top-left floating navigation & view pill, anchored in the
+// exact same spot across both single-photo and grid modes so switching
+// views never jumps spatially.
+func (v *viewer) navBar(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	inPhoto := func() bool { return !v.gridShown.Get() }
+	inGrid := func() bool { return v.gridShown.Get() }
+
+	modeSwitch := core.View{
+		TestID: "nav-mode-switch",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          2,
+				Padding:      core.All(2),
+				CornerRadius: 14,
+				Background:   ui.Alpha(colors.Text(), 0.06),
+			}
+		},
+		Children: []core.Node{
+			navModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, func() {
+				v.gridShown.Set(false)
+			}),
+			navModeSegment(cx, "nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
+				if v.folder.GetUntracked() != nil {
+					v.gridShown.Set(true)
+				}
+			}),
+		},
+	}
+
+	navMenu := ui.Menu{
+		TestID:       "nav-menu",
+		Open:         v.navMenuOpen.Get,
+		OnOpenChange: func(open bool, _ base.Reason) { v.setNavMenuOpen(open) },
+		Placement:    core.PlaceBottom,
+		Align:        core.AlignStart,
+		LabelFunc:    func() string { return locales.NavLabel(cx) },
+		Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+		Face: core.View{
+			Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+			Style: core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				Gap:            6,
+				Height:         core.Pt(toolbarButtonSize),
+				Padding:        core.Symmetric(0, 8),
+				CornerRadius:   toolbarButtonSize / 2,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if v.navMenuOpen.Get() {
+					return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+				}
+				return core.Style{
+					GroupStyle: &core.GroupStyle{
+						Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+						Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+					},
+				}
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool { return !v.toolbarCompact() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							TestID: "nav-folder",
+							ContentFunc: func() string {
+								d := v.dir.Get()
+								if f := v.folder.Get(); f != nil {
+									d = f.Dir
+								}
+								if d == "" {
+									return ""
+								}
+								base := filepath.Base(d)
+								if base == "" || base == string(filepath.Separator) {
+									return validUTF8(d)
+								}
+								return validUTF8(base)
+							},
+							MaxLines:      1,
+							EllipsizeMode: core.EllipsizeTail,
+							StyleFunc: func() core.Style {
+								return core.Style{
+									MaxWidth:   core.Pt(140),
+									FontSize:   12.5,
+									FontWeight: core.FontWeightMedium,
+									Color:      colors.Text(),
+								}
+							},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool { return !v.toolbarCompact() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							Content: "·",
+							StyleFunc: func() core.Style {
+								return core.Style{FontSize: 12, Color: colors.Muted()}
+							},
+						}
+					},
+				},
+				core.Text{
+					TestID: "nav-position",
+					ContentFunc: func() string {
+						f := v.folder.Get()
+						if f == nil || f.Len() == 0 {
+							if v.dir.Get() != "" {
+								return locales.GridCount(cx, 0)
+							}
+							return ""
+						}
+						if v.gridShown.Get() {
+							return locales.GridCount(cx, f.Len())
+						}
+						return locales.ToolbarPosition(cx, strconv.Itoa(v.index.Get()+1), strconv.Itoa(f.Len()))
+					},
+					MaxLines: 1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:    12,
+							FontVariant: core.FontTabularNums,
+							Color:       colors.Muted(),
+						}
+					},
+				},
+				ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+			},
+		},
+		Children: v.navMenuItems(cx),
+	}
+
+	pill := core.View{
+		TestID:       "nav-pill",
+		OnMouseEnter: func(core.MouseEvent) { v.setNavHover(true) },
+		OnMouseLeave: func(core.MouseEvent) { v.setNavHover(false) },
+		OnFocusIn:    func() { v.setNavFocused(true) },
+		OnFocusOut:   func() { v.setNavFocused(false) },
+		Desktop:      core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		StyleFunc: func() core.Style {
+			s := glassPillStyle(cx)
+			s.Height = core.Pt(sidebarToggleSize)
+			s.Padding = core.Symmetric(0, 5)
+			s.CornerRadius = sidebarToggleSize / 2
+			if v.navVisible() {
+				s.PointerEvents = core.PointerEventsOn
+			} else {
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{
+			base.Toolbar{
+				Axis:   base.Horizontal,
+				Label:  locales.NavLabel(cx),
+				TestID: "nav-controls",
+				Style:  core.Style{AlignItems: core.AlignCenter, Gap: 2},
+				Children: []core.Node{
+					modeSwitch,
+					toolbarDivider(cx),
+					navMenu,
+				},
+			},
+		},
+	}
+
+	return core.View{
+		TestID: "nav-bar",
+		StyleFunc: func() core.Style {
+			visible := v.navVisible()
+			var left core.Points = 14
+			if !v.sidebarShown.Get() {
+				left = closedSidebarToggleLeft(cx) + sidebarToggleSize + 10
+			}
+			s := core.Style{
+				Position:   core.Absolute,
+				Top:        core.Pt((titleBarTop(cx) - sidebarToggleSize) / 2),
+				Left:       core.Pt(left),
+				Transition: toolbarFade,
+			}
+			if visible {
+				s.Opacity = core.Alpha(1)
+				s.Transform = core.Transform{TranslateY: 0}
+				s.PointerEvents = core.PointerEventsBoxNone
+			} else {
+				s.Opacity = core.Alpha(0)
+				s.Transform = core.Transform{TranslateY: -6}
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{pill},
+	}
+}
+
+// navMenuItems are the view and folder-navigation actions inside the
+// top-left navigation menu.
+func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
+	noFolder := func() bool { return v.folder.Get() == nil }
+	noPhoto := func() bool { return v.current() == "" }
+	noParent := func() bool { return v.parentDir() == "" }
+	noPrevSibling := func() bool {
+		_, ok := v.siblingTarget(-1)
+		return !ok
+	}
+	noNextSibling := func() bool {
+		_, ok := v.siblingTarget(1)
+		return !ok
+	}
+	return []core.Node{
+		ui.MenuItem{
+			TestID:   "nav-parent",
+			TextFunc: func() string { return locales.MenuParentFolder(cx) },
+			Icon:     lucide.FolderUp,
+			Shortcut: "mod+up",
+			Disabled: noParent,
+			OnSelect: v.openParent,
+		},
+		ui.MenuItem{
+			TestID:   "nav-prev-folder",
+			TextFunc: func() string { return locales.MenuPrevFolder(cx) },
+			Icon:     lucide.ChevronLeft,
+			Shortcut: "mod+alt+left",
+			Disabled: noPrevSibling,
+			OnSelect: func() { v.stepSibling(-1) },
+		},
+		ui.MenuItem{
+			TestID:   "nav-next-folder",
+			TextFunc: func() string { return locales.MenuNextFolder(cx) },
+			Icon:     lucide.ChevronRight,
+			Shortcut: "mod+alt+right",
+			Disabled: noNextSibling,
+			OnSelect: func() { v.stepSibling(1) },
+		},
+		core.Show{
+			When: func() bool { return len(v.neighbors.Get().Siblings) > 1 },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.Submenu{
+					TestID: "nav-siblings-submenu",
+					Text:   locales.SidebarSiblings(cx),
+					Icon:   lucide.Folders,
+					Back:   locales.SidebarBack(cx),
+					Children: []core.Node{
+						core.Each(
+							func() []folder.Entry { return v.neighbors.Get().Siblings },
+							func(e folder.Entry) string { return e.Path },
+							func(cx *core.Scope, item func() folder.Entry, _ func() int) core.Node {
+								e := item()
+								return ui.MenuItem{
+									TestID: "nav-sibling:" + e.Name,
+									Text:   validUTF8(e.Name),
+									Checked: func() bool {
+										d := v.dir.Get()
+										return d != "" && filepath.Clean(d) == filepath.Clean(e.Path)
+									},
+									OnSelect: func() { v.open(e.Path) },
+								}
+							},
+						),
+					},
+				}
+			},
+		},
+		core.Show{
+			When: func() bool { return len(v.neighbors.Get().Children) > 0 },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.Submenu{
+					TestID: "nav-subfolders-submenu",
+					Text:   locales.SidebarSubfolders(cx),
+					Icon:   lucide.FolderTree,
+					Back:   locales.SidebarBack(cx),
+					Children: []core.Node{
+						core.Each(
+							func() []folder.Entry { return v.neighbors.Get().Children },
+							func(e folder.Entry) string { return e.Path },
+							func(cx *core.Scope, item func() folder.Entry, _ func() int) core.Node {
+								e := item()
+								return ui.MenuItem{
+									TestID:   "nav-subfolder:" + e.Name,
+									Text:     validUTF8(e.Name),
+									Icon:     lucide.Folder,
+									OnSelect: func() { v.open(e.Path) },
+								}
+							},
+						),
+					},
+				}
+			},
+		},
+		ui.MenuSeparator{},
+		ui.MenuItem{
+			TextFunc: func() string { return locales.MenuSinglePhoto(cx) },
+			Shortcut: "g",
+			Checked:  func() bool { return !v.gridShown.Get() },
+			OnSelect: func() { v.gridShown.Set(false) },
+		},
+		ui.MenuItem{
+			TextFunc: func() string { return locales.MenuGrid(cx) },
+			Shortcut: "g",
+			Checked:  v.gridShown.Get,
+			Disabled: noFolder,
+			OnSelect: func() {
+				if v.folder.GetUntracked() != nil {
+					v.gridShown.Set(true)
+				}
+			},
+		},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuFilmstrip(cx) }, Shortcut: "t", Checked: v.stripShown.Get, Disabled: noFolder, OnSelect: v.toggleStrip},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuShowInfo(cx) }, Shortcut: "i", Checked: v.infoShown.Get, Disabled: noPhoto, OnSelect: v.toggleInfo},
+		ui.MenuItem{
+			TextFunc: func() string {
+				if cx.Env().FullScreen() {
+					return locales.MenuExitFullScreen(cx)
+				}
+				return locales.MenuFullScreen(cx)
+			},
+			Icon: func() *core.SVG {
+				if cx.Env().FullScreen() {
+					return lucide.Minimize2()
+				}
+				return lucide.Maximize2()
+			},
+			Shortcut: "f",
+			OnSelect: v.toggleFullScreen,
+		},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuFirst(cx) }, Icon: lucide.ChevronFirst, Shortcut: "home", Disabled: noFolder, OnSelect: v.first},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuLast(cx) }, Icon: lucide.ChevronLast, Shortcut: "end", Disabled: noFolder, OnSelect: v.last},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: lucide.FolderOpen, Shortcut: "mod+o", OnSelect: func() { v.gridShown.Set(false); v.pick() }},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: lucide.Folder, Shortcut: "mod+shift+o", OnSelect: func() { v.gridShown.Set(false); v.pickFolder() }},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+	}
+}
+
+// toolbar is the streamlined floating photo-action toolbar centered near
+// the bottom of the photo stage.
+func (v *viewer) toolbar(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	atFirst := func() bool { return v.folder.Get() == nil || v.index.Get() <= 0 }
+	atLast := func() bool {
+		f := v.folder.Get()
+		return f == nil || v.index.Get() >= f.Len()-1
+	}
+	noFolder := func() bool { return v.folder.Get() == nil }
+	noPhoto := func() bool { return v.current() == "" }
+
+	// Zoom readout button: displays "Fit" or "100%", toggling Fit ↔ 100%.
+	zoomReadout := ui.Tooltip{
+		Placement: core.PlaceTop,
+		TextFunc: func() string {
+			_, fitted := v.zoomStatus()
+			if fitted {
+				return shortcutHint(cx, locales.MenuActualSize(cx), "1")
+			}
+			return shortcutHint(cx, locales.MenuFit(cx), "0")
+		},
+		Trigger: base.Button{
+			TestID: "toolbar-zoom",
+			LabelFunc: func() string {
+				_, fitted := v.zoomStatus()
+				if fitted {
+					return locales.MenuActualSize(cx)
+				}
+				return locales.MenuFit(cx)
+			},
+			Disabled: noPhoto,
+			OnPress:  func(core.PressEvent) { v.toggleZoom() },
+			Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+			Style: core.Style{
+				MinWidth:       core.Pt(44),
+				Height:         core.Pt(toolbarButtonSize),
+				Padding:        core.Symmetric(0, 8),
+				CornerRadius:   toolbarButtonSize / 2,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Disabled:       ui.Dimmed(),
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					TestID: "toolbar-zoom-text",
+					ContentFunc: func() string {
+						pct, fitted := v.zoomStatus()
+						if fitted {
+							return locales.ToolbarFit(cx)
+						}
+						return locales.ToolbarPercent(cx, strconv.Itoa(pct))
+					},
+					MaxLines: 1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:    12,
+							FontWeight:  core.FontWeightMedium,
+							FontVariant: core.FontTabularNums,
+							Color:       colors.Text(),
+						}
+					},
+				},
+			},
+		},
+	}
+
+	// Rotate group, folded into the overflow menu on narrow windows.
+	rotateGroup := core.Show{
+		When: func() bool { return !v.toolbarCompact() },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Group{
+				toolbarDivider(cx),
+				base.ToolbarGroup{
+					Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
+					Children: []core.Node{
+						toolbarAction(cx, "toolbar-rotate-left", lucide.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
+						toolbarAction(cx, "toolbar-rotate-right", lucide.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
+					},
+				},
+			}
+		},
+	}
+
+	// Overflow photo-actions menu ("•••") anchored above the pill.
+	moreMenu := ui.Tooltip{
+		Placement: core.PlaceTop,
+		TextFunc:  func() string { return locales.ToolbarMore(cx) },
+		Trigger: ui.Menu{
+			TestID:       "toolbar-more",
+			Open:         v.toolbarMenuOpen.Get,
+			OnOpenChange: func(open bool, _ base.Reason) { v.setToolbarMenuOpen(open) },
+			Placement:    core.PlaceTop,
+			Align:        core.AlignEnd,
+			LabelFunc:    func() string { return locales.ToolbarMore(cx) },
+			Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+			Face: core.View{
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+				Style: core.Style{
+					Width:          core.Pt(toolbarButtonSize),
+					Height:         core.Pt(toolbarButtonSize),
+					CornerRadius:   toolbarButtonSize / 2,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				},
+				StyleFunc: func() core.Style {
+					if v.toolbarMenuOpen.Get() {
+						return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+					}
+					return core.Style{
+						GroupStyle: &core.GroupStyle{
+							Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+							Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+						},
+					}
+				},
+				Children: []core.Node{ui.Icon(lucide.Ellipsis, 16, colors.Text)},
+			},
+			Children: v.overflowMenuItems(cx),
+		},
+	}
+
+	pill := core.View{
+		TestID:       "toolbar-pill",
+		OnMouseEnter: func(core.MouseEvent) { v.setToolbarHover(true) },
+		OnMouseLeave: func(core.MouseEvent) { v.setToolbarHover(false) },
+		OnFocusIn:    func() { v.setToolbarFocused(true) },
+		OnFocusOut:   func() { v.setToolbarFocused(false) },
+		Desktop:      core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		StyleFunc: func() core.Style {
+			s := glassPillStyle(cx)
+			if v.toolbarVisible() {
+				s.PointerEvents = core.PointerEventsOn
+			} else {
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{
+			base.Toolbar{
+				Axis:   base.Horizontal,
+				Label:  locales.ToolbarLabel(cx),
+				TestID: "toolbar-controls",
+				Style:  core.Style{AlignItems: core.AlignCenter, Gap: 2},
+				Children: []core.Node{
+					// Previous / Next
+					base.ToolbarGroup{
+						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
+						Children: []core.Node{
+							toolbarAction(cx, "toolbar-prev", lucide.ChevronLeft, func() string { return locales.MenuPrevious(cx) }, "left", atFirst, func() { v.step(-1) }),
+							toolbarAction(cx, "toolbar-next", lucide.ChevronRight, func() string { return locales.MenuNext(cx) }, "right", atLast, func() { v.step(1) }),
+						},
+					},
+					toolbarDivider(cx),
+					// Zoom
+					base.ToolbarGroup{
+						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
+						Children: []core.Node{
+							toolbarAction(cx, "toolbar-zoom-out", lucide.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
+							zoomReadout,
+							toolbarAction(cx, "toolbar-zoom-in", lucide.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
+						},
+					},
+					// Rotate (folds into overflow menu when narrow)
+					rotateGroup,
+					toolbarDivider(cx),
+					// Quick viewing panels (Filmstrip & Info)
+					base.ToolbarGroup{
+						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
+						Children: []core.Node{
+							toolbarToggle(cx, "toolbar-filmstrip", lucide.GalleryThumbnails, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
+							toolbarToggle(cx, "toolbar-info", lucide.Info, func() string { return locales.MenuShowInfo(cx) }, "i", v.infoShown.Get, noPhoto, v.toggleInfo),
+						},
+					},
+					toolbarDivider(cx),
+					// Photo actions menu
+					moreMenu,
+				},
+			},
+		},
+	}
+
+	return core.View{
+		TestID: "toolbar",
+		StyleFunc: func() core.Style {
+			visible := v.toolbarVisible()
+			s := core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(0),
+				Right:          core.Pt(0),
+				Bottom:         core.Pt(16),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Transition:     toolbarFade,
+			}
+			if visible {
+				s.Opacity = core.Alpha(1)
+				s.Transform = core.Transform{TranslateY: 0}
+				s.PointerEvents = core.PointerEventsBoxNone
+			} else {
+				s.Opacity = core.Alpha(0)
+				s.Transform = core.Transform{TranslateY: 6}
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{pill},
+	}
+}
+
+// overflowMenuItems are the photo-scoped actions inside the bottom
+// toolbar's "•••" menu.
+func (v *viewer) overflowMenuItems(cx *core.Scope) []core.Node {
+	noPhoto := func() bool { return v.current() == "" }
+	return []core.Node{
+		core.Show{
+			When: v.toolbarCompact,
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: lucide.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: lucide.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+					ui.MenuSeparator{},
+				}
+			},
+		},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: lucide.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+		ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: lucide.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
+		ui.MenuSeparator{},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: lucide.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
+	}
+}
+
+// stageContextMenu wraps the photo stage with a right-click menu of the
+// current photo's actions, or Open / Open Folder when the window is empty.
+func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
+	noFolder := func() bool { return v.folder.Get() == nil }
+	noPhoto := func() bool { return v.current() == "" }
+	return ui.ContextMenu{
+		TestID:       "stage-menu",
+		Open:         v.contextMenuOpen.Get,
+		OnOpenChange: func(open bool, _ base.Reason) { v.contextMenuOpen.Set(open) },
+		Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+		Trigger:      stage,
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return v.current() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Group{
+						ui.MenuItem{TextFunc: func() string { return locales.MenuFit(cx) }, Shortcut: "0", Disabled: noPhoto, OnSelect: v.fit},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuActualSize(cx) }, Shortcut: "1", Disabled: noPhoto, OnSelect: v.actualSize},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: lucide.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: lucide.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuGrid(cx) }, Shortcut: "g", Checked: v.gridShown.Get, Disabled: noFolder, OnSelect: v.toggleGrid},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuFilmstrip(cx) }, Shortcut: "t", Checked: v.stripShown.Get, Disabled: noFolder, OnSelect: v.toggleStrip},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuShowInfo(cx) }, Shortcut: "i", Checked: v.infoShown.Get, Disabled: noPhoto, OnSelect: v.toggleInfo},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: lucide.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+						ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: lucide.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: lucide.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Group{
+						ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: lucide.FolderOpen, Shortcut: "mod+o", OnSelect: v.pick},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: lucide.Folder, Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
+						ui.MenuSeparator{},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+					}
+				},
+			},
+		},
+	}
+}

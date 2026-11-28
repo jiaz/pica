@@ -1,0 +1,194 @@
+package main
+
+import (
+	"path/filepath"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
+
+	"github.com/jiaz/pica/locales"
+)
+
+const (
+	// stripThumb is a filmstrip thumbnail's side, stripPad the room
+	// around the strip's thumbnails.
+	stripThumb = 56
+	stripPad   = 8
+	// gridThumb is a grid cell's side at the least; cells grow to fill
+	// the row.
+	gridThumb = 168
+	gridGap   = 6
+)
+
+// thumbnail is the picture of the folder's photo at index, cropped to a
+// square of side points. ImageIO decodes it at that size.
+func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node {
+	path := func() string {
+		f := v.folder.Get()
+		if f == nil || index() >= f.Len() {
+			return ""
+		}
+		return f.Path(index())
+	}
+	return core.Image{
+		SourceFunc: func() core.ImageSource {
+			src, _ := v.src.of(path(), true)
+			return src
+		},
+		ResizeMode:   core.Cover,
+		FadeDuration: 150 * time.Millisecond,
+		LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
+		StyleFunc: func() core.Style {
+			return core.Style{Width: core.Pt(side()), Height: core.Pt(side()), CornerRadius: 4,
+				Background: ui.ColorsOf(v.cx).Surface()}
+		},
+	}
+}
+
+// selectedRing outlines the cell of the current photo in the accent.
+func (v *viewer) selectedRing(index func() int) core.Style {
+	s := core.Style{Padding: core.All(2), CornerRadius: 6, BorderWidth: 2, BorderColor: core.Transparent}
+	if index() == v.index.Get() {
+		s.BorderColor = v.cx.Palette().Accent
+	}
+	return s
+}
+
+// toggleStrip shows or hides the filmstrip, kept between runs.
+func (v *viewer) toggleStrip() { _ = v.stripShown.Set(!v.stripShown.Get()) }
+
+// strip is the filmstrip: the folder's photos in a row under the photo,
+// the current one outlined and kept in view.
+func (v *viewer) strip(cx *core.Scope) core.Node {
+	list := &core.Ref{}
+	cx.Effect(func() {
+		i := v.index.Get()
+		v.folder.Get()
+		list.ScrollToIndexAt(i, 0.5, 0, true)
+	})
+	return core.View{
+		TestID: "filmstrip",
+		StyleFunc: func() core.Style {
+			c := ui.ColorsOf(cx)
+			return core.Style{Height: core.Pt(stripThumb + 2*stripPad + 8), FlexShrink: 0, Background: c.Surface(),
+				Borders: core.Edges{Top: 1}, BorderColor: c.Border()}
+		},
+		Children: []core.Node{core.List{
+			Ref:           list,
+			Horizontal:    true,
+			Count:         v.photoCount,
+			Key:           v.photoKey,
+			EstimatedSize: stripThumb + 8,
+			Gap:           2,
+			Style:         core.Style{FlexGrow: 1, Padding: core.Edges{Left: stripPad, Right: stripPad, Top: stripPad, Bottom: stripPad}},
+			Row: func(cx *core.Scope, r core.ListRow) core.Node {
+				return core.View{
+					Role:      core.RoleButton,
+					OnPress:   func(core.PressEvent) { v.goTo(r.Index()) },
+					StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
+					Children:  []core.Node{v.thumbnail(r.Index, func() core.Points { return stripThumb })},
+				}
+			},
+		}},
+	}
+}
+
+// photoCount is the number of photos in the folder.
+func (v *viewer) photoCount() int {
+	if f := v.folder.Get(); f != nil {
+		return f.Len()
+	}
+	return 0
+}
+
+// photoKey names row i by its photo, so a cell keeps its picture as rows
+// come and go around it.
+func (v *viewer) photoKey(i int) any {
+	if f := v.folder.Get(); f != nil && i < f.Len() {
+		return f.Names[i]
+	}
+	return i
+}
+
+// toggleGrid shows the folder as a grid, or the photo again.
+func (v *viewer) toggleGrid() {
+	if v.folder.GetUntracked() != nil {
+		v.gridShown.Set(!v.gridShown.GetUntracked())
+	}
+}
+
+// columns is how many cells of at least gridThumb fit across width.
+func columns(width float64) int {
+	return max(1, int((width-gridGap)/(gridThumb+gridGap)))
+}
+
+// grid is the folder as a grid of thumbnails over the photo, which stays
+// decoded under it. Arrows move the selection, which is the current photo:
+// left and right through the folder as with the photo, up and down by a
+// row. Return, Escape or a double-click shows the photo.
+func (v *viewer) grid(cx *core.Scope) core.Node {
+	list := &core.Ref{}
+	window := core.NewSignal(cx, 0.0)
+	cols := core.NewMemo(cx, func() int { return columns(window.Get()) })
+	// A cell's thumbnail fills its share of the row, inside its ring.
+	side := core.NewMemo(cx, func() core.Points {
+		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - 8)
+	})
+	cx.Effect(func() { list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false) })
+	move := func(d func(cols int) int) func() {
+		return func() { v.goTo(v.index.GetUntracked() + d(cols.Get())) }
+	}
+	for key, fn := range map[string]func(){
+		"up":    move(func(c int) int { return -c }),
+		"down":  move(func(c int) int { return c }),
+		"enter": v.toggleGrid,
+		"escape": func() {
+			if v.closeMenus() {
+				return
+			}
+			v.toggleGrid()
+		},
+	} {
+		cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
+	}
+	return core.View{
+		TestID:   "grid",
+		Label:    locales.GridLabel(cx),
+		OnLayout: func(b core.Bounds) { window.Set(float64(b.Size.Width)) },
+		StyleFunc: func() core.Style {
+			return core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
+				Background: ui.ColorsOf(cx).Background()}
+		},
+		Children: []core.Node{
+			// A list's columns are fixed: build it again for a width that
+			// fits another number of them.
+			core.Each(func() []int { return []int{cols.Get()} }, func(n int) int { return n }, func(cx *core.Scope, n func() int, _ func() int) core.Node {
+				return core.List{
+					Ref:                list,
+					NumColumns:         n(),
+					Count:              v.photoCount,
+					Key:                v.photoKey,
+					EstimatedSize:      side.GetUntracked() + 8 + gridGap,
+					Gap:                gridGap,
+					ColumnGap:          gridGap,
+					InitialScrollIndex: v.index.GetUntracked(),
+					Style:              core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: 64, Right: gridGap, Bottom: gridGap, Left: gridGap}},
+					Row: func(cx *core.Scope, r core.ListRow) core.Node {
+						return core.View{
+							Role: core.RoleButton,
+							OnPress: func(e core.PressEvent) {
+								v.goTo(r.Index())
+								if e.Clicks >= 2 {
+									v.gridShown.Set(false)
+								}
+							},
+							StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
+							Children:  []core.Node{v.thumbnail(r.Index, side.Get)},
+						}
+					},
+				}
+			}),
+		},
+	}
+}
