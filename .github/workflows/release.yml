@@ -1,0 +1,160 @@
+name: Release
+
+# A v* tag matching nsgo.yaml's version builds Pica for macOS (Apple silicon) and Windows (x64),
+# signs and notarizes the Mac's disk image, and publishes the files as the tag's GitHub release
+# (docs/releasing.md). A pull request that changes this file builds the same files unsigned and
+# keeps them as the run's artifact, so the build is tried before a tag depends on it.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The Developer ID the Mac's app and disk image are signed with; its certificate and key are the
+  # release environment's MACOS_CERTIFICATE secret.
+  SIGN_IDENTITY: 'Developer ID Application: Flintwright LLC (8M74L9JS4B)'
+
+jobs:
+  build:
+    name: Build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # The signing secrets live in the release environment, which only v* tags can use.
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # A release builds from a clean module cache, never one another run wrote.
+          cache: false
+
+      - name: Check the tag matches nsgo.yaml's version
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(sed -n 's/^version: *//p' nsgo.yaml)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match nsgo.yaml's version ($version)."
+            exit 1
+          fi
+
+      - name: Vet and test
+        run: |
+          go tool nsgo check -target macos_arm64,windows_x64,linux_x64
+          go tool nsgo test
+
+      - name: Import the Developer ID and the notary key
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$NOTARY_KEY" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "::error::The release environment needs MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER (docs/releasing.md)."
+              exit 1
+            fi
+            echo "No signing secrets: the Mac's app is signed ad hoc and not notarized."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain" | grep -F "$SIGN_IDENTITY"
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          {
+            echo "SIGNING=1"
+            echo "NSGO_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+            echo "NSGO_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "NSGO_NOTARY_ISSUER=$NOTARY_ISSUER"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          args=(-target macos_arm64,windows_x64 -output dist)
+          if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
+          go tool nsgo build "${args[@]}"
+          ls -l dist/releases
+
+      - name: Check the Mac's signature and notarization
+        if: env.SIGNING == '1'
+        run: |
+          dmg="$(ls dist/releases/*-macos-arm64.dmg)"
+          codesign --verify --deep --strict dist/*-macos_arm64/Pica.app
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature -vv "$dmg"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          fi
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Keep the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: releases
+          # The top level only: what the release page offers.
+          path: dist/releases/*.*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the release files
+        uses: actions/download-artifact@v8
+        with:
+          name: releases
+          path: releases
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          Install on macOS (Apple silicon) by opening the disk image and dragging Pica to Applications,
+          or in Terminal:
+
+          \`\`\`sh
+          curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh
+          \`\`\`
+
+          **Windows is an untested preview.** The installer isn't code-signed, so Windows SmartScreen
+          asks first: choose More info, then Run anyway. Or install in PowerShell:
+
+          \`\`\`powershell
+          irm https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 | iex
+          \`\`\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" releases/*.* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Pica ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
