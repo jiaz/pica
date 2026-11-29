@@ -18,7 +18,8 @@ native views and one Go code base builds every target.
 - **macOS** is the only platform built for now: every feature and performance target is checked on
   it.
 - **Windows and Linux** only have to compile, which CI checks on every change; they aren't tested.
-  They show what NSGo's decoders read there (JPEG, PNG, GIF, WebP, SVG).
+  They show what NSGo's decoders read there (JPEG, PNG, GIF, WebP, SVG). Each release carries a
+  Windows x64 installer as an untested preview ([releasing.md](releasing.md)).
 - Phones and the web are out of v1's scope.
 
 ## Formats

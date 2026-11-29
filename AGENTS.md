@@ -88,5 +88,6 @@ don't disturb the desktop; `app.Screenshot("name")` saves to `.nsgo/test/screens
   (area: `viewer`, `zoom`, `info`, `thumbs`, `files`, `build`, `ci`, `docs`); the description says
   what changed and why, how it was verified, and has screenshots when what the window shows changes.
 - Merge once CI checks pass on the head commit; merge `origin/main` into the branch first if it
-  moved. Releases and tags only when asked.
+  moved. Releases and tags only when asked: a `v<version>` tag publishes a GitHub release
+  ([docs/releasing.md](docs/releasing.md)).
 - Work left for later goes into a GitHub issue with enough context to pick it up.
