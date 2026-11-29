@@ -154,6 +154,27 @@ func TestThumbnailIsTheSmallestBigEnough(t *testing.T) {
 	}
 }
 
+func TestExtractThumbnailReportsFullEligibility(t *testing.T) {
+	// TIFF-based RAW with a single preview: thumbnail is also the full preview.
+	nef := write(t, "single.nef", exiftest.TIFFWithJPEG(jpegOf(t, 1616, 1080), 6))
+	data, isFull, err := ExtractThumbnail(nef, 512)
+	if err != nil || !isFull || size(t, data) != image.Pt(1616, 1080) || orientation(t, data) != 6 {
+		t.Fatalf("ExtractThumbnail(single.nef) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
+	}
+	// RAF with a small preview (< MinSide): usable as thumbnail, not as full preview.
+	smallRAF := write(t, "small.raf", raf(jpegOf(t, 1600, 1066)))
+	data, isFull, err = ExtractThumbnail(smallRAF, 512)
+	if err != nil || isFull || size(t, data) != image.Pt(1600, 1066) {
+		t.Fatalf("ExtractThumbnail(small.raf) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
+	}
+	// RAF with a large preview (>= MinSide): usable as both.
+	bigRAF := write(t, "big.raf", raf(jpegOf(t, 3000, 2000)))
+	data, isFull, err = ExtractThumbnail(bigRAF, 512)
+	if err != nil || !isFull || size(t, data) != image.Pt(3000, 2000) {
+		t.Fatalf("ExtractThumbnail(big.raf) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
+	}
+}
+
 func TestGrayscaleJPEGsAreNeverThePhoto(t *testing.T) {
 	// An iPhone DNG carries a grayscale semantic matte beside its preview:
 	// a RAW whose only JPEG is grayscale has none to show.

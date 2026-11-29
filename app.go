@@ -17,11 +17,17 @@ import (
 // OnOpenFiles.
 var launchPath string
 
+// encodedImageCacheLimit raises NSGo's encoded image cache above its 32 MiB
+// default so stepping back through or zooming into 10–20 MB camera photos on
+// a NAS hits memory instead of re-reading over the network.
+const encodedImageCacheLimit int64 = 128 << 20
+
 // Root is the app's window: the viewer, its keys and its menus. It is
 // always dark, as photos look best on a dark surround.
 func Root(cx *core.Scope) core.Node {
 	mark("root")
 	cx.SetAppearance(core.AppearanceDark)
+	cx.SetImageCacheLimit(encodedImageCacheLimit)
 	if desktop.IsAvailable(cx) {
 		switch {
 		case simulatingWindows(cx):

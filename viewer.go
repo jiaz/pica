@@ -95,6 +95,8 @@ type viewer struct {
 	// Folder browsing and startup preferences.
 	neighbors     *core.Signal[folder.Neighbors]
 	neighborsGen  uint64
+	openedDir     string
+	openedSubdirs []folder.Entry
 	startupMode   *core.Persisted[string]
 	startupFolder *core.Persisted[string]
 	lastDir       *core.Persisted[string]
@@ -201,6 +203,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				if absErr == nil {
 					dir = filepath.Clean(abs)
 				}
+				v.openedDir, v.openedSubdirs = dir, f.Subdirs
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
 					v.dir.Set(dir)
@@ -218,6 +221,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 			case alone:
 				mark("listed")
 				// The same photo, now among its folder's: its zoom stays.
+				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.cx.Batch(func() {
 					v.folder.Set(&f)
 					v.dir.Set(f.Dir)
@@ -226,6 +230,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				v.rememberDir(f.Dir)
 			default:
 				mark("listed")
+				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.show(&f, i)
 			}
 		})
@@ -379,6 +384,7 @@ func (v *viewer) title() string {
 func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
+	v.cx.Effect(v.syncHeroPriority)
 	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
 		core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.winTitleBar},
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
@@ -452,6 +458,18 @@ func (v *viewer) shownBroken() bool {
 	return p != "" && v.broken[p]
 }
 
+// syncHeroPriority pauses background thumbnail workers while the active
+// single-photo view is still loading, giving the hero photo uncontested I/O.
+func (v *viewer) syncHeroPriority() {
+	if v.gridShown.Get() {
+		v.src.setHeroBusy(false)
+		return
+	}
+	p := v.current()
+	v.changes.Get()
+	v.src.setHeroBusy(p != "" && !v.loaded[p] && !v.broken[p])
+}
+
 // photo is one photo of the window, mounted at once so the platform starts
 // decoding it: at the stage's size, which is the size it shows fitted,
 // until its picture loads and says its own. It shows while it is the photo
@@ -463,7 +481,7 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 	return core.Image{
 		TestID: "photo:" + filepath.Base(path),
 		SourceFunc: func() core.ImageSource {
-			src, _ := v.src.of(path, false)
+			src, _ := v.src.of(path, sourceFull)
 			return src
 		},
 		ResizeMode:   core.Contain,

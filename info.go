@@ -98,7 +98,7 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 	if px, ok := v.sizes[p]; ok {
 		w, h := int(px.W), int(px.H)
 		dims := tr.InfoPixels(strconv.Itoa(w), strconv.Itoa(h), megapixels(w, h))
-		if src, _ := v.src.of(p, false); src.Data != nil {
+		if src, _ := v.src.of(p, sourceFull); src.Data != nil {
 			// A RAW shown by its camera's preview: the preview's size.
 			dims = tr.InfoPreviewPixels(strconv.Itoa(w), strconv.Itoa(h))
 		}

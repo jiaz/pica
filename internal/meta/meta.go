@@ -3,6 +3,7 @@
 package meta
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -14,6 +15,74 @@ import (
 	"github.com/evanoberholster/imagemeta"
 	"github.com/evanoberholster/imagemeta/meta"
 )
+
+// headReadBytes bounds the initial buffered read for EXIF and color profile
+// parsing so small header reads over SMB/NAS resolve from RAM in one syscall.
+const headReadBytes = 256 << 10
+
+type prefixReader struct {
+	f    *os.File
+	head []byte
+	size int64
+	pos  int64
+}
+
+func newPrefixReader(f *os.File, prefix int) (*prefixReader, error) {
+	buf := make([]byte, prefix)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	size := int64(-1)
+	if n < prefix {
+		size = int64(n)
+	}
+	return &prefixReader{f: f, head: buf[:n], size: size}, nil
+}
+
+func (r *prefixReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if r.pos < int64(len(r.head)) {
+		n := copy(p, r.head[r.pos:])
+		r.pos += int64(n)
+		return n, nil
+	}
+	if r.size >= 0 && r.pos >= r.size {
+		return 0, io.EOF
+	}
+	n, err := r.f.ReadAt(p, r.pos)
+	r.pos += int64(n)
+	return n, err
+}
+
+func (r *prefixReader) Seek(offset int64, whence int) (int64, error) {
+	var base int64
+	switch whence {
+	case io.SeekStart:
+		base = 0
+	case io.SeekCurrent:
+		base = r.pos
+	case io.SeekEnd:
+		if r.size < 0 {
+			st, err := r.f.Stat()
+			if err != nil {
+				return 0, err
+			}
+			r.size = st.Size()
+		}
+		base = r.size
+	default:
+		return 0, errors.New("meta: invalid whence")
+	}
+	next := base + offset
+	if next < 0 {
+		return 0, errors.New("meta: negative seek")
+	}
+	r.pos = next
+	return next, nil
+}
 
 // Info is a photo's metadata, as words and numbers ready to show. A field
 // the file doesn't have is empty or zero.
@@ -55,11 +124,15 @@ func Read(path string) (Info, error) {
 		return Info{}, err
 	}
 	defer f.Close()
-	profile := colorProfile(f)
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	r, err := newPrefixReader(f, headReadBytes)
+	if err != nil {
 		return Info{}, err
 	}
-	ex, err := imagemeta.Decode(f)
+	profile := colorProfile(r)
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return Info{}, err
+	}
+	ex, err := imagemeta.Decode(r)
 	if err != nil {
 		// No metadata is not an error the user can act on.
 		return Info{Profile: profile}, nil

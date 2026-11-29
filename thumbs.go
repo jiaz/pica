@@ -22,8 +22,9 @@ const (
 )
 
 // thumbnail is the picture of the folder's photo at index, cropped to a
-// square of side points. ImageIO decodes it at that size.
-func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node {
+// square of side points, using a fast disk-cached thumbnail when available
+// and cancelling queued work when the cell recycles or unmounts.
+func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Points, kind sourceKind) core.Node {
 	path := func() string {
 		f := v.folder.Get()
 		if f == nil || index() >= f.Len() {
@@ -31,9 +32,27 @@ func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node 
 		}
 		return f.Path(index())
 	}
+	var watched sourceKey
+	cx.Cleanup(func() {
+		if watched.path != "" {
+			v.src.unwatch(watched)
+			watched = sourceKey{}
+		}
+	})
 	return core.Image{
 		SourceFunc: func() core.ImageSource {
-			src, _ := v.src.of(path(), true)
+			p := path()
+			next := sourceKey{path: p, kind: kind}
+			if next != watched {
+				if watched.path != "" {
+					v.src.unwatch(watched)
+				}
+				watched = next
+				if next.path != "" {
+					v.src.watch(next)
+				}
+			}
+			src, _ := v.src.of(p, kind)
 			return src
 		},
 		ResizeMode:   core.Cover,
@@ -87,7 +106,7 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 					Role:      core.RoleButton,
 					OnPress:   func(core.PressEvent) { v.goTo(r.Index()) },
 					StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-					Children:  []core.Node{v.thumbnail(r.Index, func() core.Points { return stripThumb })},
+					Children:  []core.Node{v.thumbnail(cx, r.Index, func() core.Points { return stripThumb }, sourceStrip)},
 				}
 			},
 		}},
@@ -190,7 +209,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 								}
 							},
 							StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-							Children:  []core.Node{v.thumbnail(r.Index, side.Get)},
+							Children:  []core.Node{v.thumbnail(cx, r.Index, side.Get, sourceGrid)},
 						}
 					},
 				}

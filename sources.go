@@ -2,60 +2,147 @@ package main
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/jiaz/pica/internal/rawpreview"
+	"github.com/jiaz/pica/internal/thumbcache"
 )
 
-// thumbSide is the long side, in pixels, a RAW's preview needs to stand in
-// for it as a thumbnail: a grid cell's, at twice the points.
-const thumbSide = 512
-
-// previewBudget bounds the bytes of RAW previews kept for the views that
-// show them: a grid full of RAW thumbnails fits, and a view keeps the bytes
-// it was given after they leave the cache.
+// previewBudget bounds the bytes of RAW previews and thumbnails kept in
+// memory for views; a view retains the bytes it was given after eviction.
 const previewBudget = 192 << 20
 
-// sources says what a photo's views show: the file itself, or for a camera
-// RAW file the JPEG its camera embedded, read off the engine and kept in a
-// small cache. Everything here belongs to the engine goroutine.
+// thumbWorkers bounds concurrent background thumbnail fetches so opening a
+// folder on a NAS never saturates SMB or disk seek queues.
+const thumbWorkers = 4
+
+// sourceKind distinguishes the main stage image from filmstrip and grid
+// thumbnails so each surface uses the smallest suitable data path.
+type sourceKind uint8
+
+const (
+	sourceFull sourceKind = iota
+	sourceStrip
+	sourceGrid
+)
+
+// sources resolves what each photo view displays: the file itself, a camera
+// RAW's embedded JPEG preview, or a fast disk-cached thumbnail for the
+// filmstrip and folder grid. Background thumbnail work runs on a bounded
+// worker pool that yields to the currently loading hero photo and skips jobs
+// whose views scrolled away before starting.
 type sources struct {
-	cx *core.Scope
-	// changed bumps as a preview is read, for the views waiting on it.
+	cx     *core.Scope
+	thumbs *thumbcache.Cache
+
+	// Engine-goroutine state.
 	changed *core.Signal[uint64]
 	kept    map[sourceKey]core.ImageSource
 	pending map[sourceKey]bool
 	order   []sourceKey // least recently used first
 	bytes   int
+
+	// Worker-pool coordination (shared between engine and workers).
+	mu       sync.Mutex
+	cond     *sync.Cond
+	heroBusy bool
+	closed   bool
+	watched  map[sourceKey]int
+	queued   map[sourceKey]bool
+	queue    []sourceKey // LIFO so most recently scrolled-into-view cells run first
 }
 
 type sourceKey struct {
-	path  string
-	thumb bool
+	path string
+	kind sourceKind
 }
 
 func newSources(cx *core.Scope) *sources {
-	return &sources{
+	s := &sources{
 		cx:      cx,
+		thumbs:  thumbcache.Default(),
 		changed: core.NewSignal(cx, uint64(0)),
 		kept:    map[sourceKey]core.ImageSource{},
 		pending: map[sourceKey]bool{},
+		watched: map[sourceKey]int{},
+		queued:  map[sourceKey]bool{},
 	}
+	s.cond = sync.NewCond(&s.mu)
+	for range thumbWorkers {
+		go s.thumbWorker()
+	}
+	cx.Cleanup(s.close)
+	return s
 }
 
-// of returns what to show for the photo at path, the full picture or a
-// thumbnail's, and false while a RAW's preview is still being read; it
-// follows the read.
-func (s *sources) of(path string, thumb bool) (core.ImageSource, bool) {
+func (s *sources) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.queue = nil
+	s.queued = nil
+	s.cond.Broadcast()
+	s.mu.Unlock()
+}
+
+// setHeroBusy pauses starting new background thumbnail fetches while the
+// main stage photo is still loading, giving the hero photo full NAS/SMB
+// bandwidth.
+func (s *sources) setHeroBusy(busy bool) {
+	s.mu.Lock()
+	if s.heroBusy != busy {
+		s.heroBusy = busy
+		if !busy {
+			s.cond.Broadcast()
+		}
+	}
+	s.mu.Unlock()
+}
+
+// watch registers an active thumbnail view for k so queued work stays valid.
+func (s *sources) watch(k sourceKey) {
+	if k.path == "" || k.kind == sourceFull {
+		return
+	}
+	s.mu.Lock()
+	s.watched[k]++
+	s.mu.Unlock()
+}
+
+// unwatch unregisters a thumbnail view for k when it recycles or unmounts;
+// queued entries with zero watchers are skipped by workers without I/O.
+func (s *sources) unwatch(k sourceKey) {
+	if k.path == "" || k.kind == sourceFull {
+		return
+	}
+	s.mu.Lock()
+	if n := s.watched[k] - 1; n <= 0 {
+		delete(s.watched, k)
+	} else {
+		s.watched[k] = n
+	}
+	s.mu.Unlock()
+}
+
+// of returns what to show for path at kind, and false while a RAW preview or
+// thumbnail is still being prepared; it follows completion reactively.
+func (s *sources) of(path string, kind sourceKind) (core.ImageSource, bool) {
 	if path == "" {
 		return core.ImageSource{}, false
 	}
+	if kind == sourceFull {
+		return s.ofFull(path)
+	}
+	return s.ofThumb(path, kind)
+}
+
+func (s *sources) ofFull(path string) (core.ImageSource, bool) {
 	if !rawpreview.Is(path) {
 		return core.Src(fileURL(path)), true
 	}
 	s.changed.Get()
-	k := sourceKey{path, thumb}
+	k := sourceKey{path, sourceFull}
 	if src, ok := s.kept[k]; ok {
 		s.touch(k)
 		return src, true
@@ -63,26 +150,132 @@ func (s *sources) of(path string, thumb bool) (core.ImageSource, bool) {
 	if !s.pending[k] {
 		s.pending[k] = true
 		go func() {
-			var data []byte
-			var err error
-			if thumb {
-				data, err = rawpreview.Thumbnail(path, thumbSide)
-			} else {
-				data, err = rawpreview.Preview(path)
-			}
-			s.cx.Post(func() { s.keep(k, data, err) })
+			data, err := rawpreview.Preview(path)
+			s.cx.Post(func() { s.keepPreview(k, data, err) })
 		}()
 	}
 	return core.ImageSource{}, false
 }
 
-// keep stores what was read for k: the preview, or the file when there is
-// none.
-func (s *sources) keep(k sourceKey, data []byte, err error) {
-	delete(s.pending, k)
+func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool) {
+	s.changed.Get()
+	// Prefer a higher-resolution grid thumbnail already in memory for strip cells.
+	if kind == sourceStrip {
+		if src, ok := s.kept[sourceKey{path, sourceGrid}]; ok {
+			s.touch(sourceKey{path, sourceGrid})
+			return src, true
+		}
+	}
+	k := sourceKey{path, kind}
+	if src, ok := s.kept[k]; ok {
+		s.touch(k)
+		return src, true
+	}
+	// If a RAW's full preview is already in memory, reuse it immediately
+	// instead of hitting the file again.
+	if rawpreview.Is(path) {
+		if src, ok := s.kept[sourceKey{path, sourceFull}]; ok && len(src.Data) > 0 {
+			s.touch(sourceKey{path, sourceFull})
+			return src, true
+		}
+	}
+	if !s.pending[k] {
+		s.pending[k] = true
+		s.enqueueThumb(k)
+	}
+	return core.ImageSource{}, false
+}
+
+func (s *sources) enqueueThumb(k sourceKey) {
+	s.mu.Lock()
+	if !s.closed && !s.queued[k] {
+		s.queued[k] = true
+		s.queue = append(s.queue, k)
+		s.cond.Signal()
+	}
+	s.mu.Unlock()
+}
+
+func (s *sources) thumbWorker() {
+	for {
+		k, ok := s.nextThumbJob()
+		if !ok {
+			return
+		}
+		tier := thumbcache.TierStrip
+		if k.kind == sourceGrid {
+			tier = thumbcache.TierGrid
+		}
+		res, err := s.thumbs.Get(k.path, tier)
+		s.cx.Post(func() {
+			if err != nil {
+				s.keep(k, core.Src(fileURL(k.path)))
+				return
+			}
+			s.keep(k, core.ImageSource{Data: res.Data})
+			if len(res.FullPreview) > 0 {
+				fk := sourceKey{k.path, sourceFull}
+				if _, exists := s.kept[fk]; !exists {
+					s.keep(fk, core.ImageSource{Data: res.FullPreview})
+				}
+			}
+		})
+	}
+}
+
+func (s *sources) nextThumbJob() (sourceKey, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		if s.closed {
+			return sourceKey{}, false
+		}
+		if len(s.queue) == 0 || s.heroBusy {
+			s.cond.Wait()
+			continue
+		}
+		// LIFO: serve the most recently visible cells first when scrolling fast.
+		last := len(s.queue) - 1
+		k := s.queue[last]
+		s.queue = s.queue[:last]
+		delete(s.queued, k)
+		if s.watched[k] <= 0 {
+			// The cell scrolled away before a worker picked it up: clear pending
+			// on the engine goroutine, or re-enqueue if another view started
+			// watching it before this post ran.
+			key := k
+			s.cx.Post(func() {
+				s.mu.Lock()
+				stillWanted := !s.closed && s.watched[key] > 0
+				s.mu.Unlock()
+				if stillWanted {
+					s.enqueueThumb(key)
+				} else {
+					delete(s.pending, key)
+				}
+			})
+			continue
+		}
+		return k, true
+	}
+}
+
+func (s *sources) keepPreview(k sourceKey, data []byte, err error) {
 	src := core.Src(fileURL(k.path))
-	if err == nil {
+	if err == nil && len(data) > 0 {
 		src = core.ImageSource{Data: data}
+	}
+	s.keep(k, src)
+}
+
+// keep stores src for k, updating the LRU budget and waking waiting views.
+func (s *sources) keep(k sourceKey, src core.ImageSource) {
+	delete(s.pending, k)
+	if old, existed := s.kept[k]; existed {
+		s.bytes -= len(old.Data)
+		if i := slices.Index(s.order, k); i >= 0 {
+			s.order = slices.Delete(s.order, i, i+1)
+		}
 	}
 	s.kept[k] = src
 	s.order = append(s.order, k)

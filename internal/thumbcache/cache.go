@@ -1,0 +1,314 @@
+// Package thumbcache provides fast, disk-cached thumbnails for the filmstrip
+// and folder grid so browsing photos over NAS/SMB avoids downloading full
+// multi-megabyte originals for every thumbnail cell.
+package thumbcache
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jiaz/pica/internal/rawpreview"
+)
+
+// Tier identifies which thumbnail surface is requesting a picture.
+type Tier uint8
+
+const (
+	// TierStrip is the compact 56pt filmstrip (~112 px at 2x Retina).
+	// It prefers any cached grid thumbnail on disk, then fast embedded
+	// EXIF/HEIF thumbnails read from the file's header.
+	TierStrip Tier = iota
+	// TierGrid is the larger folder grid (168–260pt, ~512 px at 2x Retina).
+	TierGrid
+)
+
+const (
+	// StripMinPixels is the minimum long side accepted for a strip thumbnail.
+	StripMinPixels = 112
+	// GridMaxPixels is the long side of persisted grid thumbnails.
+	GridMaxPixels = 512
+	// smallFileCutoff skips disk thumbnail generation for tiny files so small
+	// local assets and synthetic test fixtures load directly without overhead.
+	smallFileCutoff = 256 << 10
+	// DefaultMaxBytes caps the persistent disk cache at 256 MiB (~10,000 thumbs).
+	DefaultMaxBytes int64 = 256 << 20
+	// pruneEveryWrites triggers a lazy background size check every N writes.
+	pruneEveryWrites = 200
+)
+
+// ErrUseOriginal tells the caller to fall back to the original file URL.
+var ErrUseOriginal = errors.New("thumbcache: use original")
+
+// Result holds the thumbnail bytes and, when a RAW's single embedded preview
+// was extracted to build the thumbnail, the upright full preview bytes so the
+// main stage can reuse them without reading the RAW file a second time.
+type Result struct {
+	Data        []byte
+	FullPreview []byte
+}
+
+// Cache stores JPEG thumbnails on local disk, keyed by path, size, mtime and
+// tier, and prunes least-recently-used entries lazily above maxBytes.
+type Cache struct {
+	dir      string
+	maxBytes int64
+	writes   atomic.Int64
+	pruning  atomic.Bool
+}
+
+var (
+	defaultOnce  sync.Once
+	defaultCache *Cache
+)
+
+// Default returns the process-wide thumbnail cache under the user's OS cache
+// directory (e.g. ~/Library/Caches/com.flintwright.pica/thumbs on macOS).
+func Default() *Cache {
+	defaultOnce.Do(func() {
+		base, err := os.UserCacheDir()
+		if err != nil || base == "" {
+			defaultCache = &Cache{}
+			return
+		}
+		defaultCache = New(filepath.Join(base, "com.flintwright.pica", "thumbs"), DefaultMaxBytes)
+	})
+	return defaultCache
+}
+
+// New creates a Cache rooted at dir with the given byte budget. If dir is
+// empty, disk persistence is disabled and only fast in-flight extraction runs.
+func New(dir string, maxBytes int64) *Cache {
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxBytes
+	}
+	return &Cache{dir: dir, maxBytes: maxBytes}
+}
+
+// Get returns thumbnail JPEG bytes for path at tier, checking the local disk
+// cache first and generating/persisting on miss. It returns ErrUseOriginal
+// for tiny files, SVGs, or formats the platform thumbnailer cannot encode.
+func (c *Cache) Get(path string, tier Tier) (Result, error) {
+	if path == "" {
+		return Result{}, ErrUseOriginal
+	}
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
+	if ext == "svg" || ext == "svgz" {
+		return Result{}, ErrUseOriginal
+	}
+
+	st, err := os.Stat(path)
+	if err != nil {
+		return Result{}, err
+	}
+	if !st.Mode().IsRegular() {
+		return Result{}, ErrUseOriginal
+	}
+	isRAW := rawpreview.Is(path)
+	if !isRAW && st.Size() <= smallFileCutoff {
+		return Result{}, ErrUseOriginal
+	}
+
+	abs := filepath.Clean(path)
+	size, modNano := st.Size(), st.ModTime().UnixNano()
+
+	// 1. Check local disk cache first (grid tier satisfies both grid and strip).
+	gridKey := cacheKey("g", abs, size, modNano)
+	if data, ok := c.readDisk(gridKey); ok {
+		return Result{Data: data}, nil
+	}
+	stripKey := cacheKey("s", abs, size, modNano)
+	if tier == TierStrip {
+		if data, ok := c.readDisk(stripKey); ok {
+			return Result{Data: data}, nil
+		}
+	}
+
+	// 2. Cache miss: extract or generate thumbnail with minimal NAS I/O.
+	if isRAW {
+		preview, isFull, err := rawpreview.ExtractThumbnail(abs, GridMaxPixels)
+		if err == nil {
+			thumb := preview
+			if encoded, err := encodeThumbFromBytes(preview, GridMaxPixels); err == nil && len(encoded) > 0 {
+				thumb = encoded
+			}
+			c.writeDisk(gridKey, thumb)
+			var full []byte
+			if isFull {
+				full = preview
+			}
+			return Result{Data: thumb, FullPreview: full}, nil
+		}
+		// RAW without an embedded preview (e.g. ORF/RW2): fall back to ImageIO.
+	}
+
+	if tier == TierStrip && (ext == "jpg" || ext == "jpeg" || ext == "jpe") {
+		if thumb, ok := extractJPEGExifThumb(abs, StripMinPixels); ok {
+			c.writeDisk(stripKey, thumb)
+			return Result{Data: thumb}, nil
+		}
+	}
+
+	if tier == TierStrip {
+		// Try embedded thumbnail via ImageIO (e.g. HEIC embedded thumb) without
+		// forcing a full-image decode unless absent.
+		data, side, err := encodeThumbFromFile(abs, GridMaxPixels, false)
+		if err == nil && len(data) > 0 {
+			if side >= 400 {
+				c.writeDisk(gridKey, data)
+			} else {
+				c.writeDisk(stripKey, data)
+			}
+			return Result{Data: data}, nil
+		}
+		if errors.Is(err, ErrUseOriginal) {
+			return Result{}, ErrUseOriginal
+		}
+	}
+
+	data, _, err := encodeThumbFromFile(abs, GridMaxPixels, true)
+	if err != nil {
+		return Result{}, err
+	}
+	c.writeDisk(gridKey, data)
+	return Result{Data: data}, nil
+}
+
+// ReadCached checks only the local disk cache without touching the source
+// file's pixel bytes (it still stats path to verify size and mtime).
+func (c *Cache) ReadCached(path string, tier Tier) ([]byte, bool) {
+	if c == nil || c.dir == "" || path == "" {
+		return nil, false
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, false
+	}
+	abs := filepath.Clean(path)
+	size, modNano := st.Size(), st.ModTime().UnixNano()
+	if data, ok := c.readDisk(cacheKey("g", abs, size, modNano)); ok {
+		return data, true
+	}
+	if tier == TierStrip {
+		if data, ok := c.readDisk(cacheKey("s", abs, size, modNano)); ok {
+			return data, true
+		}
+	}
+	return nil, false
+}
+
+func cacheKey(tier, abs string, size, modNano int64) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x00%s\x00%d\x00%d", tier, abs, size, modNano)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func (c *Cache) filePath(key string) string {
+	return filepath.Join(c.dir, key[:2], key+".jpg")
+}
+
+func (c *Cache) readDisk(key string) ([]byte, bool) {
+	if c == nil || c.dir == "" {
+		return nil, false
+	}
+	p := c.filePath(key)
+	b, err := os.ReadFile(p)
+	if err != nil || len(b) == 0 {
+		return nil, false
+	}
+	// Refresh mtime at most once per day so LRU pruning keeps active photos
+	// without causing extra SSD writes on every hit.
+	if st, err := os.Stat(p); err == nil && time.Since(st.ModTime()) > 24*time.Hour {
+		now := time.Now()
+		_ = os.Chtimes(p, now, now)
+	}
+	return b, true
+}
+
+func (c *Cache) writeDisk(key string, data []byte) {
+	if c == nil || c.dir == "" || len(data) == 0 {
+		return
+	}
+	p := c.filePath(key)
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return
+	}
+	tmpName := tmp.Name()
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(tmpName)
+		return
+	}
+	if err := os.Rename(tmpName, p); err != nil {
+		_ = os.Remove(tmpName)
+		return
+	}
+	if c.writes.Add(1)%pruneEveryWrites == 0 {
+		c.pruneAsync()
+	}
+}
+
+func (c *Cache) pruneAsync() {
+	if c.dir == "" || !c.pruning.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer c.pruning.Store(false)
+		c.Prune()
+	}()
+}
+
+// Prune trims the oldest cached thumbnails when the disk cache exceeds
+// maxBytes, bringing usage down to 80% of maxBytes.
+func (c *Cache) Prune() {
+	if c == nil || c.dir == "" || c.maxBytes <= 0 {
+		return
+	}
+	type item struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var items []item
+	var total int64
+	_ = filepath.WalkDir(c.dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jpg") {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		total += info.Size()
+		items = append(items, item{path: p, size: info.Size(), mod: info.ModTime()})
+		return nil
+	})
+	if total <= c.maxBytes {
+		return
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
+	target := c.maxBytes * 4 / 5
+	for _, it := range items {
+		if total <= target {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+		}
+	}
+}

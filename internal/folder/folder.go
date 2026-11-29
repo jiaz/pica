@@ -11,10 +11,12 @@ import (
 	"strings"
 )
 
-// Folder is the pictures in a directory, by name, sorted with Less.
+// Folder is the pictures in a directory, by name, sorted with Less, along
+// with its immediate non-hidden subdirectories read in the same pass.
 type Folder struct {
-	Dir   string
-	Names []string
+	Dir     string
+	Names   []string
+	Subdirs []Entry
 }
 
 // Len returns how many pictures f has.
@@ -39,11 +41,11 @@ func (f Folder) Without(name string) Folder {
 	if i < 0 {
 		return f
 	}
-	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1)}
+	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1), Subdirs: f.Subdirs}
 }
 
 // Read lists the pictures Supported finds in dir, leaving out hidden
-// files and folders.
+// files and folders, and collects immediate subdirectories in the same pass.
 func Read(dir string) (Folder, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -52,12 +54,22 @@ func Read(dir string) (Folder, error) {
 	f := Folder{Dir: dir}
 	for _, e := range entries {
 		name := e.Name()
-		if strings.HasPrefix(name, ".") || !Supported(name) || !isFile(dir, e) {
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
-		f.Names = append(f.Names, name)
+		if isDir(dir, e) {
+			f.Subdirs = append(f.Subdirs, Entry{
+				Name: name,
+				Path: filepath.Join(dir, name),
+			})
+			continue
+		}
+		if Supported(name) && isFile(dir, e) {
+			f.Names = append(f.Names, name)
+		}
 	}
 	slices.SortFunc(f.Names, compare)
+	slices.SortFunc(f.Subdirs, func(a, b Entry) int { return compare(a.Name, b.Name) })
 	return f, nil
 }
 

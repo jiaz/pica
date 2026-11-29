@@ -267,8 +267,15 @@ func (v *viewer) syncNeighbors() {
 	}
 	v.neighborsGen++
 	gen := v.neighborsGen
+	haveChildren := v.openedDir == clean
+	children := v.openedSubdirs
 	go func() {
-		nb := folder.ReadNeighbors(clean)
+		var nb folder.Neighbors
+		if haveChildren {
+			nb = folder.ReadNeighborsWithChildren(clean, children)
+		} else {
+			nb = folder.ReadNeighbors(clean)
+		}
 		v.cx.Post(func() {
 			if gen != v.neighborsGen || filepath.Clean(v.dir.GetUntracked()) != clean {
 				return
