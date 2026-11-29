@@ -195,6 +195,18 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	settings.Press("id:settings-switch-sidebar")
 	app.WaitForGone("id:sidebar", time.Second)
 
-	// Escape closes the Settings window.
+	// Escape closes the Settings window directly without routing through performClose:.
 	settings.Key("escape")
+	if n := len(app.Surfaces()); n != 1 {
+		t.Fatalf("after Escape: got %d open surfaces, want 1", n)
+	}
+
+	// Reopening and pressing Cmd+W closes the Settings window cleanly too.
+	app.Key("mod+,")
+	settings = app.Surface("title:Settings")
+	settings.Find("id:settings-window")
+	settings.Key("mod+w")
+	if n := len(app.Surfaces()); n != 1 {
+		t.Fatalf("after Cmd+W: got %d open surfaces, want 1", n)
+	}
 }
