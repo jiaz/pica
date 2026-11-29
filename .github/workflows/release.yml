@@ -91,11 +91,21 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build
+        env:
+          # Signs the installers and writes the appcasts the installed apps update from.
+          NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
         run: |
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ -z "$NSGO_UPDATES_KEY" ]; then
+            echo "::error::The release environment needs NSGO_UPDATES_KEY (docs/releasing.md)."
+            exit 1
+          fi
           args=(-target macos_arm64,windows_x64 -output dist)
           if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
           go tool nsgo build "${args[@]}"
           ls -l dist/releases
+          if [ -n "$NSGO_UPDATES_KEY" ]; then
+            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml
+          fi
 
       - name: Check the Mac's signature and notarization
         if: env.SIGNING == '1'

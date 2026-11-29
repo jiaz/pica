@@ -144,6 +144,13 @@ Thumbnails load only as they scroll into view.
   by default, with Choose… and Pictures reset), or Empty window.
 - **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, and Info panel.
 
+### Updates
+
+- A released Pica keeps itself up to date from its GitHub releases, starting with the first one:
+  Sparkle on macOS and WinSparkle on Windows check daily, offer a newer version, and install it once
+  its signature matches the key in `nsgo.yaml` ([releasing.md](releasing.md)).
+- Pica > Check for Updates… checks at once. Development builds update nothing and leave the item out.
+
 ### Floating toolbar and menus
 
 So users never have to remember keyboard shortcuts, Pica splits view navigation and photo actions

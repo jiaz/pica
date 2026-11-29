@@ -27,6 +27,7 @@ and `git tag -d v0.2.0`) and tag again.
 | `pica-<version>-macos-arm64.dmg` | The Mac app for Apple silicon, signed with Flintwright LLC's Developer ID, notarized and stapled, so it opens without Gatekeeper's warning |
 | `pica-<version>-windows-x64-setup.exe` | The Windows installer: an untested preview, not code-signed, so SmartScreen asks before it runs |
 | `install.sh`, `install.ps1` | One-line installs from the latest release (`curl … \| sh` on macOS, `irm … \| iex` on Windows) |
+| `appcast-macos_arm64.xml`, `appcast-windows_x64.xml` | The update feeds installed copies read, each item signed with the update key |
 | `*.sha256` | Each file's checksum, which the install scripts check |
 
 NSGo makes all of them with `go tool nsgo build`; the pinned NSGo's `docs/public/en/building.md`
@@ -44,17 +45,26 @@ read them. Each one's original is in 1Password.
 | `MACOS_CERTIFICATE_PASSWORD` | The `.p12`'s password |
 | `NOTARY_KEY` | An App Store Connect Team API key's `.p8`, as text, which `notarytool` notarizes with |
 | `NOTARY_KEY_ID`, `NOTARY_ISSUER` | That key's ID and its issuer's ID |
+| `NSGO_UPDATES_KEY` | The secret half of `updates.key` in `nsgo.yaml` (`go tool nsgo keygen`), which signs the installers and appcasts |
 
 A tag run without them fails before building. Pull requests that change the workflow run it without
 them: the Mac's app is signed ad hoc, nothing is notarized or published, and the files are kept as the
 run's `releases` artifact for a week.
 
+## Updates
+
+Installed copies read the latest release's appcast (`releases/latest/download/appcast-<target>.xml`)
+and install only what `NSGO_UPDATES_KEY` signed, so every release must carry its appcasts; drafts
+and prereleases never reach installed copies. Keep the secret key safe: installed copies accept
+updates signed with it, so losing it strands them on their version.
+
 ## Build a release by hand
 
-On a Mac with the Developer ID in its keychain and the notary key on disk:
+On a Mac with the Developer ID in its keychain, the notary key on disk and the update key:
 
 ```sh
-NSGO_NOTARY_KEY=<path to .p8> NSGO_NOTARY_KEY_ID=<key ID> NSGO_NOTARY_ISSUER=<issuer ID> \
+NSGO_UPDATES_KEY=<secret key> NSGO_NOTARY_KEY=<path to .p8> NSGO_NOTARY_KEY_ID=<key ID> \
+  NSGO_NOTARY_ISSUER=<issuer ID> \
   go tool nsgo build -target macos_arm64,windows_x64 \
   -sign "Developer ID Application: Flintwright LLC (8M74L9JS4B)"
 ```
