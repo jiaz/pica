@@ -101,20 +101,8 @@ func (v *viewer) openSettings() {
 // settingsWindow is the root view of the standalone Settings window.
 func (v *viewer) settingsWindow(cx *core.Scope) core.Node {
 	cx.SetAppearance(core.AppearanceDark)
-	// Close the *desktop.Window handle directly instead of calling
-	// desktop.CloseWindow(cx): in NSGo v0.3.4 on macOS, CloseWindow sends
-	// performClose: synchronously inside applyBatches (while s.applying is
-	// true), whose nested run-loop can drop the resulting WindowDestroy batch
-	// and leave a zombie window on screen (nsgo-dev/nsgo#2746).
-	closeWindow := func() {
-		if w := desktop.CurrentWindow(cx); w != nil {
-			w.Close()
-			return
-		}
-		desktop.CloseWindow(cx)
-	}
-	cx.OnKey("escape", closeWindow)
-	cx.OnKey("mod+w", closeWindow)
+	cx.OnKey("escape", func() { desktop.CloseWindow(cx) })
+	cx.OnKey("mod+w", func() { desktop.CloseWindow(cx) })
 	return core.View{
 		TestID: "settings-window",
 		StyleFunc: func() core.Style {
