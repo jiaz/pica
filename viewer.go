@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
+	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/viewport"
@@ -594,13 +595,19 @@ func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 	none := v.folder.Get() == nil
 	noDir := v.dir.Get() == ""
 	noParent := v.parentDir() == ""
+	appMenu := []desktop.MenuItem{{Role: desktop.MenuAbout}}
+	// A release updates itself (Sparkle, WinSparkle); dev builds and tests don't, so they leave the
+	// item out, as NSGo's default menu does.
+	if updater.CapabilityOf(v.cx).Managed == updater.ManagedSelf {
+		appMenu = append(appMenu, desktop.MenuItem{Label: tr.MenuCheckForUpdates(), OnSelect: func() { updater.Check(v.cx) }})
+	}
+	appMenu = append(appMenu, []desktop.MenuItem{{Separator: true},
+		{Label: tr.MenuSettings(), Shortcut: "mod+,", OnSelect: v.openSettings}, {Separator: true},
+		{Role: desktop.MenuHide}, {Role: desktop.MenuHideOthers}, {Role: desktop.MenuShowAll}, {Separator: true},
+		{Role: desktop.MenuQuit},
+	}...)
 	return []desktop.MenuItem{
-		{Label: tr.AppName(), Items: []desktop.MenuItem{
-			{Role: desktop.MenuAbout}, {Separator: true},
-			{Label: tr.MenuSettings(), Shortcut: "mod+,", OnSelect: v.openSettings}, {Separator: true},
-			{Role: desktop.MenuHide}, {Role: desktop.MenuHideOthers}, {Role: desktop.MenuShowAll}, {Separator: true},
-			{Role: desktop.MenuQuit},
-		}},
+		{Label: tr.AppName(), Items: appMenu},
 		{Label: tr.MenuFile(), Items: []desktop.MenuItem{
 			{Label: tr.MenuOpen(), Shortcut: "mod+o", OnSelect: v.pick},
 			{Label: tr.MenuOpenFolder(), Shortcut: "mod+shift+o", OnSelect: v.pickFolder},

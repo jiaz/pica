@@ -26,6 +26,13 @@ build:
   open: false
   targets: [macos_arm64, windows_x64, linux_x64]
 
+# Pica updates itself from its GitHub releases: Sparkle on macOS and WinSparkle on Windows read the
+# latest release's appcast daily and install what this key's secret half signed. The release
+# workflow signs with it (NSGO_UPDATES_KEY, docs/releasing.md); a build without it writes no
+# appcast.
+updates:
+  key: u6aUOuNrItio/UqWrB9/ymM0FKU0MageAT8wK40sslg=
+
 # The pictures Pica opens from the Finder, the Dock and Open With. Each imports the system's own
 # type, so Pica adds itself as a viewer without claiming the type. Windows and Linux decode only
 # JPEG, PNG, GIF, WebP and SVG for now; the others are registered for macOS.

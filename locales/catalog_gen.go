@@ -155,6 +155,7 @@ const (
 	textMenuNextFolder
 	textMenuFoldersSidebar
 	textMenuSettings
+	textMenuCheckForUpdates
 	textMenuWindow
 	textSidebarTitle
 	textSidebarParent
@@ -262,6 +263,7 @@ var keyOfText = [numTexts]string{
 	"menuNextFolder",
 	"menuFoldersSidebar",
 	"menuSettings",
+	"menuCheckForUpdates",
 	"menuWindow",
 	"sidebarTitle",
 	"sidebarParent",
@@ -367,6 +369,7 @@ var textsEn = i18n.NewTexts(""+
 	"Next Folder"+
 	"Folders Sidebar"+
 	"Settings…"+
+	"Check for Updates…"+
 	"Window"+
 	"Folders"+
 	"Parent Folder"+
@@ -469,6 +472,7 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		15,
 		11,
+		20,
 		6,
 		7,
 		13,
@@ -1380,6 +1384,13 @@ func MenuSettings(cx *core.Scope) string { return For(cx).MenuSettings() }
 
 // MenuSettings is the package's MenuSettings in the language of msgs.
 func (msgs Messages) MenuSettings() string { return msgs.text(textMenuSettings) }
+
+// MenuCheckForUpdates says "Check for Updates…"
+// in the language the app shows under cx.
+func MenuCheckForUpdates(cx *core.Scope) string { return For(cx).MenuCheckForUpdates() }
+
+// MenuCheckForUpdates is the package's MenuCheckForUpdates in the language of msgs.
+func (msgs Messages) MenuCheckForUpdates() string { return msgs.text(textMenuCheckForUpdates) }
 
 // MenuWindow says "Window"
 // in the language the app shows under cx.
