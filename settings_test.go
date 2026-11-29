@@ -195,18 +195,30 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	settings.Press("id:settings-switch-sidebar")
 	app.WaitForGone("id:sidebar", time.Second)
 
-	// Escape closes the Settings window directly without routing through performClose:.
-	settings.Key("escape")
-	if n := len(app.Surfaces()); n != 1 {
-		t.Fatalf("after Escape: got %d open surfaces, want 1", n)
+	// Closing the Settings window returns to just the main window.
+	if !settings.Close() {
+		t.Fatal("Close() did not close Settings window")
 	}
+	if n := len(app.Surfaces()); n != 1 {
+		t.Fatalf("after Close: got %d open surfaces, want 1", n)
+	}
+}
 
-	// Reopening and pressing Cmd+W closes the Settings window cleanly too.
+func TestSettingsWindowClosesOnEscapeAndCmdWOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("real macOS window close test")
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
+
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.Find("id:settings-window")
+	settings.Key("escape")
+	app.WaitUntil(2*time.Second, func() bool { return len(app.Surfaces()) == 1 })
+
 	app.Key("mod+,")
 	settings = app.Surface("title:Settings")
 	settings.Find("id:settings-window")
 	settings.Key("mod+w")
-	if n := len(app.Surfaces()); n != 1 {
-		t.Fatalf("after Cmd+W: got %d open surfaces, want 1", n)
-	}
+	app.WaitUntil(2*time.Second, func() bool { return len(app.Surfaces()) == 1 })
 }

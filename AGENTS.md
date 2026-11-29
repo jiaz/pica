@@ -18,6 +18,13 @@ they keep compiling.
   `require` and the `tool` lines). Read the pinned source, not memory or `main`'s docs, before using
   an API: `go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo` holds `docs/public/en`,
   `docs/architecture` (how each backend does it), `examples/` and `skills/nsgo/SKILL.md`.
+- When a bug's root cause lives in NSGo itself (and isn't already fixed on `nsgo-dev/nsgo` `main`),
+  use a soft-fork patch-queue workflow on `https://github.com/jiaz/nsgo`: keep `main` as a clean
+  mirror of upstream, make each general fix on its own branch off `main` and open a PR upstream to
+  `nsgo-dev/nsgo`, stack pending PR commits onto a `pica` integration branch (rebased onto `main`
+  as upstream moves), and temporarily point Pica's `go.mod` at that commit via a commented
+  `replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo <pseudo-version>` so Pica isn't blocked
+  by upstream review; drop the `replace` once upstream merges and Pica upgrades.
 - Run everything through the tool, never `go build`, `go vet`, `go test` or `go run` directly: it
   generates the catalogs and vets every target's build tags.
 - **No cgo and no hand-written C.** Reach system APIs through NSGo's services first, then purego or
