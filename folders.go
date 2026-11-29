@@ -20,12 +20,9 @@ const (
 	// titleBarHeight is the unified top chrome height in points when the
 	// system title bar is hidden, matching macOS Photos's sidebar header.
 	titleBarHeight core.Points = 52
-	// windowsTitleBarHeight is the Windows 11 caption-button bar height in
-	// points for full-height system caption buttons (46×36 pt).
-	windowsTitleBarHeight core.Points = 36
 	// topScrimHeight is the height of the soft top gradient over photos when
-	// caption buttons sit on the right (Windows), keeping them legible over
-	// bright skies without shrinking or letterboxing the photo.
+	// caption buttons sit on the right over the stage without a dedicated
+	// title bar.
 	topScrimHeight core.Points = 72
 	// sidebarToggleSize is the diameter of the circular glass sidebar
 	// toggle button, matching the top-left navigation pill's height so
@@ -151,7 +148,8 @@ func (v *viewer) topDragBar(cx *core.Scope) core.Node {
 func (v *viewer) topScrim(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool {
-			return desktop.TitleBar(cx).Right > 0 &&
+			return !v.usesWindowsTitleBar(cx) &&
+				desktop.TitleBar(cx).Right > 0 &&
 				!cx.Env().FullScreen() &&
 				!v.gridShown.Get() &&
 				v.current() != ""
@@ -351,21 +349,43 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	header := core.View{
-		TestID:  "sidebar-header",
-		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:  core.Row,
-				AlignItems: core.AlignCenter,
-				FlexShrink: 0,
-				Height:     core.Pt(titleBarTop(cx)),
-				Padding:    core.Edges{Left: 12 + desktop.TitleBar(cx).Left, Right: 10},
+	header := core.Show{
+		When: func() bool { return !v.usesWindowsTitleBar(cx) },
+		Then: func(cx *core.Scope) core.Node {
+			if windowsChrome(cx) {
+				return core.View{
+					TestID: "sidebar-header",
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						FlexShrink: 0,
+						Height:     core.Pt(windowsTitleBarHeight),
+						Padding:    core.Symmetric(0, 6),
+						Gap:        2,
+					},
+					Children: []core.Node{
+						v.winAppMenuButton(cx, func() core.Point { return core.Point{X: 6, Y: windowsTitleBarHeight} }),
+						v.winSidebarToggle(cx),
+					},
+				}
 			}
-		},
-		Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1}},
-			v.sidebarToggleButton(cx),
+			return core.View{
+				TestID:  "sidebar-header",
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						FlexShrink: 0,
+						Height:     core.Pt(titleBarTop(cx)),
+						Padding:    core.Edges{Left: 12 + desktop.TitleBar(cx).Left, Right: 10},
+					}
+				},
+				Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1}},
+					v.sidebarToggleButton(cx),
+				},
+			}
 		},
 	}
 
@@ -375,9 +395,13 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "sidebar-places",
 				StyleFunc: func() core.Style {
+					top := core.Points(4)
+					if v.usesWindowsTitleBar(cx) {
+						top = 10
+					}
 					return core.Style{
 						FlexShrink:  0,
-						Padding:     core.Edges{Top: 4, Right: 10, Bottom: 8, Left: 10},
+						Padding:     core.Edges{Top: top, Right: 10, Bottom: 8, Left: 10},
 						Gap:         2,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: colors.Border(),
@@ -456,7 +480,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							Gap:          7,
 							Height:       core.Pt(28),
 							Padding:      core.Symmetric(0, 8),
-							CornerRadius: 8,
+							CornerRadius: sidebarRowRadius(cx),
 							BorderCurve:  core.BorderCurveContinuous,
 						},
 						StyleFunc: func() core.Style {
@@ -579,6 +603,15 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	}
 }
 
+// sidebarRowRadius returns the corner radius of sidebar items: Fluent 6 pt on
+// Windows, 8 pt on macOS.
+func sidebarRowRadius(cx *core.Scope) core.Points {
+	if windowsChrome(cx) {
+		return winControlRadius
+	}
+	return 8
+}
+
 // sidebarRow renders one clickable folder row in the sidebar.
 func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent core.Points, icon, activeIcon func() *core.SVG, selected func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -595,7 +628,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 			Gap:          7,
 			Height:       core.Pt(28),
 			Padding:      core.Edges{Left: 8 + indent, Right: 8},
-			CornerRadius: 8,
+			CornerRadius: sidebarRowRadius(cx),
 			BorderCurve:  core.BorderCurveContinuous,
 		},
 		StyleFunc: func() core.Style {

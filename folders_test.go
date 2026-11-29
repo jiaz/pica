@@ -242,7 +242,7 @@ func TestSidebarPlacesOpensPicturesFolder(t *testing.T) {
 	shown(t, app, "pic1.png")
 }
 
-func TestWindowsTopScrimAndInfoInset(t *testing.T) {
+func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("sets simulated Windows and macOS title-bar insets")
 	}
@@ -254,50 +254,106 @@ func TestWindowsTopScrimAndInfoInset(t *testing.T) {
 		return y
 	}
 
-	// Windows: right-side system caption buttons sit over a full-bleed stage
-	// with a soft top scrim on single photos, and the info panel clears them.
+	// Windows: dedicated 40pt full-width title bar sits above the sidebar,
+	// stage and info panel, with a clickable system menu button and no blank
+	// macOS-style header at the top of the sidebar.
+	pics := filepath.Join(t.TempDir(), "Pictures")
+	if err := os.MkdirAll(pics, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	win := nsgotest.Start(t, Root,
 		nsgotest.Size(1000, 640),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
 		nsgotest.Environment(core.Environment{
 			OS:       core.OSWindows,
 			Idiom:    core.IdiomDesktop,
 			TitleBar: core.Edges{Top: windowsTitleBarHeight, Right: 138},
 		}),
 	)
-	if win.Exists("id:top-scrim") {
-		t.Fatal("top-scrim should not mount on an empty stage")
+
+	tb := win.WaitFor("id:win-titlebar", time.Second)
+	if tb.Frame.Origin.Y != 0 || tb.Frame.Size.Height != windowsTitleBarHeight {
+		t.Fatalf("win-titlebar frame = %+v, want y=0 h=%v", tb.Frame, windowsTitleBarHeight)
 	}
-	dir := photos(t, win, image.Pt(800, 600))
+	if got := win.Find("id:win-title").Text; got != "Pica" {
+		t.Fatalf("empty win-title = %q, want Pica", got)
+	}
+	if win.Exists("id:sidebar-toggle-bar") || win.Exists("id:nav-bar") || win.Exists("id:top-scrim") {
+		t.Fatal("Windows windowed mode should not mount macOS floating top chrome or top-scrim")
+	}
+
+	// Clicking the Windows title bar menu button opens the native system
+	// application menu as a popup and its actions work.
+	win.Press("id:win-menu")
+	if len(win.PopupMenu) == 0 {
+		t.Fatal("pressing win-menu did not open application popup menu")
+	}
+	win.ChoosePopup("View", "Folders Sidebar")
+	sidebar := win.WaitFor("id:sidebar", time.Second)
+	if y := windowY(sidebar); y != windowsTitleBarHeight {
+		t.Fatalf("Windows sidebar top y=%v, want %v (flush below title bar)", y, windowsTitleBarHeight)
+	}
+	if win.Exists("id:sidebar-header") {
+		t.Fatal("Windows sidebar should not mount a blank top sidebar-header while win-titlebar is shown")
+	}
+	placesY := windowY(win.WaitFor("id:sidebar-places", time.Second))
+	if placesY != windowsTitleBarHeight {
+		t.Fatalf("Windows sidebar-places y=%v, want %v (no empty header gap)", placesY, windowsTitleBarHeight)
+	}
+
+	// Open a photo: title bar shows inline view/folder controls and filename;
+	// stage and info panel sit cleanly below the title bar with no scrim.
+	dir := photos(t, win, image.Pt(800, 600), image.Pt(800, 600))
 	win.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
 	shown(t, win, "a.png")
 
-	if y := windowY(win.Find("id:stage")); y != 0 {
-		t.Fatalf("stage top y=%v, want 0 (edge-to-edge photo)", y)
+	if win.Exists("id:top-scrim") {
+		t.Fatal("top-scrim should not mount when Windows uses win-titlebar")
 	}
-	scrim := win.WaitFor("id:top-scrim", time.Second)
-	if scrim.Frame.Origin.Y != 0 || scrim.Frame.Size.Height != topScrimHeight {
-		t.Fatalf("top-scrim frame = %+v, want y=0 h=%v", scrim.Frame, topScrimHeight)
+	if y := windowY(win.Find("id:stage")); y != windowsTitleBarHeight {
+		t.Fatalf("Windows stage top y=%v, want %v", y, windowsTitleBarHeight)
+	}
+	if got := win.Find("id:win-title").Text; got != "a.png" {
+		t.Fatalf("photo win-title = %q, want a.png", got)
+	}
+	if got := win.Find("id:nav-position").Text; got != "1 / 2" {
+		t.Fatalf("Windows titlebar nav-position = %q, want 1 / 2", got)
 	}
 
-	// Grid view already sits on a dark canvas, so the scrim hides.
-	win.Key("g")
-	win.WaitFor("id:grid", time.Second)
-	win.WaitForGone("id:top-scrim", time.Second)
-	win.Key("g")
-	win.WaitFor("id:top-scrim", time.Second)
-
-	// Info panel stays full-height but offsets its heading below the 36pt caption buttons.
+	// Info panel sits below the title bar with standard 16pt top padding.
 	win.Key("i")
-	win.WaitFor("id:info", time.Second)
-	if y := windowY(win.Find("id:info")); y != 0 {
-		t.Fatalf("info panel top y=%v, want 0", y)
+	info := win.WaitFor("id:info", time.Second)
+	if y := windowY(info); y != windowsTitleBarHeight {
+		t.Fatalf("Windows info panel top y=%v, want %v", y, windowsTitleBarHeight)
 	}
-	if nameY := windowY(win.Find("id:info-name")); nameY < windowsTitleBarHeight {
-		t.Fatalf("info-name y=%v overlaps %vpt Windows caption buttons", nameY, windowsTitleBarHeight)
+	if nameY := windowY(win.Find("id:info-name")); nameY != windowsTitleBarHeight+16 {
+		t.Fatalf("Windows info-name y=%v, want %v", nameY, windowsTitleBarHeight+16)
 	}
 
-	// macOS: traffic lights are on the left (Right == 0), so no top scrim mounts
-	// and the info panel keeps its standard 16pt top padding.
+	// Grid view keeps the mode switcher and folder menu in win-titlebar.
+	win.Press("id:nav-mode-grid")
+	win.WaitFor("id:grid", time.Second)
+	if got := win.Find("id:nav-position").Text; got != "2 photos" {
+		t.Fatalf("Windows grid nav-position = %q, want 2 photos", got)
+	}
+	win.Press("id:nav-mode-photo")
+	win.WaitForGone("id:grid", time.Second)
+
+	// Full screen on Windows hides win-titlebar so the stage fills edge-to-edge,
+	// and shows the compact Windows sidebar header while the sidebar is open.
+	win.SetEnvironment(core.Environment{
+		OS:         core.OSWindows,
+		Idiom:      core.IdiomDesktop,
+		FullScreen: true,
+	})
+	win.WaitForGone("id:win-titlebar", time.Second)
+	if y := windowY(win.Find("id:stage")); y != 0 {
+		t.Fatalf("Windows full-screen stage top y=%v, want 0", y)
+	}
+	win.WaitFor("id:sidebar-header >> id:win-menu", time.Second)
+
+	// macOS: keeps its unified hidden-title-bar layout completely unchanged
+	// (no win-titlebar, edge-to-edge stage, 52pt sidebar header, 16pt info inset).
 	mac := nsgotest.Start(t, Root,
 		nsgotest.Size(1000, 640),
 		nsgotest.Environment(core.Environment{
@@ -309,12 +365,20 @@ func TestWindowsTopScrimAndInfoInset(t *testing.T) {
 	macDir := photos(t, mac, image.Pt(800, 600))
 	mac.DropFiles("id:stage", fileURL(filepath.Join(macDir, "a.png")))
 	shown(t, mac, "a.png")
-	if mac.Exists("id:top-scrim") {
-		t.Fatal("top-scrim should not mount on macOS")
+	if mac.Exists("id:win-titlebar") || mac.Exists("id:win-menu") || mac.Exists("id:top-scrim") {
+		t.Fatal("macOS should not mount Windows title bar or top-scrim")
+	}
+	if y := windowY(mac.Find("id:stage")); y != 0 {
+		t.Fatalf("macOS stage top y=%v, want 0", y)
+	}
+	mac.Key("b")
+	macHeader := mac.WaitFor("id:sidebar-header", time.Second)
+	if macHeader.Frame.Size.Height != titleBarHeight {
+		t.Fatalf("macOS sidebar-header height=%v, want %v", macHeader.Frame.Size.Height, titleBarHeight)
 	}
 	mac.Key("i")
 	mac.WaitFor("id:info", time.Second)
-	if nameY := windowY(mac.Find("id:info-name")); nameY >= windowsTitleBarHeight {
-		t.Fatalf("macOS info-name y=%v should keep standard 16pt top inset", nameY)
+	if nameY := windowY(mac.Find("id:info-name")); nameY != 16 {
+		t.Fatalf("macOS info-name y=%v, want 16", nameY)
 	}
 }
