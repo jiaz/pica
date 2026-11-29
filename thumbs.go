@@ -173,7 +173,13 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					Gap:                gridGap,
 					ColumnGap:          gridGap,
 					InitialScrollIndex: v.index.GetUntracked(),
-					Style:              core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: 64, Right: gridGap, Bottom: gridGap, Left: gridGap}},
+					StyleFunc: func() core.Style {
+						top := core.Points(64)
+						if v.usesWindowsTitleBar(cx) {
+							top = gridGap
+						}
+						return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
+					},
 					Row: func(cx *core.Scope, r core.ListRow) core.Node {
 						return core.View{
 							Role: core.RoleButton,

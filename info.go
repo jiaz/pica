@@ -217,8 +217,10 @@ func (v *viewer) info(cx *core.Scope) core.Node {
 			Children: []core.Node{core.View{
 				StyleFunc: func() core.Style {
 					top := core.Points(16)
-					if tb := desktop.TitleBar(cx); tb.Right > 0 && tb.Top > 0 {
-						top = tb.Top + 10
+					if !v.usesWindowsTitleBar(cx) {
+						if tb := desktop.TitleBar(cx); tb.Right > 0 && tb.Top > 0 {
+							top = tb.Top + 10
+						}
 					}
 					return core.Style{Padding: core.Edges{Top: top, Right: 16, Bottom: 16, Left: 16}, Gap: 4}
 				},

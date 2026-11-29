@@ -85,6 +85,8 @@ menuFoldersSidebar: Folders Sidebar
 menuSettings: Settings…
 menuCheckForUpdates: Check for Updates…
 menuWindow: Window
+menuAppMenu: Menu
+menuAppMenuHint: "Menu  Alt"
 
 sidebarTitle: Folders
 sidebarParent: Parent Folder

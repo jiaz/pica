@@ -41,7 +41,7 @@ func (v *viewer) hudVisible() bool {
 		v.toolbarHover.Get() ||
 		v.navHover.Get() ||
 		v.toolbarMenuOpen.Get() ||
-		v.navMenuOpen.Get() ||
+		(!v.usesWindowsTitleBar(v.cx) && v.navMenuOpen.Get()) ||
 		v.toolbarFocused.Get() ||
 		v.navFocused.Get()
 }
@@ -61,7 +61,7 @@ func (v *viewer) toolbarHeld() bool {
 		v.toolbarHover.GetUntracked() ||
 		v.navHover.GetUntracked() ||
 		v.toolbarMenuOpen.GetUntracked() ||
-		v.navMenuOpen.GetUntracked() ||
+		(!core.Untracked(v.cx, func() bool { return v.usesWindowsTitleBar(v.cx) }) && v.navMenuOpen.GetUntracked()) ||
 		v.toolbarFocused.GetUntracked() ||
 		v.navFocused.GetUntracked()
 }
@@ -326,6 +326,38 @@ func navModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label 
 	}
 }
 
+// navFolderName returns the display name of the currently browsed folder.
+func (v *viewer) navFolderName() string {
+	d := v.dir.Get()
+	if f := v.folder.Get(); f != nil {
+		d = f.Dir
+	}
+	if d == "" {
+		return ""
+	}
+	name := filepath.Base(d)
+	if name == "" || name == string(filepath.Separator) {
+		return validUTF8(d)
+	}
+	return validUTF8(name)
+}
+
+// navPositionText formats the current photo position ("1 / 24") or folder
+// count ("24 photos" in grid mode or on an empty folder).
+func (v *viewer) navPositionText(cx *core.Scope) string {
+	f := v.folder.Get()
+	if f == nil || f.Len() == 0 {
+		if v.dir.Get() != "" {
+			return locales.GridCount(cx, 0)
+		}
+		return ""
+	}
+	if v.gridShown.Get() {
+		return locales.GridCount(cx, f.Len())
+	}
+	return locales.ToolbarPosition(cx, strconv.Itoa(v.index.Get()+1), strconv.Itoa(f.Len()))
+}
+
 // navBar is the top-left floating navigation & view pill, anchored in the
 // exact same spot across both single-photo and grid modes so switching
 // views never jumps spatially.
@@ -393,21 +425,8 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 					When: func() bool { return !v.toolbarCompact() },
 					Then: func(cx *core.Scope) core.Node {
 						return core.Text{
-							TestID: "nav-folder",
-							ContentFunc: func() string {
-								d := v.dir.Get()
-								if f := v.folder.Get(); f != nil {
-									d = f.Dir
-								}
-								if d == "" {
-									return ""
-								}
-								base := filepath.Base(d)
-								if base == "" || base == string(filepath.Separator) {
-									return validUTF8(d)
-								}
-								return validUTF8(base)
-							},
+							TestID:        "nav-folder",
+							ContentFunc:   v.navFolderName,
 							MaxLines:      1,
 							EllipsizeMode: core.EllipsizeTail,
 							StyleFunc: func() core.Style {
@@ -433,21 +452,9 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 					},
 				},
 				core.Text{
-					TestID: "nav-position",
-					ContentFunc: func() string {
-						f := v.folder.Get()
-						if f == nil || f.Len() == 0 {
-							if v.dir.Get() != "" {
-								return locales.GridCount(cx, 0)
-							}
-							return ""
-						}
-						if v.gridShown.Get() {
-							return locales.GridCount(cx, f.Len())
-						}
-						return locales.ToolbarPosition(cx, strconv.Itoa(v.index.Get()+1), strconv.Itoa(f.Len()))
-					},
-					MaxLines: 1,
+					TestID:      "nav-position",
+					ContentFunc: func() string { return v.navPositionText(cx) },
+					MaxLines:    1,
 					StyleFunc: func() core.Style {
 						return core.Style{
 							FontSize:    12,

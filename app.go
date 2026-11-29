@@ -23,10 +23,14 @@ func Root(cx *core.Scope) core.Node {
 	mark("root")
 	cx.SetAppearance(core.AppearanceDark)
 	if desktop.IsAvailable(cx) {
-		if cx.Env().OS() == core.OSWindows {
+		switch {
+		case simulatingWindows(cx):
+			desktop.SetTitleBar(cx, desktop.TitleBarHidden, windowsTitleBarHeight)
+			desktop.SetWindowControls(cx, desktop.WindowControls{Hidden: true})
+		case effectiveOS(cx) == core.OSWindows:
 			desktop.SetTitleBar(cx, desktop.TitleBarHidden, windowsTitleBarHeight)
 			desktop.SetWindowControls(cx, desktop.WindowControls{Style: desktop.WindowControlsSystem})
-		} else {
+		default:
 			desktop.SetTitleBar(cx, desktop.TitleBarHidden, titleBarHeight)
 		}
 		desktop.SetWindowMaterial(cx, desktop.WindowMaterialSidebar)

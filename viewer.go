@@ -109,6 +109,7 @@ type viewer struct {
 	navHover        *core.Signal[bool]
 	toolbarMenuOpen *core.Signal[bool]
 	navMenuOpen     *core.Signal[bool]
+	appMenuOpen     *core.Signal[bool]
 	contextMenuOpen *core.Signal[bool]
 	toolbarFocused  *core.Signal[bool]
 	navFocused      *core.Signal[bool]
@@ -149,6 +150,7 @@ func newViewer(cx *core.Scope) *viewer {
 		navHover:        core.NewSignal(cx, false),
 		toolbarMenuOpen: core.NewSignal(cx, false),
 		navMenuOpen:     core.NewSignal(cx, false),
+		appMenuOpen:     core.NewSignal(cx, false),
 		contextMenuOpen: core.NewSignal(cx, false),
 		toolbarFocused:  core.NewSignal(cx, false),
 		navFocused:      core.NewSignal(cx, false),
@@ -370,29 +372,32 @@ func (v *viewer) title() string {
 	return locales.AppName(v.cx)
 }
 
-// view is the window's content: the optional left folder sidebar beside the
-// stage, its floating photo toolbar, the info panel, the filmstrip or grid,
-// the window drag strip, the closed-state sidebar toggle, and the top-left
-// navigation/view pill shared across single-photo and grid modes.
+// view is the window's content: on Windows, a dedicated full-width title bar
+// sits above the sidebar and stage; on macOS, the sidebar and stage run
+// edge-to-edge under the window controls with the floating sidebar toggle,
+// navigation pill and window drag strip.
 func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Direction: core.Row}, Children: []core.Node{
-		core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Direction: core.Row}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
-					v.stageContextMenu(v.cx, v.stageView()),
-					v.topScrim(v.cx),
-					core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
+		core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.winTitleBar},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+			core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+						v.stageContextMenu(v.cx, v.stageView()),
+						v.topScrim(v.cx),
+						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+					}},
+					core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
 				}},
-				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
+				core.Show{When: func() bool { return v.stripShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+				core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
+				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
+				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
+				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 			}},
-			core.Show{When: func() bool { return v.stripShown.Get() && v.folder.Get() != nil }, Then: v.strip},
-			core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
-			v.topDragBar(v.cx),
-			core.Show{When: func() bool { return !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
-			core.Show{When: func() bool { return v.current() != "" || v.dir.Get() != "" }, Then: v.navBar},
 		}},
 		v.settingsDialog(v.cx),
 	}}

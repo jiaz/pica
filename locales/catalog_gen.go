@@ -157,6 +157,8 @@ const (
 	textMenuSettings
 	textMenuCheckForUpdates
 	textMenuWindow
+	textMenuAppMenu
+	textMenuAppMenuHint
 	textSidebarTitle
 	textSidebarParent
 	textSidebarPlaces
@@ -265,6 +267,8 @@ var keyOfText = [numTexts]string{
 	"menuSettings",
 	"menuCheckForUpdates",
 	"menuWindow",
+	"menuAppMenu",
+	"menuAppMenuHint",
 	"sidebarTitle",
 	"sidebarParent",
 	"sidebarPlaces",
@@ -371,6 +375,8 @@ var textsEn = i18n.NewTexts(""+
 	"Settings…"+
 	"Check for Updates…"+
 	"Window"+
+	"Menu"+
+	"Menu  Alt"+
 	"Folders"+
 	"Parent Folder"+
 	"PLACES"+
@@ -474,6 +480,8 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		20,
 		6,
+		4,
+		9,
 		7,
 		13,
 		6,
@@ -1398,6 +1406,20 @@ func MenuWindow(cx *core.Scope) string { return For(cx).MenuWindow() }
 
 // MenuWindow is the package's MenuWindow in the language of msgs.
 func (msgs Messages) MenuWindow() string { return msgs.text(textMenuWindow) }
+
+// MenuAppMenu says "Menu"
+// in the language the app shows under cx.
+func MenuAppMenu(cx *core.Scope) string { return For(cx).MenuAppMenu() }
+
+// MenuAppMenu is the package's MenuAppMenu in the language of msgs.
+func (msgs Messages) MenuAppMenu() string { return msgs.text(textMenuAppMenu) }
+
+// MenuAppMenuHint says "Menu  Alt"
+// in the language the app shows under cx.
+func MenuAppMenuHint(cx *core.Scope) string { return For(cx).MenuAppMenuHint() }
+
+// MenuAppMenuHint is the package's MenuAppMenuHint in the language of msgs.
+func (msgs Messages) MenuAppMenuHint() string { return msgs.text(textMenuAppMenuHint) }
 
 // SidebarTitle says "Folders"
 // in the language the app shows under cx.

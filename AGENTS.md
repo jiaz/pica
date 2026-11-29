@@ -43,9 +43,9 @@ they keep compiling.
 - `app.go`: `main` and the root view. Beside it in package `main`: `viewer.go` (opening, the folder,
   the stage, decoding ahead), `zoom.go` (zoom and pan gestures), `actions.go` (rotate, full screen,
   Trash, reveal, copy), `info.go` (the info panel), `thumbs.go` (filmstrip and grid), `folders.go`
-  (folder sidebar and parent/sibling/subfolder navigation), `settings.go` (Settings window and
-  startup folder), `toolbar.go` (floating HUD pills and menus), `window.go` (the window's frame
-  between runs).
+  (folder sidebar and parent/sibling/subfolder navigation), `titlebar.go` (Windows 11 title bar and
+  system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
+  HUD pills and menus), `window.go` (the window's frame between runs).
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
 - `sources.go`: what each photo's views show; `internal/rawpreview`: the JPEG a camera embedded
@@ -68,6 +68,8 @@ they keep compiling.
 
 ```sh
 go tool nsgo dev .                                   # run with hot reload (opens a window)
+./scripts/preview.sh --live windows                  # run live hot-reload preview of Windows chrome on macOS
+./scripts/preview.sh --open                          # capture Windows + macOS screenshots & interaction MP4s into .nsgo/preview/
 gofmt -l $(git ls-files '*.go')                      # CI fails on unformatted files
 go tool nsgo check                                   # vet the host target
 go tool nsgo check -target macos_arm64,windows_x64,linux_x64   # vet what CI vets
