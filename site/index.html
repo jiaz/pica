@@ -1,0 +1,1454 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pica · Zoom over your Photos</title>
+  <meta name="description" content="Pica is a small, fast, cross-platform native photo viewer built in Go. Open any folder, glide through photos with arrow keys, and inspect EXIF in an instant." />
+  <meta name="theme-color" content="#FAF7F0" />
+  <link rel="canonical" href="https://pica.flintwright.com/" />
+  <link rel="icon" href="favicon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/pica-icon.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pica.flintwright.com/" />
+  <meta property="og:title" content="Pica · Zoom over your Photos" />
+  <meta property="og:description" content="A small, fast, cross-platform native photo viewer built in Go. Open any folder and glide through photos instantly." />
+  <meta property="og:image" content="https://pica.flintwright.com/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Pica · Zoom over your Photos" />
+  <meta name="twitter:description" content="A small, fast, cross-platform native photo viewer built in Go. 280 ms cold launch, instant lookahead stepping." />
+  <meta name="twitter:image" content="https://pica.flintwright.com/assets/og-card.jpg" />
+
+  <style>
+    :root {
+      /* Palette sampled directly from assets/Icon.png (pixel-art magpie) */
+      --bg: #FAF7F0;
+      --bg-ivory: #FDF7EC;
+      --surface: #FFFFFF;
+      --surface-recessed: #F2ECE0;
+      --ink: #0E1629;
+      --ink-muted: #465066;
+      --ink-subtle: #667085;
+      --accent: #1D56C4;
+      --accent-hover: #1644A0;
+      --accent-ink: #FFFFFF;
+      --accent-soft: #E9F0FC;
+      --accent-border: rgba(29, 86, 196, 0.32);
+
+      --line: rgba(14, 22, 41, 0.14);
+      --line-strong: #0E1629;
+
+      /* Sharp pixel-craft shape scale */
+      --radius: 2px;
+      --shadow-sm: 2px 2px 0 var(--ink);
+      --shadow-md: 4px 4px 0 var(--ink);
+      --shadow-lg: 6px 6px 0 var(--ink);
+      --shadow-accent: 4px 4px 0 var(--accent);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --container: 1160px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--ink);
+      color-scheme: light;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--ink);
+      background-color: var(--bg);
+      /* Subtle crisp pixel dot-grid texture across the light paper canvas */
+      background-image: radial-gradient(rgba(14, 22, 41, 0.085) 1px, transparent 1px);
+      background-size: 20px 20px;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .pixel-art {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Crisp 1-bit pixel checkerboard divider between sections */
+    .pixel-rule {
+      height: 4px;
+      width: 100%;
+      background-image:
+        linear-gradient(45deg, rgba(14, 22, 41, 0.16) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(14, 22, 41, 0.16) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(14, 22, 41, 0.16) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(14, 22, 41, 0.16) 75%);
+      background-size: 4px 4px;
+      background-position: 0 0, 0 2px, 2px -2px, -2px 0;
+    }
+
+    /* Navigation: single line, 64px height, crisp ink bottom rule */
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 64px;
+      background: rgba(250, 247, 240, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 2px solid var(--ink);
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .site-nav {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: var(--bg);
+      }
+    }
+
+    .nav-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    .nav-links a {
+      white-space: nowrap;
+      transition: color 0.14s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--accent);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Pixel-craft buttons: crisp 2px ink border + tactile hard shadow press */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: var(--radius);
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 14.5px;
+      line-height: 1;
+      white-space: nowrap;
+      padding: 13px 22px;
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0 0 0 var(--ink);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-ivory);
+    }
+
+    .btn-sm {
+      font-size: 13.5px;
+      padding: 9px 16px;
+    }
+
+    /* Section 1: Hero (fits initial viewport, top padding <= 96px) */
+    .hero {
+      padding: 40px 0 72px;
+    }
+
+    .hero-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 28px;
+      margin-bottom: 34px;
+    }
+
+    .hero-copy {
+      max-width: 680px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(34px, 4.4vw, 54px);
+      font-weight: 720;
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+    }
+
+    .hero-sub {
+      margin: 0;
+      font-size: clamp(16px, 1.45vw, 18.5px);
+      line-height: 1.5;
+      color: var(--ink-muted);
+      max-width: 52ch;
+    }
+
+    .hero-cta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: nowrap;
+      padding-bottom: 4px;
+    }
+
+    /* Hero macOS window: floats naturally with alpha-aware shadow matching native macOS corners */
+    .hero-stage {
+      position: relative;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .hero-stage img {
+      width: 100%;
+      height: auto;
+      display: block;
+      filter:
+        drop-shadow(0 28px 54px rgba(14, 22, 41, 0.22))
+        drop-shadow(0 6px 16px rgba(14, 22, 41, 0.12));
+    }
+
+    /* Shared section spacing */
+    section.block {
+      padding: 88px 0;
+    }
+
+    .section-head {
+      max-width: 60ch;
+      margin-bottom: 36px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 3.4vw, 40px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 16.5px;
+      line-height: 1.55;
+    }
+
+    /* Section 2: Interactive View Explorer */
+    .explorer-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .pixel-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      border: 0;
+      border-right: 2px solid var(--ink);
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 550;
+      padding: 10px 16px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .tab-btn:last-child {
+      border-right: 0;
+    }
+
+    .tab-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .explorer-hint {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .explorer-frame {
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .explorer-media {
+      background-color: #EEF2FA;
+      background-image: radial-gradient(rgba(29, 86, 196, 0.16) 1px, transparent 1px);
+      background-size: 16px 16px;
+      padding: 32px 36px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    .explorer-media img {
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      object-fit: cover;
+      transition: opacity 0.18s ease;
+      filter:
+        drop-shadow(0 20px 38px rgba(14, 22, 41, 0.2))
+        drop-shadow(0 4px 12px rgba(14, 22, 41, 0.1));
+    }
+
+    .explorer-media img.is-switching {
+      opacity: 0.45;
+    }
+
+    .explorer-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px 22px;
+      background: var(--surface);
+    }
+
+    .explorer-caption p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 68ch;
+    }
+
+    .explorer-caption strong {
+      color: var(--ink);
+      font-weight: 650;
+    }
+
+    .explorer-shortcut {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Section 3: Measured Speed (4-column crisp pixel-bordered tiles) */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .metric-card {
+      padding: 26px 24px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: clamp(32px, 3.4vw, 44px);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
+    .metric-value span {
+      color: var(--accent);
+      font-size: 0.56em;
+      font-weight: 700;
+      margin-left: 2px;
+      letter-spacing: -0.01em;
+    }
+
+    .metric-label {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    /* Section 4: Asymmetric 5-cell Bento Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .bento-cell {
+      border-radius: var(--radius);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      padding: 26px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .bento-cell h3 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .bento-cell p {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+
+    .bento-span-7 {
+      grid-column: span 7;
+      background: linear-gradient(145deg, #FFFFFF 55%, var(--accent-soft) 100%);
+    }
+
+    .bento-span-5 {
+      grid-column: span 5;
+      background-color: var(--surface);
+      background-image: radial-gradient(rgba(29, 86, 196, 0.14) 1px, transparent 1px);
+      background-size: 14px 14px;
+    }
+
+    .gamut-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 550;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+    }
+
+    .chip-accent {
+      color: var(--accent-ink);
+      background: var(--accent);
+      border-color: var(--ink);
+    }
+
+    /* Section 5: Quick Start Guide (sticky-left + 3-step right) */
+    .quickstart-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+    }
+
+    .quickstart-aside {
+      position: sticky;
+      top: 96px;
+    }
+
+    .quickstart-aside h2 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 3.2vw, 38px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+
+    .quickstart-aside p {
+      margin: 0 0 22px;
+      color: var(--ink-muted);
+      font-size: 15.5px;
+    }
+
+    .platform-note {
+      padding: 16px 18px;
+      border-radius: var(--radius);
+      background: var(--bg-ivory);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+
+    .platform-note strong {
+      color: var(--ink);
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 650;
+    }
+
+    .steps-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .step-card {
+      padding: 26px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .step-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .step-num {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius);
+      background: var(--accent);
+      border: 2px solid var(--ink);
+      box-shadow: 2px 2px 0 var(--ink);
+      color: var(--accent-ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-card h3 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+    }
+
+    .step-card > p {
+      margin: 0 0 14px;
+      color: var(--ink-muted);
+      font-size: 15px;
+    }
+
+    .code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface-recessed);
+      border: 2px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      margin: 12px 0;
+    }
+
+    .code-prompt {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .code-box code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: pre;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--ink);
+      background: var(--surface);
+      box-shadow: 2px 2px 0 var(--ink);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .copy-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .copy-btn:active {
+      transform: translate(1px, 1px);
+      box-shadow: 0 0 0 var(--ink);
+    }
+
+    .copy-btn.is-copied {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .tip-inline {
+      margin: 14px 0 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .tip-inline strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .inline-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* Grouped Keyboard Shortcuts inside Step 3 */
+    .shortcut-clusters {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .shortcut-group {
+      background: var(--bg);
+      border: 1.5px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 15px;
+    }
+
+    .shortcut-group h4 {
+      margin: 0 0 12px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .shortcut-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .shortcut-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .keys {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+      box-shadow: 0 2px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1;
+    }
+
+    /* Section 6: Closing Download Band + Footer */
+    .closing-band {
+      padding: 76px 0;
+    }
+
+    .closing-box {
+      border-radius: var(--radius);
+      background: var(--bg-ivory);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-lg);
+      padding: 40px 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .closing-lead {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      max-width: 600px;
+    }
+
+    .closing-mascot {
+      width: 72px;
+      height: 72px;
+      flex-shrink: 0;
+    }
+
+    .closing-box h2 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+      color: var(--ink);
+    }
+
+    .closing-box p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 15.5px;
+    }
+
+    .closing-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .site-footer {
+      border-top: 2px solid var(--ink);
+      background: var(--surface);
+      padding: 28px 0 38px;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px 32px;
+      flex-wrap: wrap;
+    }
+
+    .footer-credit {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 550;
+    }
+
+    .footer-thanks {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-subtle);
+      line-height: 1.5;
+    }
+
+    .footer-brand img {
+      width: 24px;
+      height: 24px;
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      transition: color 0.14s ease;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent);
+    }
+
+    /* Motivated entrance reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reveal.is-visible {
+      opacity: 1;
+      transform: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      .reveal {
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+      .btn,
+      .tab-btn,
+      .copy-btn,
+      .explorer-media img {
+        transition: none;
+      }
+    }
+
+    /* Explicit responsive collapse */
+    @media (max-width: 1024px) {
+      .hero-top {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+      .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .bento-span-7,
+      .bento-span-5 {
+        grid-column: span 12;
+      }
+      .quickstart-layout {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+      .quickstart-aside {
+        position: static;
+      }
+      .shortcut-clusters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 767px) {
+      .container {
+        padding: 0 18px;
+      }
+      .nav-links {
+        display: none;
+      }
+      .hero {
+        padding: 28px 0 52px;
+      }
+      .hero-cta {
+        flex-wrap: wrap;
+      }
+      .hero-stage {
+        padding: 0;
+      }
+      .explorer-media {
+        padding: 16px;
+      }
+      section.block {
+        padding: 60px 0;
+      }
+      .metrics-grid {
+        grid-template-columns: 1fr;
+      }
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+      .bento-span-7,
+      .bento-span-5 {
+        grid-column: span 1;
+      }
+      .explorer-caption {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .shortcut-clusters {
+        grid-template-columns: 1fr;
+      }
+      .closing-box {
+        padding: 28px 22px;
+      }
+      .closing-lead {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <img class="pixel-art" src="assets/magpie-sprite.png" alt="Pica pixel magpie icon" width="30" height="30" />
+        <span>Pica</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#views">Views</a>
+        <a href="#speed">Speed</a>
+        <a href="#quick-start">Quick Start</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="https://github.com/jiaz/pica" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-primary btn-sm" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-top">
+          <div class="hero-copy">
+            <h1>Zoom over your Photos</h1>
+            <p class="hero-sub">A small, fast, cross-platform native photo viewer built in Go. Open any folder and glide through photos instantly.</p>
+          </div>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+            <a class="btn btn-secondary" href="#quick-start">Quick Start</a>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <img
+            src="assets/pica-hero.webp"
+            alt="Pica on macOS displaying a full-bleed Dolomites alpine lake photograph with floating Liquid Glass navigation and action controls"
+            width="1920"
+            height="1280"
+            fetchpriority="high"
+          />
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
+    <section id="views" class="block">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Quiet until you ask.</h2>
+          <p>Start with the photograph alone. Pull in folders, EXIF details, a contact sheet, or a filmstrip whenever a shoot calls for it.</p>
+        </div>
+
+        <div class="explorer-controls reveal">
+          <div class="pixel-tabs" role="tablist" aria-label="Pica app views">
+            <button class="tab-btn" role="tab" aria-selected="true" data-view="single">Single Photo</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-view="sidebar">Folders &amp; EXIF</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-view="grid">All Photos Grid</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-view="filmstrip">Filmstrip</button>
+          </div>
+          <span class="explorer-hint">
+            Press <kbd>←</kbd> <kbd>→</kbd> to switch views
+          </span>
+        </div>
+
+        <div class="explorer-frame reveal">
+          <div class="explorer-media">
+            <img
+              id="explorer-img"
+              src="assets/pica-hero.webp"
+              alt="Single photo stage in Pica with auto-hiding floating glass controls"
+              width="1920"
+              height="1280"
+              loading="lazy"
+            />
+          </div>
+          <div class="explorer-caption">
+            <p id="explorer-text">
+              <strong>Auto-hiding floating HUD.</strong> Navigation and photo tools appear on pointer motion and fade away after two seconds of stillness.
+            </p>
+            <div class="explorer-shortcut" id="explorer-keys">
+              <kbd>0</kbd> <kbd>1</kbd> <kbd>F</kbd>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
+    <section id="speed" class="block">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Built to feel instant.</h2>
+          <p>Measured on Apple silicon with 24-megapixel JPEGs. Powered by <a class="inline-link" href="https://nsgo.dev" target="_blank" rel="noopener">NSGo</a>, running Go directly on native OS views.</p>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="metric-card reveal">
+            <div class="metric-value">280<span>ms</span></div>
+            <h3 class="metric-label">Cold launch</h3>
+          </article>
+
+          <article class="metric-card reveal">
+            <div class="metric-value">&lt;16<span>ms</span></div>
+            <h3 class="metric-label">Next photo step</h3>
+          </article>
+
+          <article class="metric-card reveal">
+            <div class="metric-value">0.03<span>%</span></div>
+            <h3 class="metric-label">Idle CPU</h3>
+          </article>
+
+          <article class="metric-card reveal">
+            <div class="metric-value">6.4<span>MB</span></div>
+            <h3 class="metric-label">Installer size</h3>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
+    <section id="features" class="block">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Everything a viewer needs. Nothing it does not.</h2>
+          <p>No library import, no sidecar catalog, no cloud sync. Point Pica at any folder and start looking.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-cell bento-span-7 reveal">
+            <div>
+              <h3>Native decoding and wide color</h3>
+              <p>Decodes JPEG, PNG, HEIC, AVIF, WebP, TIFF, PSD, SVG, and animated GIF, WebP, and APNG with native decoders. Honors EXIF orientation and embedded ICC color profiles.</p>
+            </div>
+            <div class="gamut-strip" aria-label="Supported color profiles and modern formats">
+              <span class="chip chip-accent">Display P3</span>
+              <span class="chip">Adobe RGB</span>
+              <span class="chip">ProPhoto RGB</span>
+              <span class="chip">HEIC / AVIF</span>
+              <span class="chip">Animated WebP &amp; GIF</span>
+            </div>
+          </article>
+
+          <article class="bento-cell bento-span-5 reveal">
+            <div>
+              <h3>Instant Camera RAW previews</h3>
+              <p>Opens RAW files at once using the camera's embedded JPEG preview or native decoders, with zero wait for full demosaicing.</p>
+            </div>
+            <div class="gamut-strip" aria-label="Supported RAW formats">
+              <span class="chip">CR2</span>
+              <span class="chip">CR3</span>
+              <span class="chip">NEF</span>
+              <span class="chip">ARW</span>
+              <span class="chip">RAF</span>
+              <span class="chip">ORF</span>
+              <span class="chip">RW2</span>
+              <span class="chip">DNG</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
+    <section id="quick-start" class="block">
+      <div class="container">
+        <div class="quickstart-layout">
+          <div class="quickstart-aside reveal">
+            <h2>Quick Start Guide</h2>
+            <p>Install in seconds, set Pica as your default photo viewer, and learn the core shortcuts.</p>
+            <div class="platform-note">
+              <strong>Cross-platform native</strong>
+              Built in Go with native views for each OS. Signed and notarized for macOS Apple silicon today, with a Windows x64 preview installer on GitHub Releases.
+            </div>
+          </div>
+
+          <div class="steps-stack">
+            <article class="step-card reveal">
+              <div class="step-head">
+                <span class="step-num">01</span>
+                <h3>Install Pica</h3>
+              </div>
+              <p>Download the signed disk image from GitHub Releases and drag Pica into Applications, or run the one-line installer in Terminal.</p>
+              <div class="code-box">
+                <span class="code-prompt" aria-hidden="true">$</span>
+                <code id="cmd-install">curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh</code>
+                <button class="copy-btn" type="button" data-copy="cmd-install">Copy</button>
+              </div>
+              <p class="tip-inline">
+                Prefer a manual download? Grab the latest <strong>.dmg</strong> directly from <a class="inline-link" href="https://github.com/jiaz/pica/releases/latest">GitHub Releases</a>.
+              </p>
+            </article>
+
+            <article class="step-card reveal">
+              <div class="step-head">
+                <span class="step-num">02</span>
+                <h3>Open photos or make it your default</h3>
+              </div>
+              <p>Double-click any photo in Finder, drag a folder onto the Pica Dock icon, or launch directly from Terminal.</p>
+              <div class="code-box">
+                <span class="code-prompt" aria-hidden="true">$</span>
+                <code id="cmd-open">open -a Pica ~/Pictures</code>
+                <button class="copy-btn" type="button" data-copy="cmd-open">Copy</button>
+              </div>
+              <p class="tip-inline">
+                <strong>Set as default viewer:</strong> Right-click a photo in Finder, choose <strong>Get Info</strong> (<kbd>⌘</kbd> <kbd>I</kbd>), pick <strong>Pica</strong> under Open with, and click <strong>Change All</strong>.
+              </p>
+            </article>
+
+            <article class="step-card reveal" id="shortcuts">
+              <div class="step-head">
+                <span class="step-num">03</span>
+                <h3>Move through folders effortlessly</h3>
+              </div>
+              <p>Every action also lives in the auto-hiding floating pills and right-click menu. When you are ready for speed, these keys cover almost everything.</p>
+
+              <div class="shortcut-clusters">
+                <div class="shortcut-group">
+                  <h4>Navigate</h4>
+                  <ul class="shortcut-list">
+                    <li><span>Next / Prev photo</span><span class="keys"><kbd>→</kbd><kbd>←</kbd></span></li>
+                    <li><span>Step forward</span><span class="keys"><kbd>Space</kbd></span></li>
+                    <li><span>First / Last</span><span class="keys"><kbd>Home</kbd><kbd>End</kbd></span></li>
+                    <li><span>Parent folder</span><span class="keys"><kbd>⌘</kbd><kbd>↑</kbd></span></li>
+                    <li><span>Sibling folder</span><span class="keys"><kbd>⌘</kbd><kbd>⌥</kbd><kbd>→</kbd></span></li>
+                  </ul>
+                </div>
+
+                <div class="shortcut-group">
+                  <h4>View &amp; Zoom</h4>
+                  <ul class="shortcut-list">
+                    <li><span>Fit to window</span><span class="keys"><kbd>0</kbd></span></li>
+                    <li><span>Actual size 100%</span><span class="keys"><kbd>1</kbd></span></li>
+                    <li><span>Zoom in / out</span><span class="keys"><kbd>+</kbd><kbd>-</kbd></span></li>
+                    <li><span>Rotate view</span><span class="keys"><kbd>[</kbd><kbd>]</kbd></span></li>
+                    <li><span>Full screen</span><span class="keys"><kbd>F</kbd></span></li>
+                  </ul>
+                </div>
+
+                <div class="shortcut-group">
+                  <h4>Panels &amp; Actions</h4>
+                  <ul class="shortcut-list">
+                    <li><span>Folders sidebar</span><span class="keys"><kbd>B</kbd></span></li>
+                    <li><span>All Photos grid</span><span class="keys"><kbd>G</kbd></span></li>
+                    <li><span>Filmstrip</span><span class="keys"><kbd>T</kbd></span></li>
+                    <li><span>EXIF Info panel</span><span class="keys"><kbd>I</kbd></span></li>
+                    <li><span>Copy / Trash</span><span class="keys"><kbd>⌘C</kbd><kbd>⌘⌫</kbd></span></li>
+                  </ul>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
+    <section class="closing-band">
+      <div class="container">
+        <div class="closing-box reveal">
+          <div class="closing-lead">
+            <img class="pixel-art closing-mascot" src="assets/magpie-sprite.png" alt="Pica pixel magpie mascot" width="72" height="72" />
+            <div>
+              <h2>Open your next folder in 280 ms.</h2>
+              <p>Free and open source under the MIT License. Native builds for macOS and Windows.</p>
+            </div>
+          </div>
+          <div class="closing-actions">
+            <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+            <a class="btn btn-secondary" href="https://github.com/jiaz/pica" target="_blank" rel="noopener">View on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-credit">
+        <div class="footer-brand">
+          <img class="pixel-art" src="assets/magpie-sprite.png" alt="Pica icon" width="24" height="24" />
+          <span>Pica by <a class="inline-link" href="https://flintwright.com">Flintwright</a> · Built with <a class="inline-link" href="https://nsgo.dev" target="_blank" rel="noopener">NSGo</a></span>
+        </div>
+        <p class="footer-thanks">
+          Special thanks to <a class="inline-link" href="https://github.com/oneo-me" target="_blank" rel="noopener">oneo-me</a> and the <a class="inline-link" href="https://github.com/nsgo-dev/nsgo" target="_blank" rel="noopener">NSGo</a> contributors for making cross-platform native Go apps possible.
+        </p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/jiaz/pica" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/jiaz/pica/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/nsgo-dev/nsgo" target="_blank" rel="noopener">NSGo</a>
+        <a href="https://github.com/jiaz/pica/blob/main/docs/requirements.md" target="_blank" rel="noopener">Benchmarks</a>
+        <a href="https://github.com/jiaz/pica/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="mailto:hello@flintwright.com">hello@flintwright.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const VIEWS = {
+        single: {
+          src: "assets/pica-hero.webp",
+          alt: "Single photo stage in Pica with auto-hiding floating glass controls",
+          title: "Auto-hiding floating HUD.",
+          body: "Navigation and photo tools appear on pointer motion and fade away after two seconds of stillness.",
+          keys: ["0", "1", "F"]
+        },
+        sidebar: {
+          src: "assets/pica-sidebar-info.webp",
+          alt: "Pica displaying the macOS Folders sidebar on the left and the EXIF inspector on the right",
+          title: "Folders sidebar and EXIF inspector.",
+          body: "Jump across sibling folders with macOS vibrancy while reading camera, lens, exposure, GPS, and ICC color profile.",
+          keys: ["B", "I"]
+        },
+        grid: {
+          src: "assets/pica-grid.webp",
+          alt: "Pica All Photos contact-sheet grid view alongside the Folders sidebar",
+          title: "All Photos contact grid.",
+          body: "Scan the entire folder at a glance with lazy-loaded thumbnails, move with arrow keys, and press Return to open.",
+          keys: ["G", "Esc"]
+        },
+        filmstrip: {
+          src: "assets/pica-filmstrip.webp",
+          alt: "Pica single-photo stage with bottom thumbnail filmstrip open",
+          title: "Bottom thumbnail filmstrip.",
+          body: "Keep your current frame centered along the bottom edge so jumping across a shoot stays visual and immediate.",
+          keys: ["T", "←", "→"]
+        }
+      };
+
+      const order = ["single", "sidebar", "grid", "filmstrip"];
+      let currentKey = "single";
+
+      const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+      const img = document.getElementById("explorer-img");
+      const caption = document.getElementById("explorer-text");
+      const keysEl = document.getElementById("explorer-keys");
+
+      function selectView(key) {
+        const view = VIEWS[key];
+        if (!view || key === currentKey) return;
+        currentKey = key;
+
+        tabs.forEach((btn) => {
+          btn.setAttribute("aria-selected", btn.dataset.view === key ? "true" : "false");
+        });
+
+        img.classList.add("is-switching");
+        const nextImg = new Image();
+        nextImg.onload = function () {
+          img.src = view.src;
+          img.alt = view.alt;
+          img.classList.remove("is-switching");
+        };
+        nextImg.onerror = function () {
+          img.src = view.src;
+          img.alt = view.alt;
+          img.classList.remove("is-switching");
+        };
+        nextImg.src = view.src;
+
+        caption.innerHTML = "<strong>" + view.title + "</strong> " + view.body;
+        keysEl.innerHTML = view.keys.map((k) => "<kbd>" + k + "</kbd>").join(" ");
+      }
+
+      tabs.forEach((btn) => {
+        btn.addEventListener("click", () => selectView(btn.dataset.view));
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          const rect = document.getElementById("views").getBoundingClientRect();
+          if (rect.top < window.innerHeight && rect.bottom > 0) {
+            const idx = order.indexOf(currentKey);
+            const next = e.key === "ArrowRight"
+              ? order[(idx + 1) % order.length]
+              : order[(idx - 1 + order.length) % order.length];
+            selectView(next);
+          }
+        }
+      });
+
+      // Copy buttons in Quick Start Guide
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const target = document.getElementById(btn.dataset.copy);
+          if (!target) return;
+          const text = target.textContent.trim();
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          btn.textContent = "Copied";
+          btn.classList.add("is-copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("is-copied");
+          }, 1800);
+        });
+      });
+
+      // Motivated entrance reveals via IntersectionObserver
+      const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reveals = document.querySelectorAll(".reveal");
+      if (prefersReduced || !("IntersectionObserver" in window)) {
+        reveals.forEach((el) => el.classList.add("is-visible"));
+      } else {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: "0px 0px -32px 0px" }
+        );
+        reveals.forEach((el) => io.observe(el));
+      }
+    })();
+  </script>
+</body>
+</html>
