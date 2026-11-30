@@ -337,6 +337,16 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 					OnChange:  func(on bool) { _ = v.infoShown.Set(on) },
 				},
 			},
+			ui.FormRow{
+				TitleFunc:  func() string { return locales.SettingsInterfaceGroupPairs(cx) },
+				DetailFunc: func() string { return locales.SettingsInterfaceGroupPairsDetail(cx) },
+				Control: ui.Switch{
+					TestID:    "settings-switch-group-pairs",
+					LabelFunc: func() string { return locales.SettingsInterfaceGroupPairs(cx) },
+					Checked:   v.groupPairs.Get,
+					OnChange:  v.setGroupPairs,
+				},
+			},
 		},
 	}
 

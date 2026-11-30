@@ -79,6 +79,11 @@ color management for free.
 - The two photos on each side of the current one are decoded ahead, so moving to them shows no blank
   frame.
 - Animated pictures play.
+- **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and Settings)
+  collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing the JPEG/HEIF so
+  cameras set to RAW+JPEG don't duplicate every frame while stepping, browsing the filmstrip, or
+  viewing the grid; trashing the displayed file removes only that file and reveals its unpaired
+  companion.
 
 ### Zoom and pan
 
@@ -103,8 +108,9 @@ color management for free.
 
 `I` shows and hides a side panel with what the file says about itself:
 
-- File: name, folder, size on disk, pixel dimensions, format, color profile (the embedded ICC
-  profile's name, or the color space a HEIC, AVIF or PNG names).
+- File: name, folder, size on disk, pixel dimensions, format, paired RAW file (when Group RAW +
+  JPEG is enabled), color profile (the embedded ICC profile's name, or the color space a HEIC, AVIF
+  or PNG names).
 - Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
   flash.
 - When: date taken (with its time zone when the file has one).
@@ -146,7 +152,8 @@ Thumbnails load only as they scroll into view.
   are unavailable).
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
-- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, and Info panel.
+- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, Info panel,
+  and Group RAW + JPEG.
 
 ### Updates
 

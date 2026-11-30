@@ -57,13 +57,14 @@ const (
 // viewer shows one photo of a folder at a time, fitted to the window or
 // zoomed, with its neighbors decoded ahead under it, fitted.
 type viewer struct {
-	cx     *core.Scope
-	folder *core.Signal[*folder.Folder] // nil until a photo opens
-	dir    *core.Signal[string]         // current browsed directory, even if it has no photos
-	index  *core.Signal[int]
-	notice *core.Signal[notice]
-	stage  *core.Signal[viewport.Size] // the room photos show in
-	zoom   *core.Signal[viewport.View] // the current photo's; fitted again for each photo
+	cx        *core.Scope
+	rawFolder *folder.Folder               // ungrouped folder listing; nil until a photo opens
+	folder    *core.Signal[*folder.Folder] // displayed folder (possibly paired); nil until a photo opens
+	dir       *core.Signal[string]         // current browsed directory, even if it has no photos
+	index     *core.Signal[int]
+	notice    *core.Signal[notice]
+	stage     *core.Signal[viewport.Size] // the room photos show in
+	zoom      *core.Signal[viewport.View] // the current photo's; fitted again for each photo
 
 	// gesture is the zoom a pinch or a drag began from, and stageDragging
 	// suppresses waking the floating toolbar during an active gesture.
@@ -107,6 +108,7 @@ type viewer struct {
 	infoShown    *core.Persisted[bool]
 	stripShown   *core.Persisted[bool] // the filmstrip, kept between runs
 	sidebarShown *core.Persisted[bool] // the folder sidebar, kept between runs
+	groupPairs   *core.Persisted[bool] // group matching RAW + JPEG/HEIF pairs
 	gridShown    *core.Signal[bool]
 	details      map[string]details
 	detailsRead  *core.Signal[uint64]
@@ -158,6 +160,7 @@ func newViewer(cx *core.Scope) *viewer {
 		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
 		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
 		sidebarShown:  core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
+		groupPairs:    core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),
 		gridShown:     core.NewSignal(cx, false),
 		details:       map[string]details{},
 		detailsRead:   core.NewSignal(cx, uint64(0)),
@@ -219,6 +222,7 @@ func (v *viewer) openDir(dir string) {
 			switch {
 			case errors.Is(err, folder.ErrNoPictures):
 				v.openedDir, v.openedSubdirs = clean, f.Subdirs
+				v.rawFolder = nil
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
@@ -287,6 +291,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 					dir = filepath.Clean(abs)
 				}
 				v.openedDir, v.openedSubdirs = dir, f.Subdirs
+				v.rawFolder = nil
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
@@ -304,12 +309,27 @@ func (v *viewer) openPath(path string, quiet bool) {
 				}
 			case alone:
 				mark("listed")
-				// The same photo, now among its folder's: its zoom stays.
+				// The same photo, now among its folder's: its zoom stays unless
+				// RAW + JPEG grouping maps an opened RAW to its primary JPEG.
 				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
+				v.rawFolder = &f
+				selected := ""
+				if i >= 0 && i < f.Len() {
+					selected = f.Names[i]
+				}
+				prevPath := v.currentUntracked()
+				disp, idx := v.displayedFolder(&f, selected)
+				changed := disp != nil && idx >= 0 && idx < disp.Len() && disp.Path(idx) != prevPath
+				if changed {
+					v.previous = ""
+				}
 				v.cx.Batch(func() {
-					v.folder.Set(&f)
+					v.folder.Set(disp)
 					v.dir.Set(f.Dir)
-					v.index.Set(i)
+					v.index.Set(idx)
+					if changed {
+						v.zoom.Set(viewport.View{})
+					}
 				})
 				v.rememberDir(f.Dir)
 			default:
@@ -321,8 +341,68 @@ func (v *viewer) openPath(path string, quiet bool) {
 	}()
 }
 
-// show shows the i-th photo of f, fitted.
-func (v *viewer) show(f *folder.Folder, i int) {
+// displayedFolder applies the Group RAW + JPEG preference to raw, returning
+// the folder to display and the index corresponding to selected.
+func (v *viewer) displayedFolder(raw *folder.Folder, selected string) (*folder.Folder, int) {
+	if raw == nil {
+		return nil, 0
+	}
+	if core.Untracked(v.cx, v.groupPairs.Get) {
+		grouped, idx := raw.GroupPairs(selected)
+		return &grouped, idx
+	}
+	idx := 0
+	if selected != "" {
+		if i := raw.Index(selected); i >= 0 {
+			idx = i
+		}
+	}
+	return raw, idx
+}
+
+// setGroupPairs updates whether matching RAW + JPEG/HEIF pairs are collapsed
+// into one item, re-grouping the open folder in place without re-reading disk.
+func (v *viewer) setGroupPairs(on bool) {
+	_ = v.groupPairs.Set(on)
+	if v.rawFolder == nil {
+		return
+	}
+	prevPath := v.currentUntracked()
+	selected := ""
+	if f := v.folder.GetUntracked(); f != nil {
+		if i := v.index.GetUntracked(); i >= 0 && i < f.Len() {
+			selected = f.Names[i]
+		}
+	}
+	disp, idx := v.displayedFolder(v.rawFolder, selected)
+	if disp == nil || disp.Len() == 0 {
+		return
+	}
+	changed := disp.Path(idx) != prevPath
+	if changed {
+		v.previous = ""
+	}
+	v.cx.Batch(func() {
+		v.folder.Set(disp)
+		v.index.Set(idx)
+		if changed {
+			v.zoom.Set(viewport.View{})
+		}
+	})
+}
+
+func (v *viewer) toggleGroupPairs() {
+	v.setGroupPairs(!core.Untracked(v.cx, v.groupPairs.Get))
+}
+
+// show shows the i-th photo of raw, fitted, applying RAW + JPEG grouping when enabled.
+func (v *viewer) show(raw *folder.Folder, i int) {
+	v.rawFolder = raw
+	selected := ""
+	if raw != nil && i >= 0 && i < raw.Len() {
+		selected = raw.Names[i]
+	}
+	f, idx := v.displayedFolder(raw, selected)
 	v.navDir = 0
 	v.lastStep = time.Time{}
 	v.fastSteps = 0
@@ -335,8 +415,8 @@ func (v *viewer) show(f *folder.Folder, i int) {
 	// flush mounts new filmstrip cells so the hero photo gets the SMB pipe first.
 	if v.gridShown.GetUntracked() {
 		v.src.setHeroBusy(false)
-	} else if f != nil && i >= 0 && i < f.Len() {
-		p := f.Path(i)
+	} else if f != nil && idx >= 0 && idx < f.Len() {
+		p := f.Path(idx)
 		if !v.loaded[p] && !v.broken[p] {
 			v.src.setHeroBusy(true)
 		}
@@ -345,7 +425,7 @@ func (v *viewer) show(f *folder.Folder, i int) {
 		v.notice.Set(notice{})
 		v.folder.Set(f)
 		v.dir.Set(f.Dir)
-		v.index.Set(i)
+		v.index.Set(idx)
 		v.zoom.Set(viewport.View{})
 	})
 	v.rememberDir(f.Dir)
