@@ -760,28 +760,40 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncNeighbors)
 	v.cx.Effect(v.syncHeroPriority)
 	v.cx.Effect(v.syncRawUpgrade)
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
-		core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.winTitleBar},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
-			core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-						v.stageContextMenu(v.cx, v.stageView()),
-						v.topScrim(v.cx),
-						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+	return core.View{
+		StyleFunc: func() core.Style {
+			s := core.Style{FlexGrow: 1, FlexShrink: 1}
+			if dedicatedTitleBar(v.cx) {
+				s.Background = ui.ColorsOf(v.cx).Background()
+			}
+			if linuxChrome(v.cx) && !v.cx.Env().FullScreen() {
+				s.BorderWidth = 1
+				s.BorderColor = ui.Alpha(ui.ColorsOf(v.cx).Text(), 0.10)
+			}
+			return s
+		},
+		Children: []core.Node{
+			core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.topTitleBar},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+				core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+							v.stageContextMenu(v.cx, v.stageView()),
+							v.topScrim(v.cx),
+							core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+						}},
+						core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
 					}},
-					core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
+					core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+					core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 				}},
-				core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
-				core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
-				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
-				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
-				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 			}},
-		}},
-		v.settingsDialog(v.cx),
-	}}
+			v.settingsDialog(v.cx),
+		}}
 }
 
 // handleFileDrop opens the first local file or folder URI dropped onto the window.

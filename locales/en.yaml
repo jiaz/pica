@@ -92,6 +92,9 @@ menuCheckForUpdates: Check for Updates…
 menuWindow: Window
 menuAppMenu: Menu
 menuAppMenuHint: "Menu  Alt"
+windowMinimize: Minimize
+windowMaximize: Maximize
+windowClose: Close
 
 sidebarTitle: Folders
 sidebarParent: Parent Folder

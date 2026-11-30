@@ -13,7 +13,7 @@ import (
 // clipboard as an image, in the formats the platform's clipboard takes.
 func copyToClipboard(cx *core.Scope, path string, data []byte) {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".jpg", ".jpeg", ".jpe", ".png", ".gif", ".webp":
+	case ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".webp":
 		cx.SetClipboardImage(data)
 	}
 }
