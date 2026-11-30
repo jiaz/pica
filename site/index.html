@@ -36,6 +36,11 @@
       --accent-soft: #E9F0FC;
       --accent-border: rgba(29, 86, 196, 0.32);
 
+      --testing-bg: #FEF3C7;
+      --testing-surface: #FFFBEB;
+      --testing-ink: #92400E;
+      --testing-border: #B45309;
+
       --line: rgba(14, 22, 41, 0.14);
       --line-strong: #0E1629;
 
@@ -553,6 +558,219 @@
       border-color: var(--ink);
     }
 
+    /* Section 4.5: Platforms & Downloads (macOS stable + Windows/Linux Testing) */
+    .platforms-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .platform-card {
+      border-radius: var(--radius);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      padding: 24px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .platform-card--primary {
+      background: linear-gradient(155deg, #FFFFFF 58%, var(--accent-soft) 100%);
+      box-shadow: var(--shadow-md);
+    }
+
+    .platform-card-top {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .platform-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .platform-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .platform-title h3 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    .platform-arch {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-subtle);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+
+    .badge-stable {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .badge-testing {
+      background: var(--testing-bg);
+      color: var(--testing-ink);
+      border-color: var(--testing-border);
+    }
+
+    .platform-desc {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+
+    .testing-banner {
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--testing-surface);
+      border: 1.5px dashed var(--testing-border);
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--testing-ink);
+    }
+
+    .testing-banner strong {
+      font-weight: 700;
+    }
+
+    .platform-specs {
+      list-style: none;
+      margin: 0;
+      padding: 12px 0 0;
+      border-top: 1.5px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .platform-specs li {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .platform-specs .spec-key {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--ink);
+      min-width: 68px;
+      flex-shrink: 0;
+    }
+
+    .platform-specs code,
+    .tip-inline code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--surface-recessed);
+      padding: 1px 5px;
+      border-radius: 2px;
+      color: var(--ink);
+    }
+
+    .platform-subnote a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .platform-card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .platform-card-actions .btn {
+      width: 100%;
+    }
+
+    .platform-subnote {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-subtle);
+      text-align: center;
+    }
+
+    .install-tabs-wrap {
+      margin: 14px 0 12px;
+    }
+
+    .tab-btn .tab-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 5px;
+      border-radius: 2px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      vertical-align: middle;
+      background: var(--testing-bg);
+      color: var(--testing-ink);
+      border: 1px solid var(--testing-border);
+    }
+
+    .tab-btn[aria-selected="true"] .tab-tag {
+      background: var(--testing-bg);
+      color: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .install-panel[hidden] {
+      display: none;
+    }
+
+    .install-caution {
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      background: var(--testing-surface);
+      border: 1.5px dashed var(--testing-border);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--testing-ink);
+    }
+
+    .install-caution strong {
+      font-weight: 700;
+    }
+
     /* Section 5: Quick Start Guide (sticky-left + 3-step right) */
     .quickstart-layout {
       display: grid;
@@ -591,10 +809,15 @@
       color: var(--ink-muted);
     }
 
-    .platform-note strong {
+    .platform-note > strong:first-child {
       color: var(--ink);
       display: block;
       margin-bottom: 4px;
+      font-weight: 650;
+    }
+
+    .platform-note strong {
+      color: var(--ink);
       font-weight: 650;
     }
 
@@ -643,7 +866,8 @@
       letter-spacing: -0.02em;
     }
 
-    .step-card > p {
+    .step-card > p,
+    .install-panel > p:not(.tip-inline):not(.install-caution) {
       margin: 0 0 14px;
       color: var(--ink-muted);
       font-size: 15px;
@@ -948,6 +1172,9 @@
       .bento-span-5 {
         grid-column: span 12;
       }
+      .platforms-grid {
+        grid-template-columns: 1fr;
+      }
       .quickstart-layout {
         grid-template-columns: 1fr;
         gap: 28px;
@@ -1020,12 +1247,13 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#views">Views</a>
         <a href="#speed">Speed</a>
+        <a href="#download">Platforms</a>
         <a href="#quick-start">Quick Start</a>
         <a href="#shortcuts">Shortcuts</a>
         <a href="https://github.com/jiaz/pica" target="_blank" rel="noopener">GitHub</a>
       </nav>
       <div class="nav-actions">
-        <a class="btn btn-primary btn-sm" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+        <a class="btn btn-primary btn-sm" href="#download">Download</a>
       </div>
     </div>
   </header>
@@ -1039,7 +1267,7 @@
             <p class="hero-sub">A small, fast, cross-platform native photo viewer built in Go. Open any folder and glide through photos instantly.</p>
           </div>
           <div class="hero-cta">
-            <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+            <a class="btn btn-primary" href="#download">Download</a>
             <a class="btn btn-secondary" href="#quick-start">Quick Start</a>
           </div>
         </div>
@@ -1106,7 +1334,7 @@
       <div class="container">
         <div class="section-head reveal">
           <h2>Built to feel instant.</h2>
-          <p>Measured on Apple silicon with 24-megapixel JPEGs. Powered by <a class="inline-link" href="https://nsgo.dev" target="_blank" rel="noopener">NSGo</a>, running Go directly on native OS views.</p>
+          <p>Measured on macOS (Apple silicon) with 24-megapixel JPEGs. Powered by <a class="inline-link" href="https://nsgo.dev" target="_blank" rel="noopener">NSGo</a>, running Go directly on native OS views. Windows and Linux performance has not been benchmarked yet.</p>
         </div>
 
         <div class="metrics-grid">
@@ -1146,7 +1374,7 @@
           <article class="bento-cell bento-span-7 reveal">
             <div>
               <h3>Native decoding and wide color</h3>
-              <p>Decodes JPEG, PNG, HEIC, AVIF, WebP, TIFF, PSD, SVG, and animated GIF, WebP, and APNG with native decoders. Honors EXIF orientation and embedded ICC color profiles.</p>
+              <p>On macOS, decodes JPEG, PNG, HEIC, AVIF, WebP, TIFF, PSD, SVG, and animated GIF, WebP, and APNG through Apple ImageIO with EXIF orientation and embedded ICC color profiles. Windows and Linux decode JPEG, PNG, APNG, GIF, WebP, and SVG in Go.</p>
             </div>
             <div class="gamut-strip" aria-label="Supported color profiles and modern formats">
               <span class="chip chip-accent">Display P3</span>
@@ -1160,7 +1388,7 @@
           <article class="bento-cell bento-span-5 reveal">
             <div>
               <h3>Instant Camera RAW previews</h3>
-              <p>Opens RAW files at once using the camera's embedded JPEG preview or native decoders, with zero wait for full demosaicing.</p>
+              <p>On macOS, opens RAW files at once using the camera's embedded JPEG preview or native decoders, with zero wait for full demosaicing.</p>
             </div>
             <div class="gamut-strip" aria-label="Supported RAW formats">
               <span class="chip">CR2</span>
@@ -1179,6 +1407,91 @@
 
     <div class="pixel-rule" aria-hidden="true"></div>
 
+    <section id="download" class="block">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Download for your desktop.</h2>
+          <p>One Go codebase rendering genuine native views on every OS. macOS is thoroughly tested and notarized; Windows and Linux are early <strong>Testing</strong> builds whose features and performance have not been fully tested yet.</p>
+        </div>
+
+        <div class="platforms-grid">
+          <article class="platform-card platform-card--primary reveal">
+            <div class="platform-card-top">
+              <div class="platform-head">
+                <div class="platform-title">
+                  <h3>macOS</h3>
+                  <span class="platform-arch">Apple silicon (arm64)</span>
+                </div>
+                <span class="badge badge-stable">Stable</span>
+              </div>
+              <p class="platform-desc">Unified hidden title bar, vibrancy folder sidebar, Liquid Glass floating HUD, and full Apple ImageIO wide-gamut &amp; RAW decoding.</p>
+              <ul class="platform-specs">
+                <li><span class="spec-key">Package</span><span>Signed &amp; notarized <code>.dmg</code> + <code>install.sh</code></span></li>
+                <li><span class="spec-key">Formats</span><span>JPEG, PNG, HEIC, AVIF, WebP, TIFF, PSD, SVG, RAW</span></li>
+                <li><span class="spec-key">Updates</span><span>Automatic signed updates via Sparkle</span></li>
+              </ul>
+            </div>
+            <div class="platform-card-actions">
+              <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/latest">Download for macOS (.dmg)</a>
+              <p class="platform-subnote">Or <a href="#quick-start" data-jump-os="macos">install via curl</a></p>
+            </div>
+          </article>
+
+          <article class="platform-card reveal">
+            <div class="platform-card-top">
+              <div class="platform-head">
+                <div class="platform-title">
+                  <h3>Windows</h3>
+                  <span class="platform-arch">Windows 11 / 10 (x64)</span>
+                </div>
+                <span class="badge badge-testing">Testing</span>
+              </div>
+              <p class="platform-desc">Native Win32 views with a dedicated Windows 11 title bar, full-height system caption buttons, Fluent toolbar controls, and dark system menu.</p>
+              <div class="testing-banner">
+                <strong>Testing preview:</strong> Features and performance have not been fully tested on Windows. The installer is not code-signed yet, so SmartScreen will prompt.
+              </div>
+              <ul class="platform-specs">
+                <li><span class="spec-key">Package</span><span><code>-windows-x64-setup.exe</code> + <code>install.ps1</code></span></li>
+                <li><span class="spec-key">Formats</span><span>JPEG, PNG, APNG, GIF, WebP, SVG (Go decoders)</span></li>
+                <li><span class="spec-key">Updates</span><span>WinSparkle update checks</span></li>
+              </ul>
+            </div>
+            <div class="platform-card-actions">
+              <a class="btn btn-secondary" href="https://github.com/jiaz/pica/releases/latest">Download for Windows (.exe)</a>
+              <p class="platform-subnote">Or <a href="#quick-start" data-jump-os="windows">install via PowerShell</a></p>
+            </div>
+          </article>
+
+          <article class="platform-card reveal">
+            <div class="platform-card-top">
+              <div class="platform-head">
+                <div class="platform-title">
+                  <h3>Linux</h3>
+                  <span class="platform-arch">Desktop (x64)</span>
+                </div>
+                <span class="badge badge-testing">Testing</span>
+              </div>
+              <p class="platform-desc">Native GTK4 / Libadwaita views with a GNOME-style header bar, circular window controls, folder sidebar, and native window edge resizing.</p>
+              <div class="testing-banner">
+                <strong>Testing preview:</strong> Features and performance have not been fully tested on Linux. Bug reports on GitHub Issues are welcome.
+              </div>
+              <ul class="platform-specs">
+                <li><span class="spec-key">Package</span><span><code>.deb</code>, <code>.pkg.tar.gz</code>, <code>.AppImage</code> + <code>install.sh</code></span></li>
+                <li><span class="spec-key">Formats</span><span>JPEG, PNG, APNG, GIF, WebP, SVG (Go decoders)</span></li>
+                <li><span class="spec-key">Desktop</span><span>GTK4 / Libadwaita native shell</span></li>
+              </ul>
+            </div>
+            <div class="platform-card-actions">
+              <a class="btn btn-secondary" href="https://github.com/jiaz/pica/releases/latest">Download for Linux</a>
+              <p class="platform-subnote"><a href="#quick-start" data-jump-os="linux">One-line install &amp; AppImage guide</a></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="pixel-rule" aria-hidden="true"></div>
+
     <section id="quick-start" class="block">
       <div class="container">
         <div class="quickstart-layout">
@@ -1186,8 +1499,8 @@
             <h2>Quick Start Guide</h2>
             <p>Install in seconds, set Pica as your default photo viewer, and learn the core shortcuts.</p>
             <div class="platform-note">
-              <strong>Cross-platform native</strong>
-              Built in Go with native views for each OS. Signed and notarized for macOS Apple silicon today, with a Windows x64 preview installer on GitHub Releases.
+              <strong>Platform status</strong>
+              macOS (Apple silicon) is signed, notarized, and thoroughly tested. Windows x64 and Linux x64 are published as <strong>Testing</strong> builds — their features and performance have not been fully tested yet.
             </div>
           </div>
 
@@ -1197,15 +1510,56 @@
                 <span class="step-num">01</span>
                 <h3>Install Pica</h3>
               </div>
-              <p>Download the signed disk image from GitHub Releases and drag Pica into Applications, or run the one-line installer in Terminal.</p>
-              <div class="code-box">
-                <span class="code-prompt" aria-hidden="true">$</span>
-                <code id="cmd-install">curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh</code>
-                <button class="copy-btn" type="button" data-copy="cmd-install">Copy</button>
+
+              <div class="install-tabs-wrap">
+                <div class="pixel-tabs" role="tablist" aria-label="Choose operating system">
+                  <button class="tab-btn install-tab" role="tab" aria-selected="true" data-os="macos">macOS</button>
+                  <button class="tab-btn install-tab" role="tab" aria-selected="false" data-os="windows">Windows <span class="tab-tag">Testing</span></button>
+                  <button class="tab-btn install-tab" role="tab" aria-selected="false" data-os="linux">Linux <span class="tab-tag">Testing</span></button>
+                </div>
               </div>
-              <p class="tip-inline">
-                Prefer a manual download? Grab the latest <strong>.dmg</strong> directly from <a class="inline-link" href="https://github.com/jiaz/pica/releases/latest">GitHub Releases</a>.
-              </p>
+
+              <div class="install-panel" data-os-panel="macos">
+                <p>Download the signed disk image from GitHub Releases and drag Pica into Applications, or run the one-line installer in Terminal.</p>
+                <div class="code-box">
+                  <span class="code-prompt" aria-hidden="true">$</span>
+                  <code id="cmd-install-macos">curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh</code>
+                  <button class="copy-btn" type="button" data-copy="cmd-install-macos">Copy</button>
+                </div>
+                <p class="tip-inline">
+                  Prefer a manual download? Grab the latest <strong>.dmg</strong> directly from <a class="inline-link" href="https://github.com/jiaz/pica/releases/latest">GitHub Releases</a>.
+                </p>
+              </div>
+
+              <div class="install-panel" data-os-panel="windows" hidden>
+                <p class="install-caution">
+                  <strong>Testing build:</strong> Features and performance have not been fully tested on Windows. The installer is not code-signed yet — if SmartScreen prompts, choose <strong>More info</strong> → <strong>Run anyway</strong>.
+                </p>
+                <p>Install in one line from PowerShell, or download the Windows x64 setup executable from GitHub Releases.</p>
+                <div class="code-box">
+                  <span class="code-prompt" aria-hidden="true">PS&gt;</span>
+                  <code id="cmd-install-windows">irm https://github.com/jiaz/pica/releases/latest/download/install.ps1 | iex</code>
+                  <button class="copy-btn" type="button" data-copy="cmd-install-windows">Copy</button>
+                </div>
+                <p class="tip-inline">
+                  Prefer a manual installer? Download <strong>pica-*-windows-x64-setup.exe</strong> from <a class="inline-link" href="https://github.com/jiaz/pica/releases/latest">GitHub Releases</a>.
+                </p>
+              </div>
+
+              <div class="install-panel" data-os-panel="linux" hidden>
+                <p class="install-caution">
+                  <strong>Testing build:</strong> Features and performance have not been fully tested on Linux.
+                </p>
+                <p>On Debian/Ubuntu or Arch Linux (x64), run the one-line installer, or grab the <strong>.deb</strong>, <strong>.pkg.tar.gz</strong>, or <strong>.AppImage</strong> from GitHub Releases.</p>
+                <div class="code-box">
+                  <span class="code-prompt" aria-hidden="true">$</span>
+                  <code id="cmd-install-linux">curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh</code>
+                  <button class="copy-btn" type="button" data-copy="cmd-install-linux">Copy</button>
+                </div>
+                <p class="tip-inline">
+                  Using another distro? Grab the universal <strong>.AppImage</strong> from <a class="inline-link" href="https://github.com/jiaz/pica/releases/latest">GitHub Releases</a>, make it executable (<code>chmod +x</code>), and run it.
+                </p>
+              </div>
             </article>
 
             <article class="step-card reveal">
@@ -1213,14 +1567,14 @@
                 <span class="step-num">02</span>
                 <h3>Open photos or make it your default</h3>
               </div>
-              <p>Double-click any photo in Finder, drag a folder onto the Pica Dock icon, or launch directly from Terminal.</p>
+              <p>Double-click any photo in Finder, File Explorer, or your Linux file manager, drag a folder onto Pica, or launch directly from the command line.</p>
               <div class="code-box">
                 <span class="code-prompt" aria-hidden="true">$</span>
                 <code id="cmd-open">open -a Pica ~/Pictures</code>
                 <button class="copy-btn" type="button" data-copy="cmd-open">Copy</button>
               </div>
               <p class="tip-inline">
-                <strong>Set as default viewer:</strong> Right-click a photo in Finder, choose <strong>Get Info</strong> (<kbd>⌘</kbd> <kbd>I</kbd>), pick <strong>Pica</strong> under Open with, and click <strong>Change All</strong>.
+                <strong>Set as default viewer on macOS:</strong> Right-click a photo in Finder, choose <strong>Get Info</strong> (<kbd>⌘</kbd> <kbd>I</kbd>), pick <strong>Pica</strong> under Open with, and click <strong>Change All</strong>.
               </p>
             </article>
 
@@ -1229,7 +1583,7 @@
                 <span class="step-num">03</span>
                 <h3>Move through folders effortlessly</h3>
               </div>
-              <p>Every action also lives in the auto-hiding floating pills and right-click menu. When you are ready for speed, these keys cover almost everything.</p>
+              <p>Every action also lives in the auto-hiding floating pills and right-click menu. When you are ready for speed, these keys cover almost everything (use <kbd>Ctrl</kbd> / <kbd>Alt</kbd> on Windows &amp; Linux).</p>
 
               <div class="shortcut-clusters">
                 <div class="shortcut-group">
@@ -1280,11 +1634,11 @@
             <img class="pixel-art closing-mascot" src="assets/magpie-sprite.png" alt="Pica pixel magpie mascot" width="72" height="72" />
             <div>
               <h2>Open your next folder in 280 ms.</h2>
-              <p>Free and open source under the MIT License. Native builds for macOS and Windows.</p>
+              <p>Free and open source under the MIT License. Native builds for macOS, plus Windows and Linux (Testing).</p>
             </div>
           </div>
           <div class="closing-actions">
-            <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/latest">Download</a>
+            <a class="btn btn-primary" href="#download">Download</a>
             <a class="btn btn-secondary" href="https://github.com/jiaz/pica" target="_blank" rel="noopener">View on GitHub</a>
           </div>
         </div>
@@ -1350,7 +1704,7 @@
       const order = ["single", "sidebar", "grid", "filmstrip"];
       let currentKey = "single";
 
-      const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+      const tabs = Array.from(document.querySelectorAll(".tab-btn[data-view]"));
       const img = document.getElementById("explorer-img");
       const caption = document.getElementById("explorer-text");
       const keysEl = document.getElementById("explorer-keys");
@@ -1400,6 +1754,24 @@
             selectView(next);
           }
         }
+      });
+
+      // Install OS switcher in Quick Start Guide
+      const installTabs = Array.from(document.querySelectorAll(".install-tab"));
+      const installPanels = Array.from(document.querySelectorAll(".install-panel"));
+      function selectInstallOS(os) {
+        installTabs.forEach((btn) => {
+          btn.setAttribute("aria-selected", btn.dataset.os === os ? "true" : "false");
+        });
+        installPanels.forEach((panel) => {
+          panel.hidden = panel.dataset.osPanel !== os;
+        });
+      }
+      installTabs.forEach((btn) => {
+        btn.addEventListener("click", () => selectInstallOS(btn.dataset.os));
+      });
+      document.querySelectorAll("[data-jump-os]").forEach((link) => {
+        link.addEventListener("click", () => selectInstallOS(link.dataset.jumpOs));
       });
 
       // Copy buttons in Quick Start Guide

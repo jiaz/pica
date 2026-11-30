@@ -1,9 +1,9 @@
 name: Release
 
-# A v* tag matching nsgo.yaml's version builds Pica for macOS (Apple silicon) and Windows (x64),
-# signs and notarizes the Mac's disk image, and publishes the files as the tag's GitHub release
-# (docs/releasing.md). A pull request that changes this file builds the same files unsigned and
-# keeps them as the run's artifact, so the build is tried before a tag depends on it.
+# A v* tag matching nsgo.yaml's version builds Pica for macOS (Apple silicon), Windows (x64), and
+# Linux (x64), signs and notarizes the Mac's disk image, and publishes the files as the tag's
+# GitHub release (docs/releasing.md). A pull request that changes this file builds the same files
+# unsigned and keeps them as the run's artifact, so the build is tried before a tag depends on it.
 on:
   push:
     tags: ['v*']
@@ -99,12 +99,12 @@ jobs:
             echo "::error::The release environment needs NSGO_UPDATES_KEY (docs/releasing.md)."
             exit 1
           fi
-          args=(-target macos_arm64,windows_x64 -output dist)
+          args=(-target macos_arm64,windows_x64,linux_x64 -output dist)
           if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
           go tool nsgo build "${args[@]}"
           ls -l dist/releases
           if [ -n "$NSGO_UPDATES_KEY" ]; then
-            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml
+            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml dist/releases/appcast-linux_x64.xml
           fi
 
       - name: Check the Mac's signature and notarization
@@ -152,18 +152,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<EOF
-          Install on macOS (Apple silicon) by opening the disk image and dragging Pica to Applications,
+          Install on **macOS (Apple silicon)** by opening the disk image and dragging Pica to Applications,
           or in Terminal:
 
           \`\`\`sh
           curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh
           \`\`\`
 
-          **Windows is an untested preview.** The installer isn't code-signed, so Windows SmartScreen
-          asks first: choose More info, then Run anyway. Or install in PowerShell:
+          **Windows x64 (Testing / Preview):** features and performance have not been fully tested on Windows.
+          The installer isn't code-signed, so Windows SmartScreen asks first: choose **More info**, then
+          **Run anyway**. Or install in PowerShell:
 
           \`\`\`powershell
           irm https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.ps1 | iex
+          \`\`\`
+
+          **Linux x64 (Testing / Preview):** features and performance have not been fully tested on Linux.
+          Download the \`.deb\` (Debian/Ubuntu), \`.pkg.tar.gz\` (Arch), or \`.AppImage\`, or install on
+          Debian/Ubuntu/Arch with:
+
+          \`\`\`sh
+          curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh
           \`\`\`
           EOF
           gh release create "$GITHUB_REF_NAME" releases/*.* --repo "$GITHUB_REPOSITORY" \
