@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 
+	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
 )
@@ -144,8 +145,11 @@ func (v *viewer) copyPhoto() {
 // folder cold when one is open.
 func (v *viewer) clearCache() {
 	v.src.clear()
+	v.cacheStatsGen++
+	v.cacheStats.Set(thumbcache.Stats{})
+	v.cacheStatsLoaded.Set(true)
 	v.src.thumbs.Clear(func(files int, bytes int64) {
-		log.Printf("debug: cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
+		log.Printf("cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
 	})
 	v.cx.SetImageCacheLimit(0)
 	v.cx.SetImageCacheLimit(encodedImageCacheLimit)

@@ -17,6 +17,7 @@ import (
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
 )
@@ -112,15 +113,19 @@ type viewer struct {
 	detailsRead  *core.Signal[uint64]
 
 	// Folder browsing and startup preferences.
-	neighbors     *core.Signal[folder.Neighbors]
-	neighborsGen  uint64
-	openingDir    string // directory currently being listed by openDir
-	openedDir     string
-	openedSubdirs []folder.Entry
-	startupMode   *core.Persisted[string]
-	startupFolder *core.Persisted[string]
-	lastDir       *core.Persisted[string]
-	settingsModal *core.Signal[bool]
+	neighbors        *core.Signal[folder.Neighbors]
+	neighborsGen     uint64
+	openingDir       string // directory currently being listed by openDir
+	openedDir        string
+	openedSubdirs    []folder.Entry
+	startupMode      *core.Persisted[string]
+	startupFolder    *core.Persisted[string]
+	lastDir          *core.Persisted[string]
+	cacheLimitMB     *core.Persisted[int]
+	cacheStats       *core.Signal[thumbcache.Stats]
+	cacheStatsLoaded *core.Signal[bool]
+	cacheStatsGen    uint64
+	settingsModal    *core.Signal[bool]
 
 	// Floating HUD state: toolbarPinned keeps both floating pills visible
 	// between runs; toolbarActive is transient pointer activity, held open
@@ -155,18 +160,21 @@ func newViewer(cx *core.Scope) *viewer {
 		src:       newSources(cx),
 		cacheGen:  core.NewSignal(cx, uint64(0)),
 
-		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
-		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
-		sidebarShown:  core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
-		gridShown:     core.NewSignal(cx, false),
-		details:       map[string]details{},
-		detailsRead:   core.NewSignal(cx, uint64(0)),
-		changes:       core.NewSignal(cx, uint64(0)),
-		neighbors:     core.NewSignalFunc(cx, folder.Neighbors{}, nil),
-		startupMode:   core.NewPersisted(cx, "startup.mode", startupLast, core.PersistOptions{}),
-		startupFolder: core.NewPersisted(cx, "startup.folder", "", core.PersistOptions{}),
-		lastDir:       core.NewPersisted(cx, "startup.lastDir", "", core.PersistOptions{}),
-		settingsModal: core.NewSignal(cx, false),
+		infoShown:        core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
+		stripShown:       core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
+		sidebarShown:     core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
+		gridShown:        core.NewSignal(cx, false),
+		details:          map[string]details{},
+		detailsRead:      core.NewSignal(cx, uint64(0)),
+		changes:          core.NewSignal(cx, uint64(0)),
+		neighbors:        core.NewSignalFunc(cx, folder.Neighbors{}, nil),
+		startupMode:      core.NewPersisted(cx, "startup.mode", startupLast, core.PersistOptions{}),
+		startupFolder:    core.NewPersisted(cx, "startup.folder", "", core.PersistOptions{}),
+		lastDir:          core.NewPersisted(cx, "startup.lastDir", "", core.PersistOptions{}),
+		cacheLimitMB:     core.NewPersisted(cx, "cache.maxMB", defaultCacheLimitMB, core.PersistOptions{}),
+		cacheStats:       core.NewSignal(cx, thumbcache.Stats{}),
+		cacheStatsLoaded: core.NewSignal(cx, false),
+		settingsModal:    core.NewSignal(cx, false),
 
 		toolbarPinned:   core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
 		toolbarActive:   core.NewSignal(cx, false),
@@ -181,6 +189,7 @@ func newViewer(cx *core.Scope) *viewer {
 	}
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelScrubSettle)
+	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
 	return v
 }
 

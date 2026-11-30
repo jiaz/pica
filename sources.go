@@ -86,10 +86,14 @@ type sourceKey struct {
 	kind sourceKind
 }
 
+// defaultThumbCache returns the thumbnail cache used by newSources; tests may
+// override it to point at a temporary directory.
+var defaultThumbCache = thumbcache.Default
+
 func newSources(cx *core.Scope) *sources {
 	s := &sources{
 		cx:           cx,
-		thumbs:       thumbcache.Default(),
+		thumbs:       defaultThumbCache(),
 		upgradeDelay: defaultUpgradeDelay,
 		changed:      core.NewSignal(cx, uint64(0)),
 		signals:      map[sourceKey]*core.Signal[uint64]{},

@@ -346,6 +346,46 @@ func TestPruneRemovesOldestEntriesAboveBudget(t *testing.T) {
 	}
 }
 
+func TestStatsAndSetMaxBytesPrunesOnShrink(t *testing.T) {
+	cacheDir := filepath.Join(t.TempDir(), "thumbs")
+	c := New(cacheDir, 10_000)
+
+	if st := c.Stats(); st.Files != 0 || st.Bytes != 0 {
+		t.Fatalf("empty Stats() = %+v, want zero", st)
+	}
+
+	keys := []string{
+		"11aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"22bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"33cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+	}
+	payload := bytes.Repeat([]byte("x"), 500)
+	base := time.Now().Add(-3 * time.Hour)
+	for i, k := range keys {
+		c.writeDisk(k, payload)
+		ts := base.Add(time.Duration(i) * time.Hour)
+		_ = os.Chtimes(c.filePath(k), ts, ts)
+	}
+
+	if st := c.Stats(); st.Files != 3 || st.Bytes != 1500 {
+		t.Fatalf("Stats() = %+v, want 3 files / 1500 bytes", st)
+	}
+
+	// Shrinking below current usage triggers background pruning to <= 80% of new budget.
+	c.SetMaxBytes(1000)
+	if got := c.MaxBytes(); got != 1000 {
+		t.Fatalf("MaxBytes() = %d, want 1000", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := c.Stats(); st.Files == 1 && st.Bytes == 500 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("after shrinking limit, Stats() = %+v, want 1 file / 500 bytes", c.Stats())
+}
+
 func TestClearRemovesCachedThumbnailsImmediately(t *testing.T) {
 	dir := t.TempDir()
 	photo := filepath.Join(dir, "DSC00001.JPG")

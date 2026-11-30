@@ -40,11 +40,17 @@ const (
 	// smallFileCutoff skips disk thumbnail generation for tiny files so small
 	// local assets and synthetic test fixtures load directly without overhead.
 	smallFileCutoff = 256 << 10
-	// DefaultMaxBytes caps the persistent disk cache at 256 MiB (~10,000 thumbs).
-	DefaultMaxBytes int64 = 256 << 20
+	// DefaultMaxBytes caps the persistent disk cache at 512 MiB (~20,000 thumbs).
+	DefaultMaxBytes int64 = 512 << 20
 	// pruneEveryWrites triggers a lazy background size check every N writes.
 	pruneEveryWrites = 200
 )
+
+// Stats summarizes the thumbnail files currently stored on disk.
+type Stats struct {
+	Files int
+	Bytes int64
+}
 
 // ErrUseOriginal tells the caller to fall back to the original file URL.
 var ErrUseOriginal = errors.New("thumbcache: use original")
@@ -63,7 +69,7 @@ type Result struct {
 // tier, and prunes least-recently-used entries lazily above maxBytes.
 type Cache struct {
 	dir      string
-	maxBytes int64
+	maxBytes atomic.Int64
 	writes   atomic.Int64
 	pruning  atomic.Bool
 }
@@ -93,7 +99,52 @@ func New(dir string, maxBytes int64) *Cache {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBytes
 	}
-	return &Cache{dir: dir, maxBytes: maxBytes}
+	c := &Cache{dir: dir}
+	c.maxBytes.Store(maxBytes)
+	return c
+}
+
+// MaxBytes returns the current disk cache budget in bytes.
+func (c *Cache) MaxBytes() int64 {
+	if c == nil {
+		return 0
+	}
+	return c.maxBytes.Load()
+}
+
+// SetMaxBytes updates the disk cache budget in bytes and triggers background
+// pruning when the limit is lowered.
+func (c *Cache) SetMaxBytes(n int64) {
+	if c == nil {
+		return
+	}
+	if n <= 0 {
+		n = DefaultMaxBytes
+	}
+	prev := c.maxBytes.Swap(n)
+	if n < prev {
+		c.pruneAsync()
+	}
+}
+
+// Stats scans the cache directory and returns the count and total size of
+// cached thumbnail files. Safe to call off the UI thread.
+func (c *Cache) Stats() Stats {
+	if c == nil || c.dir == "" {
+		return Stats{}
+	}
+	var st Stats
+	_ = filepath.WalkDir(c.dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jpg") {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			st.Files++
+			st.Bytes += info.Size()
+		}
+		return nil
+	})
+	return st
 }
 
 // Get returns full-quality thumbnail JPEG bytes for path at tier, checking
@@ -441,7 +492,11 @@ func (c *Cache) Clear(onRemoved func(files int, bytes int64)) {
 // Prune trims the oldest cached thumbnails when the disk cache exceeds
 // maxBytes, bringing usage down to 80% of maxBytes.
 func (c *Cache) Prune() {
-	if c == nil || c.dir == "" || c.maxBytes <= 0 {
+	if c == nil || c.dir == "" {
+		return
+	}
+	limit := c.maxBytes.Load()
+	if limit <= 0 {
 		return
 	}
 	type item struct {
@@ -463,11 +518,11 @@ func (c *Cache) Prune() {
 		items = append(items, item{path: p, size: info.Size(), mod: info.ModTime()})
 		return nil
 	})
-	if total <= c.maxBytes {
+	if total <= limit {
 		return
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
-	target := c.maxBytes * 4 / 5
+	target := limit * 4 / 5
 	for _, it := range items {
 		if total <= target {
 			break

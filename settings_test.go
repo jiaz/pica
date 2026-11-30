@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/thumbcache"
 )
 
 // persistedJSON formats a value the way core.NewPersisted stores it so tests
@@ -201,6 +203,78 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	}
 	if n := len(app.Surfaces()); n != 1 {
 		t.Fatalf("after Close: got %d open surfaces, want 1", n)
+	}
+}
+
+func TestSettingsThumbnailCacheLimitAndClear(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with isolated temporary thumbnail cache")
+	}
+	cacheDir := filepath.Join(t.TempDir(), "thumbs")
+	cache := thumbcache.New(cacheDir, thumbcache.DefaultMaxBytes)
+
+	// Seed two cached thumbnail files directly in the isolated cache dir.
+	for _, rel := range []string{"aa/aa01.jpg", "bb/bb02.jpg"} {
+		p := filepath.Join(cacheDir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, 4096), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	prevDefault := defaultThumbCache
+	defaultThumbCache = func() *thumbcache.Cache { return cache }
+	t.Cleanup(func() { defaultThumbCache = prevDefault })
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	)
+
+	// Default cache limit is 512 MB.
+	if got := cache.MaxBytes(); got != 512<<20 {
+		t.Fatalf("default cache MaxBytes = %d, want %d", got, 512<<20)
+	}
+
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.Find("id:settings-window")
+	if !settings.Find("id:settings-cache-512").Props.Selected {
+		t.Fatal("512 MB cache preset should be selected by default")
+	}
+
+	// Disk usage reports the two seeded thumbnails.
+	settings.WaitFor("text:8 KB (2 thumbnails)", time.Second)
+
+	// Switching cache limit to 1 GB updates the underlying cache budget live.
+	settings.Press("id:settings-cache-1024")
+	if !settings.Find("id:settings-cache-1024").Props.Selected {
+		t.Fatal("1 GB cache preset should be selected after press")
+	}
+	if got := cache.MaxBytes(); got != 1024<<20 {
+		t.Fatalf("cache MaxBytes after pressing 1 GB = %d, want %d", got, 1024<<20)
+	}
+
+	// Pressing Clear Cache empties the disk cache and updates the status readout.
+	settings.Press("id:settings-clear-cache")
+	settings.WaitFor("text:No cached thumbnails", time.Second)
+	if st := cache.Stats(); st.Files != 0 {
+		t.Fatalf("cache.Stats() after Clear Cache = %+v, want 0 files", st)
+	}
+
+	// Persisted limit applies automatically on the next launch.
+	cache2 := thumbcache.New(filepath.Join(t.TempDir(), "thumbs2"), thumbcache.DefaultMaxBytes)
+	defaultThumbCache = func() *thumbcache.Cache { return cache2 }
+	_ = nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Storage(map[string]string{
+			"cache.maxMB": persistedJSON(t, 2048),
+		}),
+	)
+	if got := cache2.MaxBytes(); got != 2048<<20 {
+		t.Fatalf("restored cache MaxBytes = %d, want %d", got, 2048<<20)
 	}
 }
 

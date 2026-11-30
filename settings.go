@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -20,7 +22,65 @@ const (
 	startupFolder = "folder"
 	// startupEmpty opens the empty welcome screen on launch.
 	startupEmpty = "empty"
+
+	// defaultCacheLimitMB is the default persistent disk thumbnail cache limit.
+	defaultCacheLimitMB = 512
 )
+
+var cacheLimitPresets = []int{256, 512, 1024, 2048}
+
+func normalizeCacheLimitMB(mb int) int {
+	if slices.Contains(cacheLimitPresets, mb) {
+		return mb
+	}
+	return defaultCacheLimitMB
+}
+
+func (v *viewer) applyCacheLimit(mb int) {
+	v.src.thumbs.SetMaxBytes(int64(normalizeCacheLimitMB(mb)) << 20)
+}
+
+func (v *viewer) setCacheLimitMB(mb int) {
+	mb = normalizeCacheLimitMB(mb)
+	_ = v.cacheLimitMB.Set(mb)
+	v.applyCacheLimit(mb)
+}
+
+func (v *viewer) refreshCacheStats() {
+	v.cacheStatsGen++
+	gen := v.cacheStatsGen
+	thumbs := v.src.thumbs
+	go func() {
+		st := thumbs.Stats()
+		v.cx.Post(func() {
+			if gen != v.cacheStatsGen {
+				return
+			}
+			v.cx.Batch(func() {
+				v.cacheStats.Set(st)
+				v.cacheStatsLoaded.Set(true)
+			})
+		})
+	}()
+}
+
+func (v *viewer) cacheUsageText(cx *core.Scope) string {
+	if !v.cacheStatsLoaded.Get() {
+		return locales.SettingsCacheCalculating(cx)
+	}
+	st := v.cacheStats.Get()
+	if st.Files == 0 {
+		return locales.SettingsCacheEmpty(cx)
+	}
+	return locales.SettingsCacheSummary(cx, fileSize(st.Bytes), st.Files)
+}
+
+func cachePresetLabel(cx *core.Scope, mb int) string {
+	if mb >= 1024 && mb%1024 == 0 {
+		return locales.SettingsCacheSizeGB(cx, strconv.Itoa(mb/1024))
+	}
+	return locales.SettingsCacheSizeMB(cx, strconv.Itoa(mb))
+}
 
 // rememberDir persists dir as the last opened folder for future launches.
 func (v *viewer) rememberDir(dir string) {
@@ -81,15 +141,16 @@ func (v *viewer) openStartup() {
 // in-window modal dialog.
 func (v *viewer) openSettings() {
 	v.closeMenus()
+	v.refreshCacheStats()
 	w := desktop.OpenWindow(v.cx, desktop.WindowOptions{
 		Key:    "settings",
 		Title:  locales.SettingsTitle(v.cx),
-		Width:  500,
-		Height: 540,
+		Width:  520,
+		Height: 680,
 		Parent: desktop.CurrentWindow(v.cx),
 		Constraints: desktop.WindowConstraints{
-			MinWidth:   440,
-			MinHeight:  420,
+			MinWidth:   460,
+			MinHeight:  440,
 			NoMaximize: true,
 		},
 	}, v.settingsWindow)
@@ -340,9 +401,105 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
+	curLimit := func() int {
+		return normalizeCacheLimitMB(v.cacheLimitMB.Get())
+	}
+	presetButtons := make([]core.Node, 0, len(cacheLimitPresets))
+	for _, mb := range cacheLimitPresets {
+		mb := mb
+		active := func() bool { return curLimit() == mb }
+		presetButtons = append(presetButtons, base.Button{
+			TestID:    "settings-cache-" + strconv.Itoa(mb),
+			LabelFunc: func() string { return cachePresetLabel(cx, mb) },
+			Selected:  active,
+			OnPress:   func(core.PressEvent) { v.setCacheLimitMB(mb) },
+			Style: core.Style{
+				Height:         core.Pt(24),
+				Padding:        core.Symmetric(0, 8),
+				CornerRadius:   6,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if active() {
+					return core.Style{
+						Background:   colors.AccentFill(),
+						FocusVisible: ui.FocusRing(cx, -2),
+					}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return cachePresetLabel(cx, mb) },
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						col := colors.Muted()
+						weight := core.FontWeightNormal
+						if active() {
+							col = colors.OnAccent()
+							weight = core.FontWeightMedium
+						}
+						return core.Style{
+							FontSize:    12,
+							FontWeight:  weight,
+							FontVariant: core.FontTabularNums,
+							Color:       col,
+						}
+					},
+				},
+			},
+		})
+	}
+	cacheLimitControl := core.View{
+		TestID: "settings-cache-presets",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          2,
+				Padding:      core.All(2),
+				CornerRadius: 8,
+				BorderCurve:  core.BorderCurveContinuous,
+				Background:   ui.Alpha(colors.Text(), 0.06),
+			}
+		},
+		Children: presetButtons,
+	}
+
+	cacheSection := ui.FormSection{
+		TitleFunc:  func() string { return locales.SettingsCacheSection(cx) },
+		FooterFunc: func() string { return locales.SettingsCacheFooter(cx) },
+		Children: []core.Node{
+			ui.FormRow{
+				TestID:     "settings-cache-usage",
+				TitleFunc:  func() string { return locales.SettingsCacheUsage(cx) },
+				DetailFunc: func() string { return v.cacheUsageText(cx) },
+				Control: ui.Button{
+					TestID:   "settings-clear-cache",
+					TextFunc: func() string { return locales.SettingsClearCache(cx) },
+					Variant:  ui.ButtonSecondary,
+					Size:     ui.SizeSmall,
+					OnPress:  v.clearCache,
+				},
+			},
+			ui.FormRow{
+				TestID:     "settings-cache-limit",
+				TitleFunc:  func() string { return locales.SettingsCacheLimit(cx) },
+				DetailFunc: func() string { return locales.SettingsCacheLimitDetail(cx) },
+				Control:    cacheLimitControl,
+			},
+		},
+	}
+
 	return core.View{
 		Style:    core.Style{Gap: 18},
-		Children: []core.Node{startupSection, interfaceSection},
+		Children: []core.Node{startupSection, interfaceSection, cacheSection},
 	}
 }
 

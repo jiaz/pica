@@ -147,6 +147,9 @@ Thumbnails load only as they scroll into view.
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
 - **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, and Info panel.
+- **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
+  button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
+  that prunes the oldest thumbnails automatically when exceeded.
 
 ### Updates
 
