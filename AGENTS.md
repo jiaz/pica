@@ -90,7 +90,8 @@ go tool nsgo build                                   # dist/: the .app, installe
 
 Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
 run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
-write back to `.nsgo/test/screenshots/` via VirtioFS.
+write back to `.nsgo/test/screenshots/` via VirtioFS. CI runs `go tool nsgo test -target macos -run 'OnMac' -- -short`
+directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
 
 ## Git workflow
 

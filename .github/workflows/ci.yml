@@ -68,3 +68,19 @@ jobs:
 
       - name: Run headless tests
         run: go tool nsgo test
+
+      - name: Run macOS target tests
+        # GitHub-hosted macos-latest runners are already isolated macOS VMs with a GUI
+        # session, so run native macOS window tests directly without Tart. Pass -short
+        # to skip TestPerformanceOnMac, whose timing thresholds are sensitive to shared
+        # runner load.
+        run: go tool nsgo test -target macos -run 'OnMac' -- -short
+
+      - name: Upload macOS test screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-test-screenshots
+          path: .nsgo/test/screenshots/macos
+          if-no-files-found: ignore
+          retention-days: 7
