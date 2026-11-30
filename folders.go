@@ -202,7 +202,7 @@ func (v *viewer) parentDir() string {
 // openParent opens the current directory's parent folder, if any.
 func (v *viewer) openParent() {
 	if p, ok := folder.Parent(v.dir.GetUntracked()); ok {
-		v.open(p)
+		v.openDir(p)
 	}
 }
 
@@ -228,7 +228,7 @@ func (v *viewer) stepSibling(delta int) {
 	nb := v.neighbors.GetUntracked()
 	if filepath.Clean(nb.Dir) == filepath.Clean(dir) {
 		if target, ok := folder.SiblingStep(dir, nb.Siblings, delta); ok {
-			v.open(target)
+			v.openDir(target)
 		}
 		return
 	}
@@ -240,7 +240,7 @@ func (v *viewer) stepSibling(delta int) {
 			}
 			v.neighbors.Set(loaded)
 			if target, ok := folder.SiblingStep(dir, loaded.Siblings, delta); ok {
-				v.open(target)
+				v.openDir(target)
 			}
 		})
 	}()
@@ -264,6 +264,11 @@ func (v *viewer) syncNeighbors() {
 	clean := filepath.Clean(dir)
 	prev := v.neighbors.GetUntracked()
 	if filepath.Clean(prev.Dir) == clean {
+		return
+	}
+	// While openDir is already listing clean off the engine, avoid launching a
+	// competing ReadDir(clean); openDir will re-call syncNeighbors once done.
+	if v.openingDir == clean {
 		return
 	}
 	v.neighborsGen++
@@ -642,7 +647,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 		TestID:   testID,
 		Label:    display,
 		Selected: selected,
-		OnPress:  func(core.PressEvent) { v.open(path) },
+		OnPress:  func(core.PressEvent) { v.openDir(path) },
 		Style: core.Style{
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,

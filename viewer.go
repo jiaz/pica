@@ -95,6 +95,7 @@ type viewer struct {
 	// Folder browsing and startup preferences.
 	neighbors     *core.Signal[folder.Neighbors]
 	neighborsGen  uint64
+	openingDir    string // directory currently being listed by openDir
 	openedDir     string
 	openedSubdirs []folder.Entry
 	startupMode   *core.Persisted[string]
@@ -165,12 +166,69 @@ func newViewer(cx *core.Scope) *viewer {
 // folder opens at its first photo. The folder is read off the engine.
 func (v *viewer) open(path string) { v.openPath(path, false) }
 
+// openDir opens a known directory (e.g. from the sidebar, nav menu, or
+// folder picker) with immediate visual feedback: it purges stale thumbnail
+// jobs, pauses background workers so os.ReadDir gets uncontested SMB access,
+// highlights the target directory right away, and reads the directory in a
+// single ReadDir pass.
+func (v *viewer) openDir(dir string) {
+	mark("open")
+	clean := filepath.Clean(dir)
+	if abs, err := filepath.Abs(dir); err == nil {
+		clean = filepath.Clean(abs)
+	}
+	v.opening++
+	n := v.opening
+	v.openingDir = clean
+	v.src.setActiveDir(clean)
+	v.src.setOpening(true)
+	v.dir.Set(clean)
+	go func() {
+		f, err := folder.Read(clean)
+		if err == nil && f.Len() == 0 {
+			err = folder.ErrNoPictures
+		}
+		v.cx.Post(func() {
+			if n != v.opening {
+				return
+			}
+			v.openingDir = ""
+			v.src.setOpening(false)
+			switch {
+			case errors.Is(err, folder.ErrNoPictures):
+				v.openedDir, v.openedSubdirs = clean, f.Subdirs
+				v.src.setActiveDir("")
+				v.cx.Batch(func() {
+					v.folder.Set(nil)
+					v.dir.Set(clean)
+					v.index.Set(0)
+					v.gridShown.Set(false)
+					v.notice.Set(notice{noticeNoPictures, filepath.Base(clean)})
+				})
+				v.rememberDir(clean)
+			case err != nil:
+				v.src.setActiveDir("")
+				v.notice.Set(notice{noticeCannotOpen, filepath.Base(clean)})
+			default:
+				mark("listed")
+				v.openedDir, v.openedSubdirs = clean, f.Subdirs
+				v.show(&f, 0)
+			}
+			v.syncNeighbors()
+		})
+	}()
+}
+
 // openPath opens path; when quiet is true (used for automatic startup folders),
 // a missing or unreadable path leaves the empty screen without an error notice.
 func (v *viewer) openPath(path string, quiet bool) {
 	mark("open")
 	v.opening++
 	n := v.opening
+	v.openingDir = ""
+	if !quiet {
+		v.src.setOpening(true)
+	}
 	go func() {
 		if quiet && !isExistingDir(path) {
 			return
@@ -194,6 +252,9 @@ func (v *viewer) openPath(path string, quiet bool) {
 		v.cx.Post(func() {
 			if n != v.opening {
 				return
+			}
+			if !quiet {
+				v.src.setOpening(false)
 			}
 			switch {
 			case err != nil && alone:
@@ -282,7 +343,7 @@ func (v *viewer) pick() {
 func (v *viewer) pickFolder() {
 	v.cx.PickDirectories(core.PickDirectoriesOptions{Title: locales.FolderPickerTitle(v.cx)}, func(dirs []core.Directory, err error) {
 		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
-			v.open(dirs[0].Path)
+			v.openDir(dirs[0].Path)
 		}
 	})
 }

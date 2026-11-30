@@ -197,25 +197,99 @@ func TestSourcesSetActiveDirPurgesStaleFolderJobs(t *testing.T) {
 		s.setHeroBusy(true)
 		s.watch(kA)
 		_, _ = s.gridSources(photoA)
-		return core.Text{
-			TestID: "state",
-			ContentFunc: func() string {
-				s.changed.Get()
-				_, aKept := s.kept[kA]
-				_, bKept := s.kept[kB]
-				return fmt.Sprintf("a=%v b=%v pA=%v", aKept, bKept, s.pending[kA])
+		return core.View{Children: []core.Node{
+			core.View{
+				TestID: "switch",
+				Role:   core.RoleButton,
+				Style:  core.Style{Width: core.Pt(80), Height: core.Pt(32)},
+				OnPress: func(core.PressEvent) {
+					// Switch to dirB while kA is still watched and queued
+					// (simulating parked list cells from the old folder),
+					// then enqueue kB and release workers on the engine goroutine.
+					s.setActiveDir(dirB)
+					s.watch(kB)
+					_, _ = s.gridSources(photoB)
+					s.setHeroBusy(false)
+				},
 			},
-		}
+			core.Text{
+				TestID: "state",
+				ContentFunc: func() string {
+					s.changed.Get()
+					_, aKept := s.kept[kA]
+					_, bKept := s.kept[kB]
+					return fmt.Sprintf("a=%v b=%v pA=%v", aKept, bKept, s.pending[kA])
+				},
+			},
+		}}
 	})
 
-	// Switch to dirB while kA is still watched and queued (simulating parked
-	// list cells from the old folder), then enqueue kB and release workers.
-	s.setActiveDir(dirB)
-	s.watch(kB)
-	_, _ = s.gridSources(photoB)
-	s.setHeroBusy(false)
+	app.Press("id:switch")
 
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:state").Text == "a=false b=true pA=false"
 	})
+}
+
+func TestSourcesPerKeySignalsIsolateUpdatesAndOpeningPausesWorkers(t *testing.T) {
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawBytes := exiftest.TIFFWithJPEG(buf.Bytes(), 1)
+	pA := filepath.Join(dir, "a.arw")
+	pB := filepath.Join(dir, "b.arw")
+	if err := os.WriteFile(pA, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pB, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kA := sourceKey{pA, sourceGrid}
+	kB := sourceKey{pB, sourceGrid}
+	var s *sources
+	var bRenders int
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = thumbcache.New(filepath.Join(dir, "cache"), thumbcache.DefaultMaxBytes)
+		s.setOpening(true)
+		s.watch(kA)
+		return core.View{Children: []core.Node{
+			core.Text{
+				TestID: "a",
+				ContentFunc: func() string {
+					_, final := s.gridSources(pA)
+					return fmt.Sprintf("a=%v", !final.Empty())
+				},
+			},
+			core.Text{
+				TestID: "b",
+				ContentFunc: func() string {
+					bRenders++
+					s.signalFor(kB).Get()
+					return fmt.Sprintf("renders=%d", bRenders)
+				},
+			},
+		}}
+	})
+
+	// While openingBusy=true, kA must remain paused.
+	time.Sleep(50 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:a").Text; got != "a=false" {
+		t.Fatalf("worker ran while setOpening(true): %q", got)
+	}
+	beforeB := bRenders
+
+	// Releasing openingBusy loads kA without re-running kB's subscriber.
+	s.setOpening(false)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:a").Text == "a=true"
+	})
+	if bRenders != beforeB {
+		t.Fatalf("unrelated cell kB re-rendered %d times when kA loaded, want 0", bRenders-beforeB)
+	}
 }

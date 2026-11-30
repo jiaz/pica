@@ -55,6 +55,7 @@ type sources struct {
 
 	// Engine-goroutine state.
 	changed  *core.Signal[uint64]
+	signals  map[sourceKey]*core.Signal[uint64] // per-key reactive signals so 1 thumb doesn't wake 60 cells
 	kept     map[sourceKey]core.ImageSource
 	previews map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
 	pending  map[sourceKey]bool
@@ -66,6 +67,7 @@ type sources struct {
 	cond         *sync.Cond
 	activeDir    string
 	heroBusy     bool
+	openingBusy  bool
 	closed       bool
 	watched      map[sourceKey]int
 	queued       map[thumbJob]bool
@@ -87,6 +89,7 @@ func newSources(cx *core.Scope) *sources {
 		thumbs:       thumbcache.Default(),
 		upgradeDelay: defaultUpgradeDelay,
 		changed:      core.NewSignal(cx, uint64(0)),
+		signals:      map[sourceKey]*core.Signal[uint64]{},
 		kept:         map[sourceKey]core.ImageSource{},
 		previews:     map[string]core.ImageSource{},
 		pending:      map[sourceKey]bool{},
@@ -99,6 +102,22 @@ func newSources(cx *core.Scope) *sources {
 	}
 	cx.Cleanup(s.close)
 	return s
+}
+
+func (s *sources) signalFor(k sourceKey) *core.Signal[uint64] {
+	sig, ok := s.signals[k]
+	if !ok {
+		sig = core.NewSignal(s.cx, uint64(0))
+		s.signals[k] = sig
+	}
+	return sig
+}
+
+func (s *sources) notify(k sourceKey) {
+	if sig, ok := s.signals[k]; ok {
+		sig.Update(func(n uint64) uint64 { return n + 1 })
+	}
+	s.changed.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 func (s *sources) close() {
@@ -156,10 +175,29 @@ func (s *sources) setActiveDir(dir string) {
 	for _, k := range dropped {
 		delete(s.pending, k)
 	}
+	for k := range s.signals {
+		if dir == "" || filepath.Clean(filepath.Dir(k.path)) != dir {
+			delete(s.signals, k)
+		}
+	}
 }
 
 func (s *sources) matchesActiveDirLocked(path string) bool {
 	return s.activeDir == "" || filepath.Clean(filepath.Dir(path)) == s.activeDir
+}
+
+// setOpening pauses background thumbnail workers while a folder switch is
+// running os.Stat/os.ReadDir so directory listing gets uncontested SMB access.
+func (s *sources) setOpening(busy bool) {
+	s.mu.Lock()
+	if s.openingBusy != busy {
+		s.openingBusy = busy
+		if !busy {
+			s.scheduleUpgradeLocked()
+			s.cond.Broadcast()
+		}
+	}
+	s.mu.Unlock()
 }
 
 // setHeroBusy pauses starting new background thumbnail fetches while the
@@ -221,8 +259,8 @@ func (s *sources) gridSources(path string) (preview, final core.ImageSource) {
 	if path == "" {
 		return core.ImageSource{}, core.ImageSource{}
 	}
-	s.changed.Get()
 	k := sourceKey{path, sourceGrid}
+	s.signalFor(k).Get()
 	if src, ok := s.kept[k]; ok {
 		s.touch(k)
 		return s.previews[path], src
@@ -245,8 +283,8 @@ func (s *sources) ofFull(path string) (core.ImageSource, bool) {
 	if !rawpreview.Is(path) {
 		return core.Src(fileURL(path)), true
 	}
-	s.changed.Get()
 	k := sourceKey{path, sourceFull}
+	s.signalFor(k).Get()
 	if src, ok := s.kept[k]; ok {
 		s.touch(k)
 		return src, true
@@ -262,7 +300,8 @@ func (s *sources) ofFull(path string) (core.ImageSource, bool) {
 }
 
 func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool) {
-	s.changed.Get()
+	k := sourceKey{path, kind}
+	s.signalFor(k).Get()
 	// Prefer a higher-resolution grid thumbnail already in memory for strip cells.
 	if kind == sourceStrip {
 		if src, ok := s.kept[sourceKey{path, sourceGrid}]; ok {
@@ -270,7 +309,6 @@ func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool)
 			return src, true
 		}
 	}
-	k := sourceKey{path, kind}
 	if src, ok := s.kept[k]; ok {
 		s.touch(k)
 		return src, true
@@ -321,7 +359,7 @@ func (s *sources) deferUpgradesLocked() {
 // scheduleUpgradeLocked arms a one-shot wakeup timer once all fast-pass jobs
 // are idle and upgradeQueue has pending work. Zero timers stay running while idle.
 func (s *sources) scheduleUpgradeLocked() {
-	if s.closed || s.heroBusy || len(s.upgradeQueue) == 0 || len(s.fastQueue) > 0 || s.fastInFlight > 0 {
+	if s.closed || s.heroBusy || s.openingBusy || len(s.upgradeQueue) == 0 || len(s.fastQueue) > 0 || s.fastInFlight > 0 {
 		return
 	}
 	wait := time.Until(s.upgradeAfter)
@@ -385,7 +423,7 @@ func (s *sources) thumbWorker() {
 				// grid cell can paint immediately and sharpen in place later
 				// without flashing blank.
 				s.previews[k.path] = core.ImageSource{Data: res.Data}
-				s.changed.Update(func(n uint64) uint64 { return n + 1 })
+				s.notify(k)
 				s.mu.Lock()
 				stillWanted := !s.closed && s.watched[k] > 0 && s.matchesActiveDirLocked(k.path)
 				s.mu.Unlock()
@@ -414,7 +452,7 @@ func (s *sources) nextThumbJob() (thumbJob, bool) {
 		if s.closed {
 			return thumbJob{}, false
 		}
-		if s.heroBusy {
+		if s.heroBusy || s.openingBusy {
 			s.cond.Wait()
 			continue
 		}
@@ -495,7 +533,7 @@ func (s *sources) keep(k sourceKey, src core.ImageSource) {
 		s.bytes -= len(s.kept[old].Data)
 		delete(s.kept, old)
 	}
-	s.changed.Update(func(n uint64) uint64 { return n + 1 })
+	s.notify(k)
 }
 
 // touch marks k used now.

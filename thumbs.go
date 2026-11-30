@@ -310,7 +310,13 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			// so switching folders starts cleanly at scroll offset 0 and runs
 			// cleanup on every cell of the previous folder.
 			core.Each(
-				func() []gridListKey { return []gridListKey{{cols: cols.Get(), dir: v.dir.Get()}} },
+				func() []gridListKey {
+					dir := ""
+					if f := v.folder.Get(); f != nil {
+						dir = f.Dir
+					}
+					return []gridListKey{{cols: cols.Get(), dir: dir}}
+				},
 				func(k gridListKey) gridListKey { return k },
 				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {
 					return core.List{
