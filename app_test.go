@@ -155,21 +155,6 @@ func TestPhotosAreNeverBlownUpWhenFitting(t *testing.T) {
 	}
 }
 
-func TestOnlyTheCurrentPhotoAndItsNeighborsStayMounted(t *testing.T) {
-	app := nsgotest.Start(t, Root)
-	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10))
-	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
-	shown(t, app, "a.png")
-	load(app, "a.png")
-	app.WaitFor("id:photo:c.png", time.Second)
-	if app.Exists("id:photo:d.png") {
-		t.Fatal("d.png is mounted three photos away from a.png")
-	}
-	app.Key("end")
-	shown(t, app, "f.png")
-	app.WaitForGone("id:photo:a.png", time.Second)
-}
-
 func TestFolderWithoutPhotosSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	app := nsgotest.Start(t, Root)

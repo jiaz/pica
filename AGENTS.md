@@ -68,8 +68,8 @@ they keep compiling.
   report a picture's load with `app.Load` (the tests' `load` and `shown` helpers pass the size
   `photos` registered in `app.ImageSizes`), or its failure with a load of no pixels.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
-  decoding HEIC, sharp zoom, and the performance targets of `docs/requirements.md`, whose results
-  are written there.
+  decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
+  there.
 
 ## Commands
 
