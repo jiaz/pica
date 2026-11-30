@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"image"
+	"image/jpeg"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/exiftest"
 )
 
 // folderOf opens the first of n 10×10 photos, a.png on, in a window of
@@ -109,4 +114,52 @@ func TestColumns(t *testing.T) {
 			t.Errorf("columns(%v) = %d, want %d", c.width, got, c.want)
 		}
 	}
+}
+
+func TestGridToSingleShowsCachedThumbnailPlaceholderUntilFullResLoads(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("checks placeholder visibility before full-resolution load finishes")
+	}
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawBytes := exiftest.TIFFWithJPEG(buf.Bytes(), 1)
+	names := []string{"a.arw", "b.arw", "c.arw", "d.arw", "e.arw", "f.arw"}
+	app := nsgotest.Start(t, Root, nsgotest.Size(760, 500))
+	app.ImageSizes = map[string]core.Size{}
+	for _, name := range names {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, rawBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app.ImageSizes[fileURL(p)] = core.Size{Width: 640, Height: 480}
+	}
+
+	// Open a.arw, switch to Grid, and wait for f.arw's grid thumbnail to cache in memory.
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.arw")))
+	shown(t, app, "a.arw")
+	app.Key("g")
+	app.WaitFor("id:grid >> label:f.arw", time.Second)
+	// Wait briefly for the background worker to populate f.arw's grid thumbnail.
+	time.Sleep(150 * time.Millisecond)
+	app.Settle()
+
+	// Double-clicking f.arw closes the grid, clears stale a.arw, and immediately
+	// displays f.arw's cached thumbnail placeholder while full-res f.arw decodes.
+	app.DoublePress("id:grid >> label:f.arw")
+	app.WaitForGone("id:grid", time.Second)
+	app.WaitFor("id:stage-placeholder", time.Second)
+	if v := app.WaitFor("id:photo:f.arw", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("f.arw full-res opacity = %v before load, want 0", v.Style.Opacity)
+	}
+	if app.Exists("id:photo:a.arw") {
+		t.Fatal("stale a.arw should not stay mounted over the stage after leaving grid for f.arw")
+	}
+
+	// Once full-res f.arw loads, it reveals at Opacity 1 and the placeholder unmounts.
+	load(app, "f.arw")
+	shown(t, app, "f.arw")
+	app.WaitForGone("id:stage-placeholder", time.Second)
 }

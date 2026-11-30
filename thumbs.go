@@ -249,9 +249,14 @@ func (v *viewer) photoKey(i int) any {
 
 // toggleGrid shows the folder as a grid, or the photo again.
 func (v *viewer) toggleGrid() {
-	if v.folder.GetUntracked() != nil {
-		v.gridShown.Set(!v.gridShown.GetUntracked())
+	if v.folder.GetUntracked() == nil {
+		return
 	}
+	if v.gridShown.GetUntracked() {
+		v.closeGrid()
+		return
+	}
+	v.gridShown.Set(true)
 }
 
 // gridListKey rebuilds the grid's List when column count, active directory,
@@ -343,7 +348,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 								OnPress: func(e core.PressEvent) {
 									v.goTo(r.Index())
 									if e.Clicks >= 2 {
-										v.gridShown.Set(false)
+										v.closeGrid()
 									}
 								},
 								StyleFunc: func() core.Style { return v.selectedRing(r.Index) },

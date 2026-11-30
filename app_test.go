@@ -314,3 +314,84 @@ func TestJumpKeepsTheLastPhotoUntilTheNextDecodes(t *testing.T) {
 	shown(t, app, "j.png")
 	app.WaitForGone("id:photo:a.png", time.Second)
 }
+
+func TestDirectionalPrefetchLeansTowardTravelDirection(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	sizes := make([]image.Point, 8)
+	for i := range sizes {
+		sizes[i] = image.Pt(10, 10)
+	}
+	dir := photos(t, app, sizes...) // a.png .. h.png
+
+	// Opening in the middle (d.png, index 3) starts neutral: symmetric [b..f].
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "d.png")))
+	shown(t, app, "d.png")
+	app.WaitFor("id:photo:b.png", time.Second)
+	app.WaitFor("id:photo:f.png", time.Second)
+	if app.Exists("id:photo:a.png") || app.Exists("id:photo:g.png") {
+		t.Fatal("initial neutral open should mount symmetric [-2, +2]")
+	}
+
+	// Stepping forward (d -> e, index 4) shifts the 5-photo window to [d..h]:
+	// 3 photos ahead (f, g, h) and 1 behind (d).
+	app.Key("right")
+	shown(t, app, "e.png")
+	app.WaitFor("id:photo:h.png", time.Second)
+	app.WaitForGone("id:photo:c.png", time.Second)
+	if !app.Exists("id:photo:d.png") {
+		t.Fatal("d.png (1 behind) should remain mounted")
+	}
+
+	// Stepping backward (e -> d, index 3) shifts the window to [a..e]:
+	// 3 photos ahead backward (c, b, a) and 1 behind (e).
+	app.Key("left")
+	shown(t, app, "d.png")
+	app.WaitFor("id:photo:a.png", time.Second)
+	app.WaitForGone("id:photo:f.png", time.Second)
+	if !app.Exists("id:photo:e.png") {
+		t.Fatal("e.png (1 behind when going backward) should remain mounted")
+	}
+}
+
+func TestWindowKeepsDecodedNeighborsWhileJumping(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("checks exact intermediate window state before load completes")
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	sizes := make([]image.Point, 10)
+	for i := range sizes {
+		sizes[i] = image.Pt(10, 10)
+	}
+	dir := photos(t, app, sizes...) // a.png .. j.png
+
+	// Open at b.png (index 1) and decode its neutral window [a, b, c, d].
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "b.png")))
+	shown(t, app, "b.png")
+	for _, name := range []string{"a.png", "c.png", "d.png"} {
+		app.WaitFor("id:photo:"+name, time.Second)
+		load(app, name)
+	}
+
+	// Jump forward to e.png (index 4), which is NOT yet loaded.
+	// New directional window is [d, e, f, g, h]: d.png is already decoded and
+	// must stay mounted, while unloaded f.png must wait until e.png loads.
+	app.Key("t")
+	app.WaitFor("id:filmstrip >> label:e.png", time.Second)
+	app.Press("id:filmstrip >> label:e.png")
+	if v := app.WaitFor("id:photo:e.png", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("e.png opacity = %v before load, want 0", v.Style.Opacity)
+	}
+	if !app.Exists("id:photo:d.png") {
+		t.Fatal("already-decoded neighbor d.png was unmounted while e.png loaded")
+	}
+	if app.Exists("id:photo:f.png") {
+		t.Fatal("unloaded neighbor f.png mounted before e.png finished loading")
+	}
+	if v := app.Find("id:photo:b.png"); v.Style.Opacity != 1 {
+		t.Fatalf("previous photo b.png opacity = %v, want 1", v.Style.Opacity)
+	}
+
+	load(app, "e.png")
+	shown(t, app, "e.png")
+	app.WaitFor("id:photo:h.png", time.Second)
+}

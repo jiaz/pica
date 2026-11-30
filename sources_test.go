@@ -293,3 +293,35 @@ func TestSourcesPerKeySignalsIsolateUpdatesAndOpeningPausesWorkers(t *testing.T)
 		t.Fatalf("unrelated cell kB re-rendered %d times when kA loaded, want 0", bRenders-beforeB)
 	}
 }
+
+func TestSourcesCachedThumbPriority(t *testing.T) {
+	var s *sources
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		p := "/tmp/example.jpg"
+		if _, ok := s.cachedThumb(p); ok {
+			t.Fatalf("empty cache returned a thumbnail")
+		}
+		// File URLs without in-memory bytes must be ignored.
+		s.kept[sourceKey{p, sourceGrid}] = core.Src("file:///tmp/example.jpg")
+		if _, ok := s.cachedThumb(p); ok {
+			t.Fatalf("file URL without bytes should not count as a cached thumbnail")
+		}
+		// Preview is used when neither grid nor strip bytes exist.
+		s.previews[p] = core.ImageSource{Data: []byte("preview")}
+		if src, ok := s.cachedThumb(p); !ok || string(src.Data) != "preview" {
+			t.Fatalf("got (%q, %v), want preview", src.Data, ok)
+		}
+		// Strip thumbnail beats low-res preview.
+		s.kept[sourceKey{p, sourceStrip}] = core.ImageSource{Data: []byte("strip")}
+		if src, ok := s.cachedThumb(p); !ok || string(src.Data) != "strip" {
+			t.Fatalf("got (%q, %v), want strip", src.Data, ok)
+		}
+		// 512px grid thumbnail has highest priority.
+		s.kept[sourceKey{p, sourceGrid}] = core.ImageSource{Data: []byte("grid512")}
+		if src, ok := s.cachedThumb(p); !ok || string(src.Data) != "grid512" {
+			t.Fatalf("got (%q, %v), want grid512", src.Data, ok)
+		}
+		return core.View{}
+	})
+}

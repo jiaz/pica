@@ -157,6 +157,24 @@ func (s *sources) clear() {
 	s.changed.Update(func(n uint64) uint64 { return n + 1 })
 }
 
+// cachedThumb returns an in-memory thumbnail or preview already loaded for
+// path (512px grid thumbnail preferred, then filmstrip thumbnail, then fast
+// grid preview) without triggering any disk or network I/O.
+func (s *sources) cachedThumb(path string) (core.ImageSource, bool) {
+	if path == "" {
+		return core.ImageSource{}, false
+	}
+	for _, kind := range []sourceKind{sourceGrid, sourceStrip} {
+		if src, ok := s.kept[sourceKey{path, kind}]; ok && len(src.Data) > 0 {
+			return src, true
+		}
+	}
+	if src, ok := s.previews[path]; ok && len(src.Data) > 0 {
+		return src, true
+	}
+	return core.ImageSource{}, false
+}
+
 // setActiveDir focuses background thumbnail work on dir, immediately
 // dropping any queued or parked-cell work from previously viewed folders so
 // switching folders in grid or filmstrip view never waits behind stale jobs.

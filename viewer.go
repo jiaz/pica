@@ -21,9 +21,16 @@ import (
 	"github.com/jiaz/pica/locales"
 )
 
-// ahead is how many photos on each side of the current one stay decoded,
-// so moving to them shows them at once.
-const ahead = 2
+const (
+	// ahead is how many photos on each side of the current one stay decoded
+	// before a browsing direction is established (e.g. when a folder opens).
+	ahead = 2
+	// aheadForward and aheadBack shift the 5-photo prefetch window toward the
+	// direction the user is stepping, decoding 3 photos ahead while keeping
+	// the same flat memory footprint.
+	aheadForward = 3
+	aheadBack    = 1
+)
 
 // onPhotoLoad, when set, hears each photo's view finish loading its
 // picture, on the engine goroutine: the performance test times it.
@@ -75,6 +82,9 @@ type viewer struct {
 	// yet, which stays on screen until that one is: a jump never shows an
 	// empty stage. "" when there is none.
 	previous string
+	// navDir records the user's current browsing direction: +1 forward,
+	// -1 backward, 0 neutral (just opened a folder).
+	navDir int
 	// firstLogged says the first photo's time to show was logged.
 	firstLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
@@ -303,6 +313,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 
 // show shows the i-th photo of f, fitted.
 func (v *viewer) show(f *folder.Folder, i int) {
+	v.navDir = 0
 	if f != nil {
 		v.src.setActiveDir(f.Dir)
 	}
@@ -359,9 +370,36 @@ func (v *viewer) current() string {
 	return f.Path(v.index.Get())
 }
 
+// currentUntracked returns the current photo's path without subscribing.
+func (v *viewer) currentUntracked() string {
+	f := v.folder.GetUntracked()
+	if f == nil || v.notice.GetUntracked().kind != noticeNone {
+		return ""
+	}
+	i := v.index.GetUntracked()
+	if i < 0 || i >= f.Len() {
+		return ""
+	}
+	return f.Path(i)
+}
+
+// windowRange returns the inclusive [lo, hi] indices around i to keep decoded,
+// leaning toward v.navDir once the user starts stepping through the folder.
+func (v *viewer) windowRange(f *folder.Folder, i int) (lo, hi int) {
+	back, fwd := ahead, ahead
+	switch {
+	case v.navDir > 0:
+		back, fwd = aheadBack, aheadForward
+	case v.navDir < 0:
+		back, fwd = aheadForward, aheadBack
+	}
+	return max(0, i-back), min(f.Len()-1, i+fwd)
+}
+
 // window returns the current photo and its neighbors, the ones kept
-// decoded. The neighbors join once the current photo shows, so they don't
-// slow its decoding down.
+// decoded. New unloaded neighbors join once the current photo shows so they
+// don't slow its decoding down, while already-decoded neighbors inside the
+// new window stay mounted so jumping or fast-stepping never discards work.
 func (v *viewer) window() []string {
 	f := v.folder.Get()
 	if f == nil {
@@ -369,12 +407,13 @@ func (v *viewer) window() []string {
 	}
 	i := v.index.Get()
 	v.changes.Get()
+	lo, hi := v.windowRange(f, i)
 	if v.gridShown.Get() {
 		// Keep already-decoded photos mounted under the grid so leaving grid
 		// with Escape is instant, without starting new full-res downloads or
 		// RAW decodes hidden behind the grid when switching folders.
 		var kept []string
-		for j := max(0, i-ahead); j <= min(f.Len()-1, i+ahead); j++ {
+		for j := lo; j <= hi; j++ {
 			if p := f.Path(j); v.loaded[p] {
 				kept = append(kept, p)
 			}
@@ -382,16 +421,43 @@ func (v *viewer) window() []string {
 		return kept
 	}
 	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
-		if v.previous != "" && v.previous != p && v.loaded[v.previous] {
-			return []string{p, v.previous}
+		paths := make([]string, 0, hi-lo+2)
+		prevInWindow := false
+		for j := lo; j <= hi; j++ {
+			q := f.Path(j)
+			if q == p || v.loaded[q] {
+				paths = append(paths, q)
+				if q == v.previous {
+					prevInWindow = true
+				}
+			}
 		}
-		return []string{p}
+		if !prevInWindow && v.previous != "" && v.previous != p && v.loaded[v.previous] {
+			paths = append(paths, v.previous)
+		}
+		return paths
 	}
-	var paths []string
-	for j := max(0, i-ahead); j <= min(f.Len()-1, i+ahead); j++ {
+	paths := make([]string, 0, hi-lo+1)
+	for j := lo; j <= hi; j++ {
 		paths = append(paths, f.Path(j))
 	}
 	return paths
+}
+
+// closeGrid leaves grid view and prepares the stage for the selected photo:
+// if it isn't decoded at full resolution yet, clear any stale previous photo
+// from before grid view (so the stage shows this photo's cached thumbnail
+// immediately instead of flashing an unrelated photo) and pause thumbnail
+// workers before the filmstrip remounts.
+func (v *viewer) closeGrid() {
+	if !v.gridShown.GetUntracked() {
+		return
+	}
+	if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
+		v.previous = ""
+		v.src.setHeroBusy(true)
+	}
+	v.gridShown.Set(false)
 }
 
 // goTo shows the i-th photo of the folder, clamped to it.
@@ -400,7 +466,13 @@ func (v *viewer) goTo(i int) {
 	if f == nil || f.Len() == 0 {
 		return
 	}
+	cur := v.index.GetUntracked()
 	next := min(max(i, 0), f.Len()-1)
+	if next > cur {
+		v.navDir = 1
+	} else if next < cur {
+		v.navDir = -1
+	}
 	if !v.gridShown.GetUntracked() {
 		p := f.Path(next)
 		if !v.loaded[p] && !v.broken[p] {
@@ -536,9 +608,65 @@ func (v *viewer) stageView() core.Node {
 		OnPress:       v.press,
 		OnFileDrop:    v.handleFileDrop,
 		Children: []core.Node{
+			core.Show{When: v.hasStagePlaceholder, Then: v.stagePlaceholder},
 			core.Each(v.window, func(p string) string { return p }, v.photo),
 			core.Show{When: func() bool { return v.folder.Get() == nil && v.notice.Get().kind == noticeNone }, Then: v.empty},
 			core.Show{When: v.shownBroken, Then: v.message},
+		},
+	}
+}
+
+// hasStagePlaceholder reports whether an already-in-memory thumbnail can stand
+// in for the current photo while its full-resolution image decodes on top.
+// It stays off during grid view and while a previous photo is already holding
+// the stage during a single-photo jump.
+func (v *viewer) hasStagePlaceholder() bool {
+	if v.gridShown.Get() {
+		return false
+	}
+	p := v.current()
+	v.changes.Get()
+	if p == "" || v.loaded[p] || v.broken[p] {
+		return false
+	}
+	if v.previous != "" && v.loaded[v.previous] {
+		return false
+	}
+	_, ok := v.src.cachedThumb(p)
+	return ok
+}
+
+// stagePlaceholder renders the current photo's cached thumbnail fitted to the
+// stage behind the loading full-resolution photo, eliminating blank flashes
+// when opening a photo from the grid.
+func (v *viewer) stagePlaceholder(cx *core.Scope) core.Node {
+	return core.Image{
+		TestID: "stage-placeholder",
+		SourceFunc: func() core.ImageSource {
+			src, _ := v.src.cachedThumb(v.current())
+			return src
+		},
+		ResizeMode:   core.Contain,
+		FadeDuration: time.Nanosecond,
+		StyleFunc: func() core.Style {
+			stage := v.stage.Get()
+			v.changes.Get()
+			turns := v.turnsOf(v.current())
+			w, h := stage.W, stage.H
+			left, top := 0.0, 0.0
+			if turns%2 != 0 {
+				w, h = stage.H, stage.W
+				left = (stage.W - w) / 2
+				top = (stage.H - h) / 2
+			}
+			return core.Style{
+				Transform: core.Transform{Rotate: float32(90 * turns)},
+				Position:  core.Absolute,
+				Left:      core.Pt(core.Points(left)),
+				Top:       core.Pt(core.Points(top)),
+				Width:     core.Pt(core.Points(w)),
+				Height:    core.Pt(core.Points(h)),
+			}
 		},
 	}
 }

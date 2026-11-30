@@ -381,9 +381,7 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			navModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, func() {
-				v.gridShown.Set(false)
-			}),
+			navModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
 			navModeSegment(cx, "nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
 				if v.folder.GetUntracked() != nil {
 					v.gridShown.Set(true)
@@ -633,7 +631,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 			TextFunc: func() string { return locales.MenuSinglePhoto(cx) },
 			Shortcut: "g",
 			Checked:  func() bool { return !v.gridShown.Get() },
-			OnSelect: func() { v.gridShown.Set(false) },
+			OnSelect: v.closeGrid,
 		},
 		ui.MenuItem{
 			TextFunc: func() string { return locales.MenuGrid(cx) },

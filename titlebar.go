@@ -216,9 +216,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			winModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, func() {
-				v.gridShown.Set(false)
-			}),
+			winModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
 			winModeSegment(cx, "nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
 				if v.folder.GetUntracked() != nil {
 					v.gridShown.Set(true)
