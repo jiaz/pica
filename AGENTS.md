@@ -25,6 +25,11 @@ they keep compiling.
   as upstream moves), and temporarily point Pica's `go.mod` at that commit via a commented
   `replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo <pseudo-version>` so Pica isn't blocked
   by upstream review; drop the `replace` once upstream merges and Pica upgrades.
+- Every upstream PR to `nsgo-dev/nsgo` must follow its `.github/pull_request_template.md` and
+  include a valid `<!-- local-ci -->` block under `## Verification` (`head` matching the pushed
+  head SHA, `base` SHA, `commands` with exit codes written as `→ 0`, `result`, and `not covered`
+  with no leftover placeholder text); update `head` and `commands` in the PR body after every push
+  so `pr-triage.yml` labels it `local-ci-pass` instead of `local-ci-skipped`.
 - Run everything through the tool, never `go build`, `go vet`, `go test` or `go run` directly: it
   generates the catalogs and vets every target's build tags.
 - **No cgo and no hand-written C.** Reach system APIs through NSGo's services first, then purego or
