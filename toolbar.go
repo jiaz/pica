@@ -786,13 +786,26 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					Placement: core.PlaceTop,
 					TextFunc:  func() string { return shortcutHint(cx, locales.ToolbarProfile(cx), "p") },
 					Trigger: ui.Menu{
-						TestID:       "toolbar-profile",
-						Open:         v.profileMenuOpen.Get,
-						OnOpenChange: func(open bool, _ base.Reason) { v.setProfileMenuOpen(open) },
-						Placement:    core.PlaceTop,
-						Align:        core.AlignCenter,
-						LabelFunc:    func() string { return locales.ToolbarProfile(cx) },
-						Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+						TestID: "toolbar-profile",
+						Open:   v.profileMenuOpen.Get,
+						OnOpenChange: func(open bool, _ base.Reason) {
+							v.setProfileMenuOpen(open)
+							// base.Menu restores focus to the trigger button inside
+							// base.Toolbar when closing, which would cause roving
+							// toolbar focus to intercept Left/Right arrow navigation.
+							// Blur after closing so arrow keys immediately step photos.
+							if !open {
+								v.cx.Post(func() {
+									if ref := core.FocusedRef(v.cx); ref != nil {
+										ref.Blur()
+									}
+								})
+							}
+						},
+						Placement: core.PlaceTop,
+						Align:     core.AlignCenter,
+						LabelFunc: func() string { return locales.ToolbarProfile(cx) },
+						Trigger:   ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
 						Face: core.View{
 							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 							Style: core.Style{

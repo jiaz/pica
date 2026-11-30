@@ -435,6 +435,86 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	})
 }
 
+func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless RAW profile focus and LRU remount regression test")
+	}
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+			{Name: "Camera VV", Group: rawengine.ProfileCamera},
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := t.TempDir()
+	names := []string{"a.arw", "b.arw", "c.arw", "d.arw", "e.arw"}
+	paths := make([]string, len(names))
+	for i, n := range names {
+		p := filepath.Join(dir, n)
+		if err := os.WriteFile(p, []byte("fake raw"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths[i] = p
+	}
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 650), nsgotest.Idiom(core.IdiomDesktop))
+	app.ImageSizes = map[string]core.Size{}
+	for _, p := range paths {
+		app.ImageSizes[fileURL(p)] = core.Size{Width: 1616, Height: 1080}
+	}
+	app.DropFiles("id:stage", fileURL(paths[0]))
+	shown(t, app, "a.arw")
+	app.WaitFor("id:toolbar-profile", 2*time.Second)
+
+	// Open Profile menu by clicking the toolbar trigger button (which focuses it
+	// inside base.Toolbar) and pick "Camera FL".
+	app.Hover("id:stage")
+	app.Press("id:toolbar-profile")
+	app.WaitFor("id:profile:Camera FL", time.Second)
+	app.Press("id:profile:Camera FL")
+	app.WaitUntil(2*time.Second, func() bool {
+		return strings.Contains(strings.Join(app.Texts(), "\n"), "Camera FL")
+	})
+
+	// Immediately pressing Right must step to b.arw (not get captured by
+	// base.Toolbar roving focus) and display b.arw visibly.
+	app.Key("right")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Exists("id:photo:b.arw") && app.Find("id:photo:b.arw").Style.Opacity == 1
+	})
+
+	// Step right through c, d, e so a.arw unmounts from v.window() (deleting
+	// v.loaded[a.arw]) while remaining in the 96 MiB rawFrames LRU.
+	for _, n := range []string{"c.arw", "d.arw", "e.arw"} {
+		app.Key("right")
+		app.WaitUntil(2*time.Second, func() bool {
+			return app.Exists("id:photo:"+n) && app.Find("id:photo:"+n).Style.Opacity == 1
+		})
+	}
+
+	// Step all the way back to a.arw WITHOUT firing OnLoad (matching NSGo's
+	// synchronous ImageSource{Pixels} path): a.arw must show immediately at
+	// Opacity == 1 rather than staying stuck on the previous photo.
+	for _, n := range []string{"d.arw", "c.arw", "b.arw", "a.arw"} {
+		app.Key("left")
+		app.WaitUntil(2*time.Second, func() bool {
+			return app.Exists("id:photo:"+n) && app.Find("id:photo:"+n).Style.Opacity == 1
+		})
+	}
+}
+
 // TestRealRawProgressiveOnMac opens a real folder of camera RAW files in a
 // native macOS window when PICA_RAW_TEST_DIR is set, verifying Stage 0 ->
 // Stage 1 progressive RAW rendering and 100% zoom with libpica_raw.dylib.

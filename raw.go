@@ -219,15 +219,18 @@ func (v *viewer) canSwitchRawProfile(path string) bool {
 	return len(v.rawProfiles(path)) > 1
 }
 
-// desiredRawProfile returns the preferred profile name for path, checking any
-// explicit per-photo choice, the photo's known camera preference, or the
-// current folder's most recently seen camera preference (for prefetching).
+// desiredRawProfile returns the preferred profile name for path, checking the
+// photo's camera preference first, then any per-photo fallback (for cameras
+// without a camera name), then the current folder's most recently seen camera
+// preference (for prefetching).
 func (v *viewer) desiredRawProfile(path string) string {
+	if cam := v.rawPathCamera[path]; cam != "" {
+		if p := v.rawCameraPref[cam]; p != "" {
+			return p
+		}
+	}
 	if p := v.rawProfileOf[path]; p != "" {
 		return p
-	}
-	if cam := v.rawPathCamera[path]; cam != "" {
-		return v.rawCameraPref[cam]
 	}
 	if dir := filepath.Clean(filepath.Dir(path)); dir != "" {
 		if cam := v.rawFolderCamera[dir]; cam != "" {
@@ -247,9 +250,10 @@ func hasProfileOption(options []rawengine.ProfileOption, name string) bool {
 }
 
 // setRawProfile switches the current RAW photo to profileName, persists the
-// preference for its camera model across sessions, evicts stale same-camera
-// LRU entries rendered with another profile, and triggers an immediate GPU
-// re-render without re-decoding the RAW file.
+// preference for its camera model across sessions, and triggers an immediate
+// GPU re-render without re-decoding the RAW file. Neighbor LRU frames from the
+// same camera stay visible (never blanked) and are quietly re-rendered with
+// the new profile in place.
 func (v *viewer) setRawProfile(profileName string) {
 	if profileName == "" {
 		return
@@ -269,25 +273,16 @@ func (v *viewer) setRawProfile(profileName string) {
 		return
 	}
 
-	v.rawProfileOf[path] = profileName
 	if cur.camera != "" {
 		v.rawCameraPref[cur.camera] = profileName
 		v.saveCameraProfiles()
-		// Drop cached frames of other photos from the same camera so stepping
-		// forward/back immediately reflects the new profile instead of showing
-		// stale renders from the previous profile.
-		for i := 0; i < len(v.rawOrder); {
-			p := v.rawOrder[i]
-			if p == path {
-				i++
-				continue
+		for p, cam := range v.rawPathCamera {
+			if cam == cur.camera {
+				delete(v.rawProfileOf, p)
 			}
-			if rr, exists := v.rawFrames[p]; exists && rr.camera == cur.camera && !strings.EqualFold(rr.profile, profileName) {
-				v.dropRawFrame(p)
-				continue
-			}
-			i++
 		}
+	} else {
+		v.rawProfileOf[path] = profileName
 	}
 	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
 }
@@ -364,7 +359,7 @@ func (v *viewer) dropRawFrame(path string) {
 // the user steps away, while keeping v.previous intact until cur loads.
 func (v *viewer) evictRawFrames(cur string) {
 	keepPrev := ""
-	if cur != "" && !v.loaded[cur] && !v.broken[cur] {
+	if cur != "" && !v.isLoaded(cur) && !v.broken[cur] {
 		keepPrev = v.previous
 	}
 	curDir := ""
@@ -705,7 +700,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 					v.rawFailed[key.path] = true
 					if isCurrent {
 						v.rawHeroBusy.Set(false)
-						if !v.loaded[key.path] {
+						if !v.isLoaded(key.path) {
 							v.broken[key.path] = true
 							v.changes.Update(func(n uint64) uint64 { return n + 1 })
 						}
@@ -736,6 +731,7 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent boo
 	}
 	newPic := viewport.Size{W: float64(fullW), H: float64(fullH)}
 	oldPic, hadSize := v.sizes[path]
+	wasReady := v.isLoaded(path)
 
 	if frame.Camera != "" {
 		v.rawPathCamera[path] = frame.Camera
@@ -787,7 +783,7 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent boo
 			delete(v.broken, path)
 			v.rawHeroBusy.Set(false)
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
-		} else if !hadSize {
+		} else if !hadSize || !wasReady {
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 		}
 		v.notifyRaw(path)
