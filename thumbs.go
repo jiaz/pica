@@ -25,6 +25,9 @@ const (
 // square of side points, using a fast disk-cached thumbnail when available
 // and cancelling queued work when the cell recycles or unmounts.
 func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Points, kind sourceKind) core.Node {
+	if kind == sourceGrid {
+		return v.gridThumbnail(cx, index, side)
+	}
 	path := func() string {
 		f := v.folder.Get()
 		if f == nil || index() >= f.Len() {
@@ -61,6 +64,120 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(side()), Height: core.Pt(side()), CornerRadius: 4,
 				Background: ui.ColorsOf(v.cx).Surface()}
+		},
+	}
+}
+
+// gridThumbnail renders a grid cell with zero-flash progressive sharpening:
+// when a fast 160px preview arrives first, the base image keeps showing it
+// steadily while the crisp 512px image decodes hidden in an overlay and
+// switches visible in one frame once loaded. When 512px arrives directly
+// (disk cache hit, MPF preview, or RAW), only the base image is ever used.
+func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() core.Points) core.Node {
+	path := func() string {
+		f := v.folder.Get()
+		if f == nil || index() >= f.Len() {
+			return ""
+		}
+		return f.Path(index())
+	}
+	var watched sourceKey
+	var lockedPath string
+	var lockedPreview core.ImageSource
+	sharpPath := core.NewSignal(cx, "")
+	cx.Cleanup(func() {
+		if watched.path != "" {
+			v.src.unwatch(watched)
+			watched = sourceKey{}
+		}
+	})
+	syncWatch := func(p string) {
+		next := sourceKey{path: p, kind: sourceGrid}
+		if next != watched {
+			if watched.path != "" {
+				v.src.unwatch(watched)
+			}
+			watched = next
+			if next.path != "" {
+				v.src.watch(next)
+			}
+		}
+		if p != lockedPath {
+			lockedPath = p
+			lockedPreview = core.ImageSource{}
+		}
+	}
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:        core.Pt(side()),
+				Height:       core.Pt(side()),
+				CornerRadius: 4,
+				Overflow:     core.Hidden,
+				Background:   ui.ColorsOf(v.cx).Surface(),
+			}
+		},
+		Children: []core.Node{
+			core.Image{
+				SourceFunc: func() core.ImageSource {
+					p := path()
+					syncWatch(p)
+					preview, final := v.src.gridSources(p)
+					if !lockedPreview.Empty() {
+						// Keep the base layer locked to the preview so NSGo
+						// never clears the cell to blank while 512px decodes.
+						return lockedPreview
+					}
+					if !final.Empty() {
+						return final
+					}
+					if !preview.Empty() {
+						lockedPreview = preview
+						return preview
+					}
+					return core.ImageSource{}
+				},
+				ResizeMode:   core.Cover,
+				FadeDuration: 150 * time.Millisecond,
+				LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
+				StyleFunc: func() core.Style {
+					return core.Style{Width: core.Pt(side()), Height: core.Pt(side())}
+				},
+			},
+			core.Image{
+				ElementsHidden: true,
+				SourceFunc: func() core.ImageSource {
+					p := path()
+					syncWatch(p)
+					_, final := v.src.gridSources(p)
+					if lockedPreview.Empty() || final.Empty() {
+						return core.ImageSource{}
+					}
+					return final
+				},
+				ResizeMode:   core.Cover,
+				FadeDuration: time.Nanosecond,
+				OnLoad: func(core.Size) {
+					if p := path(); p != "" {
+						sharpPath.Set(p)
+					}
+				},
+				StyleFunc: func() core.Style {
+					p := path()
+					op := core.Alpha(0)
+					if p != "" && sharpPath.Get() == p && !lockedPreview.Empty() {
+						op = core.Alpha(1)
+					}
+					return core.Style{
+						Position: core.Absolute,
+						Top:      core.Pt(0),
+						Left:     core.Pt(0),
+						Width:    core.Pt(side()),
+						Height:   core.Pt(side()),
+						Opacity:  op,
+					}
+				},
+			},
 		},
 	}
 }

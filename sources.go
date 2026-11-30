@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -18,6 +20,11 @@ const previewBudget = 192 << 20
 // per-file SMB open/seek latency (~15-20 ms on NAS) without flooding the link.
 const thumbWorkers = 8
 
+// defaultUpgradeDelay is how long background 512px grid sharpening waits
+// after the last fast-pass thumbnail finishes so the entire visible grid
+// finishes loading before any cell upgrades.
+const defaultUpgradeDelay = 500 * time.Millisecond
+
 // sourceKind distinguishes the main stage image from filmstrip and grid
 // thumbnails so each surface uses the smallest suitable data path.
 type sourceKind uint8
@@ -30,25 +37,28 @@ const (
 
 type thumbJob struct {
 	key     sourceKey
-	upgrade bool // low-priority pass upgrading an EXIF grid preview to 512px
+	upgrade bool // low-priority pass upgrading a low-res grid preview to 512px
 }
 
 // sources resolves what each photo view displays: the file itself, a camera
 // RAW's embedded JPEG preview, or a fast disk-cached thumbnail for the
 // filmstrip and folder grid. Background thumbnail work runs on a bounded
 // FIFO worker pool (matching core.List's visible-viewport-first mounting),
-// yields to the currently loading hero photo, and skips jobs whose views
-// scrolled away before starting.
+// yields to the currently loading hero photo, skips jobs whose views
+// scrolled away before starting, and delays low-priority grid sharpening
+// until all fast-pass jobs have settled.
 type sources struct {
-	cx     *core.Scope
-	thumbs *thumbcache.Cache
+	cx           *core.Scope
+	thumbs       *thumbcache.Cache
+	upgradeDelay time.Duration
 
 	// Engine-goroutine state.
-	changed *core.Signal[uint64]
-	kept    map[sourceKey]core.ImageSource
-	pending map[sourceKey]bool
-	order   []sourceKey // least recently used first
-	bytes   int
+	changed  *core.Signal[uint64]
+	kept     map[sourceKey]core.ImageSource
+	previews map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
+	pending  map[sourceKey]bool
+	order    []sourceKey // least recently used first (for kept)
+	bytes    int
 
 	// Worker-pool coordination (shared between engine and workers).
 	mu           sync.Mutex
@@ -58,7 +68,10 @@ type sources struct {
 	watched      map[sourceKey]int
 	queued       map[thumbJob]bool
 	fastQueue    []thumbJob // FIFO: visible viewport binds before overscan
-	upgradeQueue []thumbJob // FIFO: low-priority 512px upgrades after fastQueue empties
+	fastInFlight int        // fast-pass jobs currently running in workers
+	upgradeQueue []thumbJob // FIFO: low-priority 512px upgrades after fastQueue settles
+	upgradeAfter time.Time
+	upgradeTimer *time.Timer
 }
 
 type sourceKey struct {
@@ -68,13 +81,15 @@ type sourceKey struct {
 
 func newSources(cx *core.Scope) *sources {
 	s := &sources{
-		cx:      cx,
-		thumbs:  thumbcache.Default(),
-		changed: core.NewSignal(cx, uint64(0)),
-		kept:    map[sourceKey]core.ImageSource{},
-		pending: map[sourceKey]bool{},
-		watched: map[sourceKey]int{},
-		queued:  map[thumbJob]bool{},
+		cx:           cx,
+		thumbs:       thumbcache.Default(),
+		upgradeDelay: defaultUpgradeDelay,
+		changed:      core.NewSignal(cx, uint64(0)),
+		kept:         map[sourceKey]core.ImageSource{},
+		previews:     map[string]core.ImageSource{},
+		pending:      map[sourceKey]bool{},
+		watched:      map[sourceKey]int{},
+		queued:       map[thumbJob]bool{},
 	}
 	s.cond = sync.NewCond(&s.mu)
 	for range thumbWorkers {
@@ -90,6 +105,10 @@ func (s *sources) close() {
 	s.fastQueue = nil
 	s.upgradeQueue = nil
 	s.queued = nil
+	if s.upgradeTimer != nil {
+		s.upgradeTimer.Stop()
+		s.upgradeTimer = nil
+	}
 	s.cond.Broadcast()
 	s.mu.Unlock()
 }
@@ -102,6 +121,7 @@ func (s *sources) setHeroBusy(busy bool) {
 	if s.heroBusy != busy {
 		s.heroBusy = busy
 		if !busy {
+			s.scheduleUpgradeLocked()
 			s.cond.Broadcast()
 		}
 	}
@@ -143,6 +163,33 @@ func (s *sources) of(path string, kind sourceKind) (core.ImageSource, bool) {
 		return s.ofFull(path)
 	}
 	return s.ofThumb(path, kind)
+}
+
+// gridSources returns the instant preview (if one arrived before 512px) and
+// the final crisp 512px source for a grid cell so the view can sharpen in
+// place without clearing to a blank frame.
+func (s *sources) gridSources(path string) (preview, final core.ImageSource) {
+	if path == "" {
+		return core.ImageSource{}, core.ImageSource{}
+	}
+	s.changed.Get()
+	k := sourceKey{path, sourceGrid}
+	if src, ok := s.kept[k]; ok {
+		s.touch(k)
+		return s.previews[path], src
+	}
+	// If a RAW's full preview is already in memory, use it directly as final.
+	if rawpreview.Is(path) {
+		if src, ok := s.kept[sourceKey{path, sourceFull}]; ok && len(src.Data) > 0 {
+			s.touch(sourceKey{path, sourceFull})
+			return core.ImageSource{}, src
+		}
+	}
+	if !s.pending[k] {
+		s.pending[k] = true
+		s.enqueueJob(thumbJob{key: k})
+	}
+	return s.previews[path], core.ImageSource{}
 }
 
 func (s *sources) ofFull(path string) (core.ImageSource, bool) {
@@ -200,10 +247,58 @@ func (s *sources) enqueueJob(job thumbJob) {
 		s.queued[job] = true
 		if job.upgrade {
 			s.upgradeQueue = append(s.upgradeQueue, job)
+			s.scheduleUpgradeLocked()
 		} else {
 			s.fastQueue = append(s.fastQueue, job)
+			// Any new fast-pass request pushes back low-priority upgrades so
+			// visible cells always finish their first pass uninterrupted.
+			s.deferUpgradesLocked()
 		}
 		s.cond.Signal()
+	}
+	s.mu.Unlock()
+}
+
+// deferUpgradesLocked pushes upgradeAfter forward and cancels any pending
+// wakeup timer while fast-pass work is queued or running.
+func (s *sources) deferUpgradesLocked() {
+	s.upgradeAfter = time.Now().Add(s.upgradeDelay)
+	if s.upgradeTimer != nil {
+		s.upgradeTimer.Stop()
+		s.upgradeTimer = nil
+	}
+}
+
+// scheduleUpgradeLocked arms a one-shot wakeup timer once all fast-pass jobs
+// are idle and upgradeQueue has pending work. Zero timers stay running while idle.
+func (s *sources) scheduleUpgradeLocked() {
+	if s.closed || s.heroBusy || len(s.upgradeQueue) == 0 || len(s.fastQueue) > 0 || s.fastInFlight > 0 {
+		return
+	}
+	wait := time.Until(s.upgradeAfter)
+	if wait <= 0 {
+		s.cond.Broadcast()
+		return
+	}
+	if s.upgradeTimer != nil {
+		s.upgradeTimer.Stop()
+	}
+	s.upgradeTimer = time.AfterFunc(wait, func() {
+		s.mu.Lock()
+		s.upgradeTimer = nil
+		if !s.closed {
+			s.cond.Broadcast()
+		}
+		s.mu.Unlock()
+	})
+}
+
+func (s *sources) finishFastJob() {
+	s.mu.Lock()
+	s.fastInFlight--
+	if len(s.fastQueue) == 0 && s.fastInFlight == 0 {
+		s.upgradeAfter = time.Now().Add(s.upgradeDelay)
+		s.scheduleUpgradeLocked()
 	}
 	s.mu.Unlock()
 }
@@ -225,11 +320,30 @@ func (s *sources) thumbWorker() {
 				tier = thumbcache.TierGrid
 			}
 			res, err = s.thumbs.GetFast(k.path, tier)
+			s.finishFastJob()
 		}
 		s.cx.Post(func() {
 			if err != nil {
-				if !job.upgrade {
+				if job.upgrade && !errors.Is(err, thumbcache.ErrUseOriginal) {
+					delete(s.pending, k)
+				} else {
 					s.keep(k, core.Src(fileURL(k.path)))
+				}
+				return
+			}
+			if res.PreviewOnly && !job.upgrade && k.kind == sourceGrid {
+				// Keep the fast preview separate from kept[sourceGrid] so the
+				// grid cell can paint immediately and sharpen in place later
+				// without flashing blank.
+				s.previews[k.path] = core.ImageSource{Data: res.Data}
+				s.changed.Update(func(n uint64) uint64 { return n + 1 })
+				s.mu.Lock()
+				stillWanted := !s.closed && s.watched[k] > 0
+				s.mu.Unlock()
+				if stillWanted {
+					s.enqueueJob(thumbJob{key: k, upgrade: true})
+				} else {
+					delete(s.pending, k)
 				}
 				return
 			}
@@ -238,14 +352,6 @@ func (s *sources) thumbWorker() {
 				fk := sourceKey{k.path, sourceFull}
 				if _, exists := s.kept[fk]; !exists {
 					s.keep(fk, core.ImageSource{Data: res.FullPreview})
-				}
-			}
-			if res.PreviewOnly && !job.upgrade {
-				s.mu.Lock()
-				stillWanted := !s.closed && s.watched[k] > 0
-				s.mu.Unlock()
-				if stillWanted {
-					s.enqueueJob(thumbJob{key: k, upgrade: true})
 				}
 			}
 		})
@@ -259,26 +365,16 @@ func (s *sources) nextThumbJob() (thumbJob, bool) {
 		if s.closed {
 			return thumbJob{}, false
 		}
-		if (len(s.fastQueue) == 0 && len(s.upgradeQueue) == 0) || s.heroBusy {
+		if s.heroBusy {
 			s.cond.Wait()
 			continue
 		}
-		var job thumbJob
 		if len(s.fastQueue) > 0 {
-			job = s.fastQueue[0]
+			job := s.fastQueue[0]
 			s.fastQueue[0] = thumbJob{}
 			s.fastQueue = s.fastQueue[1:]
-		} else {
-			job = s.upgradeQueue[0]
-			s.upgradeQueue[0] = thumbJob{}
-			s.upgradeQueue = s.upgradeQueue[1:]
-		}
-		delete(s.queued, job)
-		if s.watched[job.key] <= 0 {
-			if !job.upgrade {
-				// The cell scrolled away before a worker picked it up: clear pending
-				// on the engine goroutine, or re-enqueue if another view started
-				// watching it before this post ran.
+			delete(s.queued, job)
+			if s.watched[job.key] <= 0 {
 				j := job
 				s.cx.Post(func() {
 					s.mu.Lock()
@@ -290,10 +386,34 @@ func (s *sources) nextThumbJob() (thumbJob, bool) {
 						delete(s.pending, j.key)
 					}
 				})
+				if len(s.fastQueue) == 0 && s.fastInFlight == 0 {
+					s.scheduleUpgradeLocked()
+				}
+				continue
 			}
-			continue
+			s.fastInFlight++
+			return job, true
 		}
-		return job, true
+		if len(s.upgradeQueue) > 0 && s.fastInFlight == 0 {
+			if time.Now().Before(s.upgradeAfter) {
+				s.scheduleUpgradeLocked()
+				s.cond.Wait()
+				continue
+			}
+			job := s.upgradeQueue[0]
+			s.upgradeQueue[0] = thumbJob{}
+			s.upgradeQueue = s.upgradeQueue[1:]
+			delete(s.queued, job)
+			if s.watched[job.key] <= 0 {
+				// Clear pending so if this cell scrolls back into view later,
+				// it can schedule its 512px upgrade again.
+				k := job.key
+				s.cx.Post(func() { delete(s.pending, k) })
+				continue
+			}
+			return job, true
+		}
+		s.cond.Wait()
 	}
 }
 
@@ -308,6 +428,9 @@ func (s *sources) keepPreview(k sourceKey, data []byte, err error) {
 // keep stores src for k, updating the LRU budget and waking waiting views.
 func (s *sources) keep(k sourceKey, src core.ImageSource) {
 	delete(s.pending, k)
+	if k.kind == sourceGrid {
+		delete(s.previews, k.path)
+	}
 	if old, existed := s.kept[k]; existed {
 		s.bytes -= len(old.Data)
 		if i := slices.Index(s.order, k); i >= 0 {

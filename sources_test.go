@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -71,4 +72,93 @@ func TestSourcesHeroBusyPausesThumbsAndUnwatchSkipsQueued(t *testing.T) {
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:state").Text == "k1=false k2=true full=true p1=false"
 	})
+}
+
+func makeJPEGWithExifThumb(t *testing.T) []byte {
+	t.Helper()
+	var mainBuf, thumbBuf bytes.Buffer
+	if err := jpeg.Encode(&mainBuf, image.NewRGBA(image.Rect(0, 0, 1200, 800)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := jpeg.Encode(&thumbBuf, image.NewRGBA(image.Rect(0, 0, 160, 120)), nil); err != nil {
+		t.Fatal(err)
+	}
+	thumb := thumbBuf.Bytes()
+	const ifd0Off = uint32(8)
+	const ifd1Off = ifd0Off + 2 + 12 + 4
+	const thumbOff = ifd1Off + 2 + 24 + 4
+	var tiff bytes.Buffer
+	tiff.WriteString("II*\x00")
+	_ = binary.Write(&tiff, binary.LittleEndian, ifd0Off)
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0x0112))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(3))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0))
+	_ = binary.Write(&tiff, binary.LittleEndian, ifd1Off)
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(2))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0x0201))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(4))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, thumbOff)
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0x0202))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(4))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(len(thumb)))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(0))
+	tiff.Write(thumb)
+	app1 := append([]byte("Exif\x00\x00"), tiff.Bytes()...)
+	var out bytes.Buffer
+	out.Write([]byte{0xff, 0xd8, 0xff, 0xe1})
+	_ = binary.Write(&out, binary.BigEndian, uint16(len(app1)+2))
+	out.Write(app1)
+	out.Write(mainBuf.Bytes()[2:])
+	// Pad beyond smallFileCutoff (256 KiB) so thumbcache runs.
+	if pad := (300 << 10) - out.Len(); pad > 0 {
+		out.Write(make([]byte, pad))
+	}
+	return out.Bytes()
+}
+
+func TestSourcesDelaysGridUpgradeAndKeepsPreviewSeparate(t *testing.T) {
+	dir := t.TempDir()
+	jpg := filepath.Join(dir, "photo.jpg")
+	if err := os.WriteFile(jpg, makeJPEGWithExifThumb(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	k := sourceKey{jpg, sourceGrid}
+	var s *sources
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = thumbcache.New(filepath.Join(dir, "cache"), thumbcache.DefaultMaxBytes)
+		s.upgradeDelay = 250 * time.Millisecond
+		s.setHeroBusy(true)
+		s.watch(k)
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				prev, final := s.gridSources(jpg)
+				return fmt.Sprintf("prev=%v final=%v", !prev.Empty(), !final.Empty())
+			},
+		}
+	})
+
+	// Release heroBusy after the window is up so the upgradeDelay clock starts now.
+	s.setHeroBusy(false)
+
+	// Fast pass must deliver preview first while final waits for upgradeDelay.
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:state").Text == "prev=true final=false"
+	})
+	previewAt := time.Now()
+
+	// After upgradeDelay, the crisp 512px final arrives and clears previews map.
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "prev=false final=true"
+	})
+	if waited := time.Since(previewAt); waited < 150*time.Millisecond {
+		t.Fatalf("grid upgraded too soon after preview (%v, want >= 150ms for 250ms delay)", waited)
+	}
 }
