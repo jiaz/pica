@@ -40,150 +40,180 @@ file_types:
   - name: JPEG image
     id: public.jpeg
     extensions: [jpg, jpeg, jpe, jfif]
+    mime: [image/jpeg]
     role: viewer
     conforms: [public.image]
   - name: PNG image
     id: public.png
     extensions: [png, apng]
+    mime: [image/png, image/apng]
     role: viewer
     conforms: [public.image]
   - name: GIF image
     id: com.compuserve.gif
     extensions: [gif]
+    mime: [image/gif]
     role: viewer
     conforms: [public.image]
   - name: WebP image
     id: org.webmproject.webp
     extensions: [webp]
+    mime: [image/webp]
     role: viewer
     conforms: [public.image]
   - name: HEIC image
     id: public.heic
     extensions: [heic]
+    mime: [image/heic]
     role: viewer
     conforms: [public.image]
   - name: HEIF image
     id: public.heif
     extensions: [heif, hif]
+    mime: [image/heif]
     role: viewer
     conforms: [public.image]
   - name: AVIF image
     id: public.avif
     extensions: [avif]
+    mime: [image/avif]
     role: viewer
     conforms: [public.image]
   - name: TIFF image
     id: public.tiff
     extensions: [tif, tiff]
+    mime: [image/tiff]
     role: viewer
     conforms: [public.image]
   - name: BMP image
     id: com.microsoft.bmp
     extensions: [bmp]
+    mime: [image/bmp]
     role: viewer
     conforms: [public.image]
   - name: SVG image
     id: public.svg-image
     extensions: [svg, svgz]
+    mime: [image/svg+xml, image/svg+xml-compressed]
     role: viewer
     conforms: [public.image]
   - name: JPEG 2000 image
     id: public.jpeg-2000
     extensions: [jp2, j2k]
+    mime: [image/jp2, image/j2c]
     role: viewer
     conforms: [public.image]
   - name: Photoshop image
     id: com.adobe.photoshop-image
     extensions: [psd]
+    mime: [image/vnd.adobe.photoshop]
     role: viewer
     conforms: [public.image]
   - name: DNG raw image
     id: com.adobe.raw-image
     extensions: [dng]
+    mime: [image/x-adobe-dng]
     role: viewer
     conforms: [public.image]
   - name: Canon CR2 raw image
     id: com.canon.cr2-raw-image
     extensions: [cr2]
+    mime: [image/x-canon-cr2]
     role: viewer
     conforms: [public.image]
   - name: Canon CR3 raw image
     id: com.canon.cr3-raw-image
     extensions: [cr3]
+    mime: [image/x-canon-cr3]
     role: viewer
     conforms: [public.image]
   - name: Canon CRW raw image
     id: com.canon.crw-raw-image
     extensions: [crw]
+    mime: [image/x-canon-crw]
     role: viewer
     conforms: [public.image]
   - name: Nikon raw image
     id: com.nikon.raw-image
     extensions: [nef]
+    mime: [image/x-nikon-nef]
     role: viewer
     conforms: [public.image]
   - name: Nikon NRW raw image
     id: com.nikon.nrw-raw-image
     extensions: [nrw]
+    mime: [image/x-nikon-nrw]
     role: viewer
     conforms: [public.image]
   - name: Sony ARW raw image
     id: com.sony.arw-raw-image
     extensions: [arw]
+    mime: [image/x-sony-arw]
     role: viewer
     conforms: [public.image]
   - name: Sony SR2 raw image
     id: com.sony.sr2-raw-image
     extensions: [sr2]
+    mime: [image/x-sony-sr2]
     role: viewer
     conforms: [public.image]
   - name: Sony SRF raw image
     id: com.sony.raw-image
     extensions: [srf]
+    mime: [image/x-sony-srf]
     role: viewer
     conforms: [public.image]
   - name: Fujifilm raw image
     id: com.fuji.raw-image
     extensions: [raf]
+    mime: [image/x-fuji-raf]
     role: viewer
     conforms: [public.image]
   - name: Olympus raw image
     id: com.olympus.raw-image
     extensions: [orf]
+    mime: [image/x-olympus-orf]
     role: viewer
     conforms: [public.image]
   - name: Panasonic raw image
     id: com.panasonic.rw2-raw-image
     extensions: [rw2]
+    mime: [image/x-panasonic-rw2]
     role: viewer
     conforms: [public.image]
   - name: Leica raw image
     id: com.leica.rwl-raw-image
     extensions: [rwl]
+    mime: [image/x-leica-rwl]
     role: viewer
     conforms: [public.image]
   - name: Pentax raw image
     id: com.pentax.raw-image
     extensions: [pef]
+    mime: [image/x-pentax-pef]
     role: viewer
     conforms: [public.image]
   - name: Samsung raw image
     id: com.samsung.raw-image
     extensions: [srw]
+    mime: [image/x-samsung-srw]
     role: viewer
     conforms: [public.image]
   - name: Hasselblad 3FR raw image
     id: com.hasselblad.3fr-raw-image
     extensions: [3fr]
+    mime: [image/x-hasselblad-3fr]
     role: viewer
     conforms: [public.image]
   - name: Hasselblad FFF raw image
     id: com.hasselblad.fff-raw-image
     extensions: [fff]
+    mime: [image/x-hasselblad-fff]
     role: viewer
     conforms: [public.image]
   - name: Phase One raw image
     id: com.phaseone.raw-image
     extensions: [iiq]
+    mime: [image/x-phaseone-iiq]
     role: viewer
     conforms: [public.image]

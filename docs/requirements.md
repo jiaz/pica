@@ -85,9 +85,13 @@ color management for free.
   screen) sits above the sidebar, stage, and info panel with native full-height caption buttons
   (`46×40 pt`) flush at the top-right, a system menu button (`☰`, opening the same native dark
   application menu as Alt/F10), a Fluent sidebar toggle, inline view switcher and folder dropdown,
-  and the current filename (or `Pica` when empty) in the draggable title region. Because the title
-  bar owns the top edge, the Windows sidebar starts directly below it with no blank top header,
-  photos need no top scrim, and the info panel keeps standard top padding.
+  and the current filename (or `Pica` when empty) in the draggable title region. On Linux, a
+  dedicated GNOME / Libadwaita style header bar (`46 pt`, hidden in full screen) sits above the
+  sidebar, stage, and info panel with left sidebar/view/folder controls, a centered draggable
+  filename title, and a right-aligned primary menu button (`☰`) beside circular Adwaita window
+  controls (`24 pt` Minimize, Maximize, Close). Because these top bars own the top edge, the
+  sidebar starts directly below them with no blank top header, photos need no top scrim, and the
+  info panel keeps standard top padding.
 
 ### Viewing
 

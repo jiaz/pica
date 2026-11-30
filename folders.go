@@ -88,7 +88,8 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 // screen it follows the floating HUD auto-hide so the photo stays unobstructed.
 func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "sidebar-toggle-bar",
+		TestID:  "sidebar-toggle-bar",
+		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		StyleFunc: func() core.Style {
 			top := (titleBarTop(cx) - sidebarToggleSize) / 2
 			visible := !cx.Env().FullScreen() || v.navVisible()
@@ -101,7 +102,7 @@ func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
 			if visible {
 				s.Opacity = core.Alpha(1)
 				s.Transform = core.Transform{TranslateY: 0}
-				s.PointerEvents = core.PointerEventsBoxNone
+				s.PointerEvents = core.PointerEventsOn
 			} else {
 				s.Opacity = core.Alpha(0)
 				s.Transform = core.Transform{TranslateY: -6}
@@ -395,6 +396,24 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					},
 				}
 			}
+			if linuxChrome(cx) {
+				return core.View{
+					TestID: "sidebar-header",
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						FlexShrink: 0,
+						Height:     core.Pt(linuxHeaderBarHeight),
+						Padding:    core.Symmetric(0, 8),
+						Gap:        6,
+					},
+					Children: []core.Node{
+						v.winSidebarToggle(cx),
+						core.View{Style: core.Style{FlexGrow: 1}},
+						v.winAppMenuButton(cx, func() core.Point { return core.Point{X: sidebarWidth - 40, Y: linuxHeaderBarHeight} }),
+					},
+				}
+			}
 			return core.View{
 				TestID:  "sidebar-header",
 				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
@@ -629,10 +648,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	}
 }
 
-// sidebarRowRadius returns the corner radius of sidebar items: Fluent 6 pt on
-// Windows, 8 pt on macOS.
+// sidebarRowRadius returns the corner radius of sidebar items: 6 pt on
+// Windows and Linux, 8 pt on macOS.
 func sidebarRowRadius(cx *core.Scope) core.Points {
-	if windowsChrome(cx) {
+	if dedicatedTitleBar(cx) {
 		return winControlRadius
 	}
 	return 8
