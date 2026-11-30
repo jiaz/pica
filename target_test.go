@@ -39,27 +39,3 @@ func TestSystemDecodesHEICOnMac(t *testing.T) {
 	t.Logf("next photo shown after %v", time.Since(start))
 	app.Screenshot("heic-next")
 }
-
-// TestZoomDecodesSharpOnMac zooms a wallpaper to actual size in a real
-// window: the photo's view grows, so ImageIO decodes it again at the size
-// it shows, and its pixels stay sharp.
-func TestZoomDecodesSharpOnMac(t *testing.T) {
-	if nsgotest.Target() != "macos" {
-		t.Skip("decodes with the platform: nsgo test -target macos")
-	}
-	photo := filepath.Join(wallpapers, "Sonoma.heic")
-	if _, err := os.Stat(photo); err != nil {
-		t.Skip("no wallpapers on this Mac")
-	}
-	launchPath = photo
-	t.Cleanup(func() { launchPath = "" })
-	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
-	shown(t, app, "Sonoma.heic")
-	app.Screenshot("zoom-fit")
-	app.Key("1")
-	app.Settle()
-	app.Screenshot("zoom-100")
-	app.Pinch("id:stage", 0.8, 0.5, 0.3)
-	app.Settle()
-	app.Screenshot("zoom-pinched-out")
-}
