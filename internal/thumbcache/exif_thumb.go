@@ -47,6 +47,22 @@ func extractTIFFStripThumb(path string, minSide int) ([]byte, bool) {
 	return extractTIFFExifThumb(head, minSide)
 }
 
+// extractRAFExifThumb reads only the first 128 KiB of a Fujifilm RAF file
+// and extracts the 160x120 EXIF thumbnail embedded inside its header JPEG
+// (typically at offset ~4 KB), avoiding a multi-megabyte read for strip
+// cells and instant progressive grid previews.
+func extractRAFExifThumb(path string, minSide int) ([]byte, bool) {
+	head, err := readHead(path)
+	if err != nil || len(head) < 92 || !bytes.HasPrefix(head, []byte("FUJIFILMCCD-RAW")) {
+		return nil, false
+	}
+	off := int(binary.BigEndian.Uint32(head[84:88]))
+	if off < 92 || off+4 >= len(head) {
+		return nil, false
+	}
+	return parseJPEGExifThumb(head[off:], minSide)
+}
+
 // extractJPEGExifThumb reads only the header of a JPEG file and extracts its
 // embedded EXIF thumbnail (IFD1), turned upright by IFD0's orientation, when
 // its long side is at least minSide pixels.

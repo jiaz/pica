@@ -95,6 +95,26 @@ func TestRAFShowsALargePreviewOnly(t *testing.T) {
 	if _, err := Preview(write(t, "DSCF0002.RAF", raf(jpegOf(t, 1600, 1066)))); !errors.Is(err, ErrNone) {
 		t.Fatalf("a 1600-pixel RAF preview: err = %v, want ErrNone", err)
 	}
+	// A RAF whose embedded JPEG carries >64 KiB of APP1 metadata before SOF0
+	// (like real Fujifilm X-Trans RAFs at ~76 KiB) must still find the preview.
+	padded := insertPaddingAPP1(big, 70<<10)
+	if data, err := Preview(write(t, "DSCF0003.RAF", raf(padded))); err != nil || !bytes.Equal(data, padded) {
+		t.Fatalf("RAF with >64KiB APP1 header: got %d bytes, err=%v; want preview", len(data), err)
+	}
+}
+
+func insertPaddingAPP1(jpg []byte, padBytes int) []byte {
+	var out bytes.Buffer
+	out.Write(jpg[:2])
+	for rem := padBytes; rem > 0; {
+		chunk := min(rem, 60000)
+		out.Write([]byte{0xff, 0xe1})
+		_ = binary.Write(&out, binary.BigEndian, uint16(chunk+2))
+		out.Write(make([]byte, chunk))
+		rem -= chunk
+	}
+	out.Write(jpg[2:])
+	return out.Bytes()
 }
 
 func TestOtherFilesHaveNoPreview(t *testing.T) {

@@ -160,9 +160,18 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 
 	// 2. Cache miss: extract or generate thumbnail with minimal NAS I/O.
 	if isRAW {
-		// For the compact 56pt filmstrip, try the tiny IFD1 EXIF thumbnail
-		// inside the first 128 KiB first (e.g. 6-10 KB at offset 44 KB in
-		// Sony ARW) instead of reading the larger 500 KB-3 MB preview.
+		// For Fujifilm RAF, its embedded full-res JPEG is ~4-8 MB; grab the
+		// tiny 160x120 EXIF thumbnail from the first 128 KiB for filmstrip
+		// cells and instant progressive grid previews.
+		if ext == "raf" && (tier == TierStrip || allowPreview) {
+			if thumb, ok := extractRAFExifThumb(abs, StripMinPixels); ok {
+				c.writeDisk(stripKey, thumb)
+				return Result{Data: thumb, PreviewOnly: tier == TierGrid}, nil
+			}
+		}
+		// For the compact 56pt filmstrip on TIFF-based RAWs, try the tiny
+		// IFD1 EXIF thumbnail inside the first 128 KiB first (e.g. 6-10 KB at
+		// offset 44 KB in Sony ARW) instead of reading the larger preview.
 		if tier == TierStrip {
 			if thumb, ok := extractTIFFStripThumb(abs, StripMinPixels); ok {
 				c.writeDisk(stripKey, thumb)

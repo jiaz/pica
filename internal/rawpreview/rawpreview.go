@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
@@ -32,9 +33,11 @@ const maxPreview = 64 << 20
 // for formats like Sony ARW (~240-540 KB at offset ~200 KB).
 const headReadBytes = 768 << 10
 
-// sofScanLimit bounds how many bytes of a candidate JPEG header are read to
-// inspect its dimensions and color model without fetching the full stream.
-const sofScanLimit = 64 << 10
+// sofScanLimit bounds the initial header read of a candidate JPEG to inspect
+// its dimensions and color model without fetching the full stream. Fujifilm
+// RAF embedded JPEGs commonly carry >64 KiB of APP1 Exif + XMP before SOF0
+// (~76 KiB), so 256 KiB covers them in one pass (already inside headReadBytes).
+const sofScanLimit = 256 << 10
 
 // tiffBased are RAW formats built on TIFF, which ImageIO reads as plain
 // TIFF without its type, as NSGo hands it a file's bytes: it shows their
@@ -299,6 +302,32 @@ func extract(path string, minSide int) ([]byte, bool, error) {
 	return data, fullEligible, nil
 }
 
+// decodeJPEGConfigAt inspects the JPEG header starting at off (bounded by
+// length), expanding the header window if large APPn metadata pushes SOF past
+// sofScanLimit.
+func decodeJPEGConfigAt(rs *prefixReader, off, length int64) (image.Config, error) {
+	for _, limit := range []int64{sofScanLimit, 1 << 20} {
+		win := min(length, limit)
+		hdr := make([]byte, win)
+		n, err := rs.ReadAt(hdr, off)
+		if n < 4 || (err != nil && !errors.Is(err, io.EOF)) {
+			return image.Config{}, ErrNone
+		}
+		hdr = hdr[:n]
+		if hdr[0] != 0xff || hdr[1] != 0xd8 {
+			return image.Config{}, ErrNone
+		}
+		cfg, derr := jpeg.DecodeConfig(bytes.NewReader(hdr))
+		if derr == nil {
+			return cfg, nil
+		}
+		if win >= length || (!errors.Is(derr, io.EOF) && !errors.Is(derr, io.ErrUnexpectedEOF)) {
+			return image.Config{}, derr
+		}
+	}
+	return image.Config{}, ErrNone
+}
+
 // tiffCandidates parses a TIFF-based RAW's IFDs once (getting Orientation at
 // the same time) and inspects each candidate JPEG's header without reading
 // full preview payloads until a single winner is chosen.
@@ -324,17 +353,7 @@ func tiffCandidates(rs *prefixReader) ([]candidate, uint16) {
 			return
 		}
 		seen[sp] = true
-		win := min(int64(length), int64(sofScanLimit))
-		hdr := make([]byte, win)
-		n, err := rs.ReadAt(hdr, int64(off))
-		if n < 4 || (err != nil && !errors.Is(err, io.EOF)) {
-			return
-		}
-		hdr = hdr[:n]
-		if hdr[0] != 0xff || hdr[1] != 0xd8 {
-			return
-		}
-		cfg, err := jpeg.DecodeConfig(bytes.NewReader(hdr))
+		cfg, err := decodeJPEGConfigAt(rs, int64(off), int64(length))
 		if err != nil || cfg.ColorModel == color.GrayModel {
 			return
 		}
@@ -384,13 +403,7 @@ func rafCandidate(rs *prefixReader) (candidate, bool) {
 	if err != nil || off+n > sz {
 		return candidate{}, false
 	}
-	win := min(n, int64(sofScanLimit))
-	hdr := make([]byte, win)
-	got, err := rs.ReadAt(hdr, off)
-	if got < 4 || (err != nil && !errors.Is(err, io.EOF)) {
-		return candidate{}, false
-	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(hdr[:got]))
+	cfg, err := decodeJPEGConfigAt(rs, off, n)
 	if err != nil || cfg.ColorModel == color.GrayModel {
 		return candidate{}, false
 	}

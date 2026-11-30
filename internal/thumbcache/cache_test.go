@@ -357,16 +357,16 @@ func TestRealFolderSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var arws, jpgs []string
+	var raws, jpgs []string
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
 		switch filepath.Ext(e.Name()) {
-		case ".ARW", ".arw":
-			if len(arws) < 18 {
-				arws = append(arws, p)
+		case ".ARW", ".arw", ".CR3", ".cr3", ".RAF", ".raf":
+			if len(raws) < 18 {
+				raws = append(raws, p)
 			}
 		case ".JPG", ".jpg", ".JPEG", ".jpeg":
 			if len(jpgs) < 18 {
@@ -374,7 +374,7 @@ func TestRealFolderSamples(t *testing.T) {
 			}
 		}
 	}
-	sample := append(arws, jpgs...)
+	sample := append(raws, jpgs...)
 	if len(sample) == 0 {
 		t.Skip("no ARW/JPG files in PICA_THUMB_SAMPLES")
 	}
