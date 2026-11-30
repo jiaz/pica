@@ -202,7 +202,7 @@ func (v *viewer) parentDir() string {
 // openParent opens the current directory's parent folder, if any.
 func (v *viewer) openParent() {
 	if p, ok := folder.Parent(v.dir.GetUntracked()); ok {
-		v.open(p)
+		v.openDir(p)
 	}
 }
 
@@ -228,7 +228,7 @@ func (v *viewer) stepSibling(delta int) {
 	nb := v.neighbors.GetUntracked()
 	if filepath.Clean(nb.Dir) == filepath.Clean(dir) {
 		if target, ok := folder.SiblingStep(dir, nb.Siblings, delta); ok {
-			v.open(target)
+			v.openDir(target)
 		}
 		return
 	}
@@ -240,7 +240,7 @@ func (v *viewer) stepSibling(delta int) {
 			}
 			v.neighbors.Set(loaded)
 			if target, ok := folder.SiblingStep(dir, loaded.Siblings, delta); ok {
-				v.open(target)
+				v.openDir(target)
 			}
 		})
 	}()
@@ -262,13 +262,39 @@ func (v *viewer) syncNeighbors() {
 		return
 	}
 	clean := filepath.Clean(dir)
-	if filepath.Clean(v.neighbors.GetUntracked().Dir) == clean {
+	prev := v.neighbors.GetUntracked()
+	if filepath.Clean(prev.Dir) == clean {
+		return
+	}
+	// While openDir is already listing clean off the engine, avoid launching a
+	// competing ReadDir(clean); openDir will re-call syncNeighbors once done.
+	if v.openingDir == clean {
 		return
 	}
 	v.neighborsGen++
 	gen := v.neighborsGen
+	haveChildren := v.openedDir == clean
+	children := v.openedSubdirs
+	parent, hasParent := folder.Parent(clean)
+	// Navigating between siblings under the same parent can reuse the already
+	// listed sibling slice alongside the opened folder's subdirectories with
+	// zero extra ReadDir round-trips.
+	if haveChildren && (!hasParent || (prev.Parent == parent && len(prev.Siblings) > 0)) {
+		v.neighbors.Set(folder.Neighbors{
+			Dir:      clean,
+			Parent:   parent,
+			Siblings: prev.Siblings,
+			Children: children,
+		})
+		return
+	}
 	go func() {
-		nb := folder.ReadNeighbors(clean)
+		var nb folder.Neighbors
+		if haveChildren {
+			nb = folder.ReadNeighborsWithChildren(clean, children)
+		} else {
+			nb = folder.ReadNeighbors(clean)
+		}
 		v.cx.Post(func() {
 			if gen != v.neighborsGen || filepath.Clean(v.dir.GetUntracked()) != clean {
 				return
@@ -621,7 +647,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 		TestID:   testID,
 		Label:    display,
 		Selected: selected,
-		OnPress:  func(core.PressEvent) { v.open(path) },
+		OnPress:  func(core.PressEvent) { v.openDir(path) },
 		Style: core.Style{
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,

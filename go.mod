@@ -3,6 +3,7 @@ module github.com/jiaz/pica
 go 1.27.3
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
 	github.com/nsgo-dev/nsgo v0.4.1-0.20261129161024-343c87713f53
 	golang.org/x/sys v0.50.0
@@ -14,7 +15,6 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/evanw/esbuild v0.28.2 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
 	github.com/gdamore/tcell/v3 v3.6.0 // indirect

@@ -329,8 +329,10 @@ func navModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label 
 // navFolderName returns the display name of the currently browsed folder.
 func (v *viewer) navFolderName() string {
 	d := v.dir.Get()
-	if f := v.folder.Get(); f != nil {
-		d = f.Dir
+	if d == "" {
+		if f := v.folder.Get(); f != nil {
+			d = f.Dir
+		}
 	}
 	if d == "" {
 		return ""
@@ -592,7 +594,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 										d := v.dir.Get()
 										return d != "" && filepath.Clean(d) == filepath.Clean(e.Path)
 									},
-									OnSelect: func() { v.open(e.Path) },
+									OnSelect: func() { v.openDir(e.Path) },
 								}
 							},
 						),
@@ -618,7 +620,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 									TestID:   "nav-subfolder:" + e.Name,
 									Text:     validUTF8(e.Name),
 									Icon:     lucide.Folder,
-									OnSelect: func() { v.open(e.Path) },
+									OnSelect: func() { v.openDir(e.Path) },
 								}
 							},
 						),

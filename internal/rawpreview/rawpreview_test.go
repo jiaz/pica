@@ -95,6 +95,26 @@ func TestRAFShowsALargePreviewOnly(t *testing.T) {
 	if _, err := Preview(write(t, "DSCF0002.RAF", raf(jpegOf(t, 1600, 1066)))); !errors.Is(err, ErrNone) {
 		t.Fatalf("a 1600-pixel RAF preview: err = %v, want ErrNone", err)
 	}
+	// A RAF whose embedded JPEG carries >64 KiB of APP1 metadata before SOF0
+	// (like real Fujifilm X-Trans RAFs at ~76 KiB) must still find the preview.
+	padded := insertPaddingAPP1(big, 70<<10)
+	if data, err := Preview(write(t, "DSCF0003.RAF", raf(padded))); err != nil || !bytes.Equal(data, padded) {
+		t.Fatalf("RAF with >64KiB APP1 header: got %d bytes, err=%v; want preview", len(data), err)
+	}
+}
+
+func insertPaddingAPP1(jpg []byte, padBytes int) []byte {
+	var out bytes.Buffer
+	out.Write(jpg[:2])
+	for rem := padBytes; rem > 0; {
+		chunk := min(rem, 60000)
+		out.Write([]byte{0xff, 0xe1})
+		_ = binary.Write(&out, binary.BigEndian, uint16(chunk+2))
+		out.Write(make([]byte, chunk))
+		rem -= chunk
+	}
+	out.Write(jpg[2:])
+	return out.Bytes()
 }
 
 func TestOtherFilesHaveNoPreview(t *testing.T) {
@@ -151,6 +171,27 @@ func TestThumbnailIsTheSmallestBigEnough(t *testing.T) {
 	}
 	if _, err := Thumbnail(write(t, "c.png", jpegOf(t, 10, 10)), 512); !errors.Is(err, ErrNone) {
 		t.Fatalf("Thumbnail(c.png) err = %v, want ErrNone", err)
+	}
+}
+
+func TestExtractThumbnailReportsFullEligibility(t *testing.T) {
+	// TIFF-based RAW with a single preview: thumbnail is also the full preview.
+	nef := write(t, "single.nef", exiftest.TIFFWithJPEG(jpegOf(t, 1616, 1080), 6))
+	data, isFull, err := ExtractThumbnail(nef, 512)
+	if err != nil || !isFull || size(t, data) != image.Pt(1616, 1080) || orientation(t, data) != 6 {
+		t.Fatalf("ExtractThumbnail(single.nef) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
+	}
+	// RAF with a small preview (< MinSide): usable as thumbnail, not as full preview.
+	smallRAF := write(t, "small.raf", raf(jpegOf(t, 1600, 1066)))
+	data, isFull, err = ExtractThumbnail(smallRAF, 512)
+	if err != nil || isFull || size(t, data) != image.Pt(1600, 1066) {
+		t.Fatalf("ExtractThumbnail(small.raf) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
+	}
+	// RAF with a large preview (>= MinSide): usable as both.
+	bigRAF := write(t, "big.raf", raf(jpegOf(t, 3000, 2000)))
+	data, isFull, err = ExtractThumbnail(bigRAF, 512)
+	if err != nil || !isFull || size(t, data) != image.Pt(3000, 2000) {
+		t.Fatalf("ExtractThumbnail(big.raf) = %d bytes, isFull=%v, err=%v", len(data), isFull, err)
 	}
 }
 

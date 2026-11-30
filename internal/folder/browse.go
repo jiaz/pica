@@ -105,10 +105,19 @@ func ReadNeighbors(dir string) Neighbors {
 		return Neighbors{}
 	}
 	clean := filepath.Clean(dir)
-	n := Neighbors{Dir: clean}
-	if children, err := Subdirs(clean); err == nil {
-		n.Children = children
+	children, _ := Subdirs(clean)
+	return ReadNeighborsWithChildren(clean, children)
+}
+
+// ReadNeighborsWithChildren builds Neighbors using already-listed immediate
+// subdirectories of dir, avoiding a duplicate ReadDir of dir when the folder
+// was just opened.
+func ReadNeighborsWithChildren(dir string, children []Entry) Neighbors {
+	if dir == "" {
+		return Neighbors{}
 	}
+	clean := filepath.Clean(dir)
+	n := Neighbors{Dir: clean, Children: children}
 	if parent, ok := Parent(clean); ok {
 		n.Parent = parent
 		if siblings, err := Subdirs(parent); err == nil {

@@ -22,8 +22,12 @@ const (
 )
 
 // thumbnail is the picture of the folder's photo at index, cropped to a
-// square of side points. ImageIO decodes it at that size.
-func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node {
+// square of side points, using a fast disk-cached thumbnail when available
+// and cancelling queued work when the cell recycles or unmounts.
+func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Points, kind sourceKind) core.Node {
+	if kind == sourceGrid {
+		return v.gridThumbnail(cx, index, side)
+	}
 	path := func() string {
 		f := v.folder.Get()
 		if f == nil || index() >= f.Len() {
@@ -31,9 +35,27 @@ func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node 
 		}
 		return f.Path(index())
 	}
+	var watched sourceKey
+	cx.Cleanup(func() {
+		if watched.path != "" {
+			v.src.unwatch(watched)
+			watched = sourceKey{}
+		}
+	})
 	return core.Image{
 		SourceFunc: func() core.ImageSource {
-			src, _ := v.src.of(path(), true)
+			p := path()
+			next := sourceKey{path: p, kind: kind}
+			if next != watched {
+				if watched.path != "" {
+					v.src.unwatch(watched)
+				}
+				watched = next
+				if next.path != "" {
+					v.src.watch(next)
+				}
+			}
+			src, _ := v.src.of(p, kind)
 			return src
 		},
 		ResizeMode:   core.Cover,
@@ -42,6 +64,120 @@ func (v *viewer) thumbnail(index func() int, side func() core.Points) core.Node 
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(side()), Height: core.Pt(side()), CornerRadius: 4,
 				Background: ui.ColorsOf(v.cx).Surface()}
+		},
+	}
+}
+
+// gridThumbnail renders a grid cell with zero-flash progressive sharpening:
+// when a fast 160px preview arrives first, the base image keeps showing it
+// steadily while the crisp 512px image decodes hidden in an overlay and
+// switches visible in one frame once loaded. When 512px arrives directly
+// (disk cache hit, MPF preview, or RAW), only the base image is ever used.
+func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() core.Points) core.Node {
+	path := func() string {
+		f := v.folder.Get()
+		if f == nil || index() >= f.Len() {
+			return ""
+		}
+		return f.Path(index())
+	}
+	var watched sourceKey
+	var lockedPath string
+	var lockedPreview core.ImageSource
+	sharpPath := core.NewSignal(cx, "")
+	cx.Cleanup(func() {
+		if watched.path != "" {
+			v.src.unwatch(watched)
+			watched = sourceKey{}
+		}
+	})
+	syncWatch := func(p string) {
+		next := sourceKey{path: p, kind: sourceGrid}
+		if next != watched {
+			if watched.path != "" {
+				v.src.unwatch(watched)
+			}
+			watched = next
+			if next.path != "" {
+				v.src.watch(next)
+			}
+		}
+		if p != lockedPath {
+			lockedPath = p
+			lockedPreview = core.ImageSource{}
+		}
+	}
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:        core.Pt(side()),
+				Height:       core.Pt(side()),
+				CornerRadius: 4,
+				Overflow:     core.Hidden,
+				Background:   ui.ColorsOf(v.cx).Surface(),
+			}
+		},
+		Children: []core.Node{
+			core.Image{
+				SourceFunc: func() core.ImageSource {
+					p := path()
+					syncWatch(p)
+					preview, final := v.src.gridSources(p)
+					if !lockedPreview.Empty() {
+						// Keep the base layer locked to the preview so NSGo
+						// never clears the cell to blank while 512px decodes.
+						return lockedPreview
+					}
+					if !final.Empty() {
+						return final
+					}
+					if !preview.Empty() {
+						lockedPreview = preview
+						return preview
+					}
+					return core.ImageSource{}
+				},
+				ResizeMode:   core.Cover,
+				FadeDuration: 150 * time.Millisecond,
+				LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
+				StyleFunc: func() core.Style {
+					return core.Style{Width: core.Pt(side()), Height: core.Pt(side())}
+				},
+			},
+			core.Image{
+				ElementsHidden: true,
+				SourceFunc: func() core.ImageSource {
+					p := path()
+					syncWatch(p)
+					_, final := v.src.gridSources(p)
+					if lockedPreview.Empty() || final.Empty() {
+						return core.ImageSource{}
+					}
+					return final
+				},
+				ResizeMode:   core.Cover,
+				FadeDuration: time.Nanosecond,
+				OnLoad: func(core.Size) {
+					if p := path(); p != "" {
+						sharpPath.Set(p)
+					}
+				},
+				StyleFunc: func() core.Style {
+					p := path()
+					op := core.Alpha(0)
+					if p != "" && sharpPath.Get() == p && !lockedPreview.Empty() {
+						op = core.Alpha(1)
+					}
+					return core.Style{
+						Position: core.Absolute,
+						Top:      core.Pt(0),
+						Left:     core.Pt(0),
+						Width:    core.Pt(side()),
+						Height:   core.Pt(side()),
+						Opacity:  op,
+					}
+				},
+			},
 		},
 	}
 }
@@ -87,7 +223,7 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 					Role:      core.RoleButton,
 					OnPress:   func(core.PressEvent) { v.goTo(r.Index()) },
 					StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-					Children:  []core.Node{v.thumbnail(r.Index, func() core.Points { return stripThumb })},
+					Children:  []core.Node{v.thumbnail(cx, r.Index, func() core.Points { return stripThumb }, sourceStrip)},
 				}
 			},
 		}},
@@ -102,11 +238,11 @@ func (v *viewer) photoCount() int {
 	return 0
 }
 
-// photoKey names row i by its photo, so a cell keeps its picture as rows
-// come and go around it.
+// photoKey names row i by its full path, so cells stay uniquely keyed across
+// folder switches and when rows come and go around them.
 func (v *viewer) photoKey(i int) any {
 	if f := v.folder.Get(); f != nil && i < f.Len() {
-		return f.Names[i]
+		return f.Path(i)
 	}
 	return i
 }
@@ -116,6 +252,14 @@ func (v *viewer) toggleGrid() {
 	if v.folder.GetUntracked() != nil {
 		v.gridShown.Set(!v.gridShown.GetUntracked())
 	}
+}
+
+// gridListKey rebuilds the grid's List when column count, active directory,
+// or debug cache generation changes.
+type gridListKey struct {
+	cols     int
+	dir      string
+	cacheGen uint64
 }
 
 // columns is how many cells of at least gridThumb fit across width.
@@ -135,7 +279,10 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 	side := core.NewMemo(cx, func() core.Points {
 		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - 8)
 	})
-	cx.Effect(func() { list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false) })
+	cx.Effect(func() {
+		v.folder.Get()
+		list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false)
+	})
 	move := func(d func(cols int) int) func() {
 		return func() { v.goTo(v.index.GetUntracked() + d(cols.Get())) }
 	}
@@ -161,40 +308,50 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 				Background: ui.ColorsOf(cx).Background()}
 		},
 		Children: []core.Node{
-			// A list's columns are fixed: build it again for a width that
-			// fits another number of them.
-			core.Each(func() []int { return []int{cols.Get()} }, func(n int) int { return n }, func(cx *core.Scope, n func() int, _ func() int) core.Node {
-				return core.List{
-					Ref:                list,
-					NumColumns:         n(),
-					Count:              v.photoCount,
-					Key:                v.photoKey,
-					EstimatedSize:      side.GetUntracked() + 8 + gridGap,
-					Gap:                gridGap,
-					ColumnGap:          gridGap,
-					InitialScrollIndex: v.index.GetUntracked(),
-					StyleFunc: func() core.Style {
-						top := core.Points(64)
-						if v.usesWindowsTitleBar(cx) {
-							top = gridGap
-						}
-						return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
-					},
-					Row: func(cx *core.Scope, r core.ListRow) core.Node {
-						return core.View{
-							Role: core.RoleButton,
-							OnPress: func(e core.PressEvent) {
-								v.goTo(r.Index())
-								if e.Clicks >= 2 {
-									v.gridShown.Set(false)
-								}
-							},
-							StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-							Children:  []core.Node{v.thumbnail(r.Index, side.Get)},
-						}
-					},
-				}
-			}),
+			// Rebuild the list when the column count or active folder changes
+			// so switching folders starts cleanly at scroll offset 0 and runs
+			// cleanup on every cell of the previous folder.
+			core.Each(
+				func() []gridListKey {
+					dir := ""
+					if f := v.folder.Get(); f != nil {
+						dir = f.Dir
+					}
+					return []gridListKey{{cols: cols.Get(), dir: dir, cacheGen: v.cacheGen.Get()}}
+				},
+				func(k gridListKey) gridListKey { return k },
+				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {
+					return core.List{
+						Ref:                list,
+						NumColumns:         k().cols,
+						Count:              v.photoCount,
+						Key:                v.photoKey,
+						EstimatedSize:      side.GetUntracked() + 8 + gridGap,
+						Gap:                gridGap,
+						ColumnGap:          gridGap,
+						InitialScrollIndex: v.index.GetUntracked(),
+						StyleFunc: func() core.Style {
+							top := core.Points(64)
+							if v.usesWindowsTitleBar(cx) {
+								top = gridGap
+							}
+							return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
+						},
+						Row: func(cx *core.Scope, r core.ListRow) core.Node {
+							return core.View{
+								Role: core.RoleButton,
+								OnPress: func(e core.PressEvent) {
+									v.goTo(r.Index())
+									if e.Clicks >= 2 {
+										v.gridShown.Set(false)
+									}
+								},
+								StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
+								Children:  []core.Node{v.thumbnail(cx, r.Index, side.Get, sourceGrid)},
+							}
+						},
+					}
+				}),
 		},
 	}
 }

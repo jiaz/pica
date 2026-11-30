@@ -78,7 +78,8 @@ type viewer struct {
 	// firstLogged says the first photo's time to show was logged.
 	firstLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
-	src *sources
+	src      *sources
+	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -95,6 +96,9 @@ type viewer struct {
 	// Folder browsing and startup preferences.
 	neighbors     *core.Signal[folder.Neighbors]
 	neighborsGen  uint64
+	openingDir    string // directory currently being listed by openDir
+	openedDir     string
+	openedSubdirs []folder.Entry
 	startupMode   *core.Persisted[string]
 	startupFolder *core.Persisted[string]
 	lastDir       *core.Persisted[string]
@@ -118,18 +122,19 @@ type viewer struct {
 
 func newViewer(cx *core.Scope) *viewer {
 	v := &viewer{
-		cx:     cx,
-		folder: core.NewSignal[*folder.Folder](cx, nil),
-		dir:    core.NewSignal(cx, ""),
-		index:  core.NewSignal(cx, 0),
-		notice: core.NewSignal(cx, notice{}),
-		stage:  core.NewSignal(cx, viewport.Size{}),
-		zoom:   core.NewSignal(cx, viewport.View{}),
-		sizes:  map[string]viewport.Size{},
-		broken: map[string]bool{},
-		turns:  map[string]int{},
-		loaded: map[string]bool{},
-		src:    newSources(cx),
+		cx:       cx,
+		folder:   core.NewSignal[*folder.Folder](cx, nil),
+		dir:      core.NewSignal(cx, ""),
+		index:    core.NewSignal(cx, 0),
+		notice:   core.NewSignal(cx, notice{}),
+		stage:    core.NewSignal(cx, viewport.Size{}),
+		zoom:     core.NewSignal(cx, viewport.View{}),
+		sizes:    map[string]viewport.Size{},
+		broken:   map[string]bool{},
+		turns:    map[string]int{},
+		loaded:   map[string]bool{},
+		src:      newSources(cx),
+		cacheGen: core.NewSignal(cx, uint64(0)),
 
 		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
 		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
@@ -163,12 +168,69 @@ func newViewer(cx *core.Scope) *viewer {
 // folder opens at its first photo. The folder is read off the engine.
 func (v *viewer) open(path string) { v.openPath(path, false) }
 
+// openDir opens a known directory (e.g. from the sidebar, nav menu, or
+// folder picker) with immediate visual feedback: it purges stale thumbnail
+// jobs, pauses background workers so os.ReadDir gets uncontested SMB access,
+// highlights the target directory right away, and reads the directory in a
+// single ReadDir pass.
+func (v *viewer) openDir(dir string) {
+	mark("open")
+	clean := filepath.Clean(dir)
+	if abs, err := filepath.Abs(dir); err == nil {
+		clean = filepath.Clean(abs)
+	}
+	v.opening++
+	n := v.opening
+	v.openingDir = clean
+	v.src.setActiveDir(clean)
+	v.src.setOpening(true)
+	v.dir.Set(clean)
+	go func() {
+		f, err := folder.Read(clean)
+		if err == nil && f.Len() == 0 {
+			err = folder.ErrNoPictures
+		}
+		v.cx.Post(func() {
+			if n != v.opening {
+				return
+			}
+			v.openingDir = ""
+			v.src.setOpening(false)
+			switch {
+			case errors.Is(err, folder.ErrNoPictures):
+				v.openedDir, v.openedSubdirs = clean, f.Subdirs
+				v.src.setActiveDir("")
+				v.cx.Batch(func() {
+					v.folder.Set(nil)
+					v.dir.Set(clean)
+					v.index.Set(0)
+					v.gridShown.Set(false)
+					v.notice.Set(notice{noticeNoPictures, filepath.Base(clean)})
+				})
+				v.rememberDir(clean)
+			case err != nil:
+				v.src.setActiveDir("")
+				v.notice.Set(notice{noticeCannotOpen, filepath.Base(clean)})
+			default:
+				mark("listed")
+				v.openedDir, v.openedSubdirs = clean, f.Subdirs
+				v.show(&f, 0)
+			}
+			v.syncNeighbors()
+		})
+	}()
+}
+
 // openPath opens path; when quiet is true (used for automatic startup folders),
 // a missing or unreadable path leaves the empty screen without an error notice.
 func (v *viewer) openPath(path string, quiet bool) {
 	mark("open")
 	v.opening++
 	n := v.opening
+	v.openingDir = ""
+	if !quiet {
+		v.src.setOpening(true)
+	}
 	go func() {
 		if quiet && !isExistingDir(path) {
 			return
@@ -193,6 +255,9 @@ func (v *viewer) openPath(path string, quiet bool) {
 			if n != v.opening {
 				return
 			}
+			if !quiet {
+				v.src.setOpening(false)
+			}
 			switch {
 			case err != nil && alone:
 				// The file shows alone; its folder can't be listed.
@@ -201,6 +266,8 @@ func (v *viewer) openPath(path string, quiet bool) {
 				if absErr == nil {
 					dir = filepath.Clean(abs)
 				}
+				v.openedDir, v.openedSubdirs = dir, f.Subdirs
+				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
 					v.dir.Set(dir)
@@ -218,6 +285,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 			case alone:
 				mark("listed")
 				// The same photo, now among its folder's: its zoom stays.
+				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.cx.Batch(func() {
 					v.folder.Set(&f)
 					v.dir.Set(f.Dir)
@@ -226,6 +294,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				v.rememberDir(f.Dir)
 			default:
 				mark("listed")
+				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.show(&f, i)
 			}
 		})
@@ -234,6 +303,19 @@ func (v *viewer) openPath(path string, quiet bool) {
 
 // show shows the i-th photo of f, fitted.
 func (v *viewer) show(f *folder.Folder, i int) {
+	if f != nil {
+		v.src.setActiveDir(f.Dir)
+	}
+	// Pause background thumbnail workers synchronously before the reactive
+	// flush mounts new filmstrip cells so the hero photo gets the SMB pipe first.
+	if v.gridShown.GetUntracked() {
+		v.src.setHeroBusy(false)
+	} else if f != nil && i >= 0 && i < f.Len() {
+		p := f.Path(i)
+		if !v.loaded[p] && !v.broken[p] {
+			v.src.setHeroBusy(true)
+		}
+	}
 	v.cx.Batch(func() {
 		v.notice.Set(notice{})
 		v.folder.Set(f)
@@ -263,7 +345,7 @@ func (v *viewer) pick() {
 func (v *viewer) pickFolder() {
 	v.cx.PickDirectories(core.PickDirectoriesOptions{Title: locales.FolderPickerTitle(v.cx)}, func(dirs []core.Directory, err error) {
 		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
-			v.open(dirs[0].Path)
+			v.openDir(dirs[0].Path)
 		}
 	})
 }
@@ -287,6 +369,18 @@ func (v *viewer) window() []string {
 	}
 	i := v.index.Get()
 	v.changes.Get()
+	if v.gridShown.Get() {
+		// Keep already-decoded photos mounted under the grid so leaving grid
+		// with Escape is instant, without starting new full-res downloads or
+		// RAW decodes hidden behind the grid when switching folders.
+		var kept []string
+		for j := max(0, i-ahead); j <= min(f.Len()-1, i+ahead); j++ {
+			if p := f.Path(j); v.loaded[p] {
+				kept = append(kept, p)
+			}
+		}
+		return kept
+	}
 	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
 		if v.previous != "" && v.previous != p && v.loaded[v.previous] {
 			return []string{p, v.previous}
@@ -306,11 +400,18 @@ func (v *viewer) goTo(i int) {
 	if f == nil || f.Len() == 0 {
 		return
 	}
+	next := min(max(i, 0), f.Len()-1)
+	if !v.gridShown.GetUntracked() {
+		p := f.Path(next)
+		if !v.loaded[p] && !v.broken[p] {
+			v.src.setHeroBusy(true)
+		}
+	}
 	if shown := v.shown(); shown != "" {
 		v.previous = shown
 	}
 	v.cx.Batch(func() {
-		v.index.Set(min(max(i, 0), f.Len()-1))
+		v.index.Set(next)
 		v.zoom.Set(viewport.View{})
 	})
 }
@@ -379,6 +480,7 @@ func (v *viewer) title() string {
 func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
+	v.cx.Effect(v.syncHeroPriority)
 	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
 		core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.winTitleBar},
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
@@ -392,7 +494,7 @@ func (v *viewer) view() core.Node {
 					}},
 					core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
 				}},
-				core.Show{When: func() bool { return v.stripShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+				core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
 				core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
 				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
 				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
@@ -452,6 +554,18 @@ func (v *viewer) shownBroken() bool {
 	return p != "" && v.broken[p]
 }
 
+// syncHeroPriority pauses background thumbnail workers while the active
+// single-photo view is still loading, giving the hero photo uncontested I/O.
+func (v *viewer) syncHeroPriority() {
+	if v.gridShown.Get() {
+		v.src.setHeroBusy(false)
+		return
+	}
+	p := v.current()
+	v.changes.Get()
+	v.src.setHeroBusy(p != "" && !v.loaded[p] && !v.broken[p])
+}
+
 // photo is one photo of the window, mounted at once so the platform starts
 // decoding it: at the stage's size, which is the size it shows fitted,
 // until its picture loads and says its own. It shows while it is the photo
@@ -463,7 +577,7 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 	return core.Image{
 		TestID: "photo:" + filepath.Base(path),
 		SourceFunc: func() core.ImageSource {
-			src, _ := v.src.of(path, false)
+			src, _ := v.src.of(path, sourceFull)
 			return src
 		},
 		ResizeMode:   core.Contain,

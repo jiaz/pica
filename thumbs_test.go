@@ -67,6 +67,39 @@ func TestGridMovesByRowsAndOpensThePhoto(t *testing.T) {
 	shown(t, app, "b.png")
 }
 
+func TestGridSwitchesFoldersCleanlyWithoutHiddenFilmstrip(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(960, 600), nsgotest.Idiom(core.IdiomDesktop))
+	_, hokkaido, kyoto, _, _ := albumTree(t, app)
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+
+	// Turn on both sidebar and filmstrip, then switch to Grid view.
+	app.Key("b")
+	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
+	app.Key("t")
+	app.WaitFor("id:filmstrip", time.Second)
+	app.Key("g")
+	app.WaitFor("id:grid >> label:k1.png", time.Second)
+	if app.Exists("id:filmstrip") {
+		t.Fatal("filmstrip should unmount while grid view covers it")
+	}
+
+	// Switch to Hokkaido directly while staying in Grid view.
+	app.Press("id:sidebar-dir:Hokkaido")
+	app.WaitFor("id:grid >> label:h1.png", time.Second)
+	if app.Exists("id:photo:h1.png") {
+		t.Fatal("unloaded stage photo should not mount behind the grid")
+	}
+
+	// Opening the photo from the new folder's grid shows it cleanly.
+	app.DoublePress("id:grid >> label:h1.png")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "h1.png")
+	app.WaitFor("id:filmstrip", time.Second)
+	_ = hokkaido
+}
+
 func TestColumns(t *testing.T) {
 	for _, c := range []struct {
 		width float64
