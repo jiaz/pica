@@ -152,8 +152,11 @@ selected and kept in view, and clicking another goes to it.
 ### Folder grid
 
 `G` shows the whole folder as a grid of thumbnails with the current photo selected; arrow keys move
-the selection, Return or a double-click opens one, and `G` or Escape goes back to the photo.
-Thumbnails load only as they scroll into view.
+the selection and scroll the grid minimally only when the selection would leave the viewport,
+clicking a thumbnail selects it in place without scrolling, Return or a double-click opens one, and
+`G` or Escape returns to the photo. Returning to the grid in the same folder restores its previous
+scroll position (scrolling minimally only if the current photo moved out of view). Thumbnails load
+only as they scroll into view.
 
 ### Folder browsing
 

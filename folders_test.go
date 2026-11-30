@@ -450,3 +450,75 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 		t.Fatalf("macOS info-name y=%v, want 16", nameY)
 	}
 }
+
+func TestSidebarSelectionKeepsLayoutAndFontStable(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	_, _, kyoto, _, _ := albumTree(t, app)
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+
+	app.Key("b")
+	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
+	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
+
+	snapshot := func(id string) (rowFrame, iconFrame, textFrame core.Bounds, weight core.FontWeight, size core.Points, bg, border, textColor core.Color) {
+		t.Helper()
+		row := app.Find(id)
+		if len(row.Children) != 2 {
+			t.Fatalf("%s children = %d, want 2 (icon + label)", id, len(row.Children))
+		}
+		ic, txt := row.Children[0], row.Children[1]
+		return row.Frame, ic.Frame, txt.Frame, txt.TextStyle.Font.Weight, txt.TextStyle.Font.Size, row.Style.Background, row.Style.BorderColor, txt.TextStyle.Color
+	}
+
+	// Capture Hokkaido while unselected (Kyoto is active).
+	uRow, uIcon, uText, uWeight, uSize, uBg, uBorder, uTextCol := snapshot("id:sidebar-dir:Hokkaido")
+	if uBg != 0 || uBorder != core.Transparent {
+		t.Fatalf("unselected row bg/border = (%#x, %#x), want (0, transparent)", uBg, uBorder)
+	}
+
+	// Select Hokkaido: geometry and font metrics must remain pixel-identical,
+	// while high-contrast frosted pill fill and pure white ink take effect.
+	app.Press("id:sidebar-dir:Hokkaido")
+	shown(t, app, "h1.png")
+
+	sRow, sIcon, sText, sWeight, sSize, sBg, sBorder, sTextCol := snapshot("id:sidebar-dir:Hokkaido")
+	if sRow != uRow {
+		t.Fatalf("row frame shifted on select: unselected=%+v selected=%+v", uRow, sRow)
+	}
+	if sIcon != uIcon {
+		t.Fatalf("icon frame shifted on select: unselected=%+v selected=%+v", uIcon, sIcon)
+	}
+	if sText != uText {
+		t.Fatalf("label frame shifted on select: unselected=%+v selected=%+v", uText, sText)
+	}
+	if sWeight != uWeight || sSize != uSize {
+		t.Fatalf("label font changed on select: unselected=(weight=%v size=%v) selected=(weight=%v size=%v)", uWeight, uSize, sWeight, sSize)
+	}
+	if sBg == 0 || sBorder == core.Transparent {
+		t.Fatalf("selected row bg/border = (%#x, %#x), want visible highlight pill and rim", sBg, sBorder)
+	}
+	wantWhite := core.RGB(0xffffff)
+	if sTextCol != wantWhite {
+		t.Fatalf("selected label color = %#x, want pure white %#x", sTextCol, wantWhite)
+	}
+	if sTextCol == uTextCol {
+		t.Fatalf("selected label color %#x did not distinguish from unselected", sTextCol)
+	}
+
+	// Deselect Hokkaido by switching to Osaka: Hokkaido returns to its exact
+	// original frame, font and idle styling with zero drift.
+	app.Press("id:sidebar-dir:Osaka")
+	shown(t, app, "o1.png")
+
+	dRow, dIcon, dText, dWeight, dSize, dBg, dBorder, dTextCol := snapshot("id:sidebar-dir:Hokkaido")
+	if dRow != uRow || dIcon != uIcon || dText != uText || dWeight != uWeight || dSize != uSize {
+		t.Fatalf("row drifted after deselect: before=(%v,%v,%v,%v,%v) after=(%v,%v,%v,%v,%v)",
+			uRow, uIcon, uText, uWeight, uSize, dRow, dIcon, dText, dWeight, dSize)
+	}
+	if dBg != 0 || dBorder != core.Transparent || dTextCol != uTextCol {
+		t.Fatalf("deselected style = (%#x, %#x, %#x), want original (%#x, %#x, %#x)",
+			dBg, dBorder, dTextCol, uBg, uBorder, uTextCol)
+	}
+}
