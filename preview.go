@@ -48,22 +48,14 @@ func simulatingLinux(cx *core.Scope) bool {
 	return effectiveOS(cx) == core.OSLinux && cx.Env().OS() != core.OSLinux
 }
 
-// drawsCaptionButtons reports whether Pica draws its own full-height
-// Windows-style caption buttons in the title bar: true on Linux (where GTK
-// hides system decorations and draws no window controls under TitleBarHidden)
-// and when previewing Windows chrome on a non-Windows host.
-func drawsCaptionButtons(cx *core.Scope) bool {
-	return effectiveOS(cx) == core.OSLinux || simulatingWindows(cx)
-}
-
-// winCaptionRight returns the right-edge clearance reserved for Windows-style
+// winCaptionRight returns the right-edge clearance reserved for Windows 11
 // caption buttons: the platform's reported inset on Windows, or the standard
-// 138 pt slot when Pica draws the caption buttons itself (Linux and previews).
+// 138 pt slot when previewing Windows chrome on a non-Windows host.
 func winCaptionRight(cx *core.Scope) core.Points {
 	if r := desktop.TitleBar(cx).Right; r > 0 {
 		return r
 	}
-	if drawsCaptionButtons(cx) {
+	if simulatingWindows(cx) {
 		return winCaptionButtonsWidth
 	}
 	return 0

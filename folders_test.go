@@ -352,42 +352,41 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	}
 	win.WaitFor("id:sidebar-header >> id:win-menu", time.Second)
 
-	// Linux: shares the dedicated 40pt Windows-style title bar with app-drawn
-	// full-height caption buttons flush on the right, clickable system menu and
-	// Fluent sidebar toggle, and hides the title bar in full screen.
+	// Linux: uses a dedicated 46pt GNOME/Libadwaita style header bar with
+	// left navigation controls, centered filename title, right primary menu
+	// button and circular window controls (Minimize, Maximize, Close), and
+	// hides the header bar in full screen.
 	lin := nsgotest.Start(t, Root,
 		nsgotest.Size(1000, 640),
 		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
 		nsgotest.Environment(core.Environment{
 			OS:       core.OSLinux,
 			Idiom:    core.IdiomDesktop,
-			TitleBar: core.Edges{Top: windowsTitleBarHeight},
+			TitleBar: core.Edges{Top: linuxHeaderBarHeight},
 		}),
 	)
-	linTB := lin.WaitFor("id:win-titlebar", time.Second)
-	if linTB.Frame.Origin.Y != 0 || linTB.Frame.Size.Height != windowsTitleBarHeight {
-		t.Fatalf("Linux win-titlebar frame = %+v, want y=0 h=%v", linTB.Frame, windowsTitleBarHeight)
+	linHB := lin.WaitFor("id:linux-headerbar", time.Second)
+	if linHB.Frame.Size.Height != linuxHeaderBarHeight {
+		t.Fatalf("Linux headerbar height = %v, want %v", linHB.Frame.Size.Height, linuxHeaderBarHeight)
 	}
-	caps := lin.WaitFor("id:win-caption-buttons", time.Second)
-	if caps.Frame.Size.Width != winCaptionButtonsWidth || caps.Frame.Size.Height != windowsTitleBarHeight {
-		t.Fatalf("Linux caption buttons frame = %+v, want %vx%v", caps.Frame, winCaptionButtonsWidth, windowsTitleBarHeight)
+	linTop := windowY(linHB) + linHB.Frame.Size.Height
+	lin.WaitFor("id:linux-window-controls", time.Second)
+	if !lin.Exists("id:linux-window-min") || !lin.Exists("id:linux-window-max") || !lin.Exists("id:linux-window-close") {
+		t.Fatal("Linux header bar missing minimize/maximize/close circular buttons")
 	}
-	if !lin.Exists("id:win-caption-min") || !lin.Exists("id:win-caption-max") || !lin.Exists("id:win-caption-close") {
-		t.Fatal("Linux title bar missing minimize/maximize/close caption buttons")
+	if lin.Exists("id:win-titlebar") || lin.Exists("id:sidebar-toggle-bar") || lin.Exists("id:nav-bar") || lin.Exists("id:top-scrim") {
+		t.Fatal("Linux windowed mode should not mount Windows title bar, macOS floating top chrome, or top-scrim")
 	}
-	if lin.Exists("id:sidebar-toggle-bar") || lin.Exists("id:nav-bar") || lin.Exists("id:top-scrim") {
-		t.Fatal("Linux windowed mode should not mount macOS floating top chrome or top-scrim")
-	}
-	lin.Press("id:win-menu")
+	lin.Press("id:linux-menu")
 	if len(lin.PopupMenu) == 0 {
-		t.Fatal("pressing win-menu on Linux did not open application popup menu")
+		t.Fatal("pressing linux-menu on Linux did not open application popup menu")
 	}
 	lin.ChoosePopup("View", "Folders Sidebar")
 	linSidebar := lin.WaitFor("id:sidebar", time.Second)
-	if y := windowY(linSidebar); y != windowsTitleBarHeight {
-		t.Fatalf("Linux sidebar top y=%v, want %v", y, windowsTitleBarHeight)
+	if y := windowY(linSidebar); y != linTop {
+		t.Fatalf("Linux sidebar top y=%v, want %v", y, linTop)
 	}
-	// Sidebar toggle in title bar collapses and re-expands cleanly.
+	// Sidebar toggle in header bar collapses and re-expands cleanly.
 	lin.Press("id:sidebar-toggle")
 	lin.WaitForGone("id:sidebar", time.Second)
 	lin.Press("id:sidebar-toggle")
@@ -395,18 +394,18 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	linDir := photos(t, lin, image.Pt(800, 600), image.Pt(800, 600))
 	lin.DropFiles("id:stage", fileURL(filepath.Join(linDir, "a.png")))
 	shown(t, lin, "a.png")
-	if y := windowY(lin.Find("id:stage")); y != windowsTitleBarHeight {
-		t.Fatalf("Linux stage top y=%v, want %v", y, windowsTitleBarHeight)
+	if y := windowY(lin.Find("id:stage")); y != linTop {
+		t.Fatalf("Linux stage top y=%v, want %v", y, linTop)
 	}
-	if got := lin.Find("id:win-title").Text; got != "a.png" {
-		t.Fatalf("Linux photo win-title = %q, want a.png", got)
+	if got := lin.Find("id:linux-title").Text; got != "a.png" {
+		t.Fatalf("Linux photo title = %q, want a.png", got)
 	}
 	lin.SetEnvironment(core.Environment{
 		OS:         core.OSLinux,
 		Idiom:      core.IdiomDesktop,
 		FullScreen: true,
 	})
-	lin.WaitForGone("id:win-titlebar", time.Second)
+	lin.WaitForGone("id:linux-headerbar", time.Second)
 	if y := windowY(lin.Find("id:stage")); y != 0 {
 		t.Fatalf("Linux full-screen stage top y=%v, want 0", y)
 	}

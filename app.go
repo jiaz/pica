@@ -30,14 +30,17 @@ func Root(cx *core.Scope) core.Node {
 	cx.SetImageCacheLimit(encodedImageCacheLimit)
 	if desktop.IsAvailable(cx) {
 		switch {
-		case simulatingWindows(cx) || simulatingLinux(cx):
+		case simulatingWindows(cx):
 			desktop.SetTitleBar(cx, desktop.TitleBarHidden, windowsTitleBarHeight)
+			desktop.SetWindowControls(cx, desktop.WindowControls{Hidden: true})
+		case simulatingLinux(cx):
+			desktop.SetTitleBar(cx, desktop.TitleBarHidden, linuxHeaderBarHeight)
 			desktop.SetWindowControls(cx, desktop.WindowControls{Hidden: true})
 		case effectiveOS(cx) == core.OSWindows:
 			desktop.SetTitleBar(cx, desktop.TitleBarHidden, windowsTitleBarHeight)
 			desktop.SetWindowControls(cx, desktop.WindowControls{Style: desktop.WindowControlsSystem})
 		case effectiveOS(cx) == core.OSLinux:
-			desktop.SetTitleBar(cx, desktop.TitleBarHidden, windowsTitleBarHeight)
+			desktop.SetTitleBar(cx, desktop.TitleBarHidden, linuxHeaderBarHeight)
 		default:
 			desktop.SetTitleBar(cx, desktop.TitleBarHidden, titleBarHeight)
 		}
