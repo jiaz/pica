@@ -41,6 +41,7 @@ func (v *viewer) hudVisible() bool {
 		v.toolbarHover.Get() ||
 		v.navHover.Get() ||
 		v.toolbarMenuOpen.Get() ||
+		v.profileMenuOpen.Get() ||
 		(!v.usesWindowsTitleBar(v.cx) && v.navMenuOpen.Get()) ||
 		v.toolbarFocused.Get() ||
 		v.navFocused.Get()
@@ -61,6 +62,7 @@ func (v *viewer) toolbarHeld() bool {
 		v.toolbarHover.GetUntracked() ||
 		v.navHover.GetUntracked() ||
 		v.toolbarMenuOpen.GetUntracked() ||
+		v.profileMenuOpen.GetUntracked() ||
 		(!core.Untracked(v.cx, func() bool { return v.usesWindowsTitleBar(v.cx) }) && v.navMenuOpen.GetUntracked()) ||
 		v.toolbarFocused.GetUntracked() ||
 		v.navFocused.GetUntracked()
@@ -119,6 +121,7 @@ func (v *viewer) setHoldSignal(sig *core.Signal[bool], on bool) {
 func (v *viewer) setToolbarHover(on bool)    { v.setHoldSignal(v.toolbarHover, on) }
 func (v *viewer) setNavHover(on bool)        { v.setHoldSignal(v.navHover, on) }
 func (v *viewer) setToolbarMenuOpen(on bool) { v.setHoldSignal(v.toolbarMenuOpen, on) }
+func (v *viewer) setProfileMenuOpen(on bool) { v.setHoldSignal(v.profileMenuOpen, on) }
 func (v *viewer) setNavMenuOpen(on bool)     { v.setHoldSignal(v.navMenuOpen, on) }
 func (v *viewer) setToolbarFocused(on bool)  { v.setHoldSignal(v.toolbarFocused, on) }
 func (v *viewer) setNavFocused(on bool)      { v.setHoldSignal(v.navFocused, on) }
@@ -141,6 +144,10 @@ func (v *viewer) closeMenus() bool {
 	closed := false
 	if v.toolbarMenuOpen.GetUntracked() {
 		v.setToolbarMenuOpen(false)
+		closed = true
+	}
+	if v.profileMenuOpen.GetUntracked() {
+		v.setProfileMenuOpen(false)
 		closed = true
 	}
 	if v.navMenuOpen.GetUntracked() {
@@ -768,6 +775,97 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 		},
 	}
 
+	// RAW Profile picker: shown only when the current RAW photo exposes multiple
+	// selectable camera profiles (Adobe Raw, Camera Matching, built-in, custom).
+	profileGroup := core.Show{
+		When: func() bool { return v.canSwitchRawProfile(v.current()) },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Group{
+				toolbarDivider(cx),
+				ui.Tooltip{
+					Placement: core.PlaceTop,
+					TextFunc:  func() string { return shortcutHint(cx, locales.ToolbarProfile(cx), "p") },
+					Trigger: ui.Menu{
+						TestID:       "toolbar-profile",
+						Open:         v.profileMenuOpen.Get,
+						OnOpenChange: func(open bool, _ base.Reason) { v.setProfileMenuOpen(open) },
+						Placement:    core.PlaceTop,
+						Align:        core.AlignCenter,
+						LabelFunc:    func() string { return locales.ToolbarProfile(cx) },
+						Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+						Face: core.View{
+							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+							Style: core.Style{
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								Gap:            5,
+								Height:         core.Pt(toolbarButtonSize),
+								Padding:        core.Symmetric(0, 8),
+								CornerRadius:   toolbarButtonSize / 2,
+								JustifyContent: core.JustifyCenter,
+							},
+							StyleFunc: func() core.Style {
+								if v.profileMenuOpen.Get() {
+									return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+								}
+								return core.Style{
+									GroupStyle: &core.GroupStyle{
+										Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+										Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+									},
+								}
+							},
+							Children: []core.Node{
+								ui.Icon(lucide.Palette, 15, colors.Text),
+								core.Show{
+									When: func() bool { return !v.toolbarCompact() },
+									Then: func(cx *core.Scope) core.Node {
+										return core.Text{
+											TestID:        "toolbar-profile-text",
+											ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.current())) },
+											MaxLines:      1,
+											EllipsizeMode: core.EllipsizeTail,
+											StyleFunc: func() core.Style {
+												return core.Style{
+													MaxWidth:   core.Pt(132),
+													FontSize:   12,
+													FontWeight: core.FontWeightMedium,
+													Color:      colors.Text(),
+												}
+											},
+										}
+									},
+								},
+								ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+							},
+						},
+						Children: []core.Node{
+							core.Each(
+								v.profileMenuRows,
+								func(row profileMenuRow) string { return row.key },
+								func(cx *core.Scope, item func() profileMenuRow, _ func() int) core.Node {
+									row := item()
+									if row.separator {
+										return ui.MenuSeparator{}
+									}
+									name := row.name
+									return ui.MenuItem{
+										TestID: "profile:" + name,
+										Text:   validUTF8(name),
+										Checked: func() bool {
+											return v.rawProfileName(v.current()) == name
+										},
+										OnSelect: func() { v.setRawProfile(name) },
+									}
+								},
+							),
+						},
+					},
+				},
+			}
+		},
+	}
+
 	// Overflow photo-actions menu ("•••") anchored above the pill.
 	moreMenu := ui.Tooltip{
 		Placement: core.PlaceTop,
@@ -849,6 +947,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					},
 					// Rotate (folds into overflow menu when narrow)
 					rotateGroup,
+					// RAW camera profile picker (shown only on RAW photos with multiple profiles)
+					profileGroup,
 					toolbarDivider(cx),
 					// Quick viewing panels (Filmstrip & Info)
 					base.ToolbarGroup{
@@ -892,6 +992,33 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{pill},
 	}
+}
+
+type profileMenuRow struct {
+	key       string
+	separator bool
+	name      string
+}
+
+func (v *viewer) profileMenuRows() []profileMenuRow {
+	opts := v.rawProfiles(v.current())
+	if len(opts) == 0 {
+		return nil
+	}
+	rows := make([]profileMenuRow, 0, len(opts)+3)
+	for i, opt := range opts {
+		if i > 0 && opt.Group != opts[i-1].Group {
+			rows = append(rows, profileMenuRow{
+				key:       "sep:" + strconv.Itoa(int(opt.Group)),
+				separator: true,
+			})
+		}
+		rows = append(rows, profileMenuRow{
+			key:  "opt:" + opt.Name,
+			name: opt.Name,
+		})
+	}
+	return rows
 }
 
 // overflowMenuItems are the photo-scoped actions inside the bottom

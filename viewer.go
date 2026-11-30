@@ -113,6 +113,11 @@ type viewer struct {
 	rawSignals          map[string]*core.Signal[uint64]
 	rawSync             *core.Signal[uint64]
 	rawHeroBusy         *core.Signal[bool]
+	rawCameraProfiles   *core.Persisted[string] // JSON map[camera]profile persisted between runs
+	rawCameraPref       map[string]string
+	rawPathCamera       map[string]string
+	rawFolderCamera     map[string]string
+	rawProfileOf        map[string]string
 	rawVersion          uint64
 	rawStop             func() bool
 	rawTimerGen         uint64
@@ -158,6 +163,7 @@ type viewer struct {
 	toolbarHover    *core.Signal[bool]
 	navHover        *core.Signal[bool]
 	toolbarMenuOpen *core.Signal[bool]
+	profileMenuOpen *core.Signal[bool]
 	navMenuOpen     *core.Signal[bool]
 	appMenuOpen     *core.Signal[bool]
 	contextMenuOpen *core.Signal[bool]
@@ -205,6 +211,7 @@ func newViewer(cx *core.Scope) *viewer {
 		toolbarHover:    core.NewSignal(cx, false),
 		navHover:        core.NewSignal(cx, false),
 		toolbarMenuOpen: core.NewSignal(cx, false),
+		profileMenuOpen: core.NewSignal(cx, false),
 		navMenuOpen:     core.NewSignal(cx, false),
 		appMenuOpen:     core.NewSignal(cx, false),
 		contextMenuOpen: core.NewSignal(cx, false),

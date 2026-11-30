@@ -112,6 +112,9 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 			add(tr.InfoPairedFile(), pair)
 		}
 	}
+	if prof := v.rawProfileName(p); prof != "" {
+		add(tr.InfoRawProfile(), prof)
+	}
 	add(tr.InfoColorProfile(), m.Profile)
 
 	camera := len(rows)

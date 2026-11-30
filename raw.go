@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"math"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -57,13 +59,16 @@ type rawRender struct {
 	fullWidth  int
 	fullHeight int
 	full       bool
+	camera     string
 	profile    string
+	profiles   []rawengine.ProfileOption
 }
 
 type rawJobKey struct {
-	path string
-	edge int
-	full bool
+	path    string
+	edge    int
+	full    bool
+	profile string
 }
 
 // initRaw initializes progressive RAW state on v. It does not load or touch
@@ -75,7 +80,39 @@ func (v *viewer) initRaw() {
 	v.rawSignals = map[string]*core.Signal[uint64]{}
 	v.rawSync = core.NewSignal(v.cx, uint64(0))
 	v.rawHeroBusy = core.NewSignal(v.cx, false)
+	v.rawCameraProfiles = core.NewPersisted(v.cx, "raw.cameraProfiles", "{}", core.PersistOptions{})
+	v.rawCameraPref = parseCameraProfiles(core.Untracked(v.cx, v.rawCameraProfiles.Get))
+	v.rawPathCamera = map[string]string{}
+	v.rawFolderCamera = map[string]string{}
+	v.rawProfileOf = map[string]string{}
 	v.cx.Cleanup(v.closeRaw)
+}
+
+func parseCameraProfiles(raw string) map[string]string {
+	out := map[string]string{}
+	if strings.TrimSpace(raw) == "" {
+		return out
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(raw), &decoded); err == nil {
+		for k, val := range decoded {
+			if k != "" && val != "" {
+				out[k] = val
+			}
+		}
+	}
+	return out
+}
+
+func (v *viewer) saveCameraProfiles() {
+	if v.rawCameraProfiles == nil {
+		return
+	}
+	b, err := json.Marshal(v.rawCameraPref)
+	if err != nil {
+		return
+	}
+	_ = v.rawCameraProfiles.Set(string(b))
 }
 
 func (v *viewer) rawSignalFor(path string) *core.Signal[uint64] {
@@ -114,6 +151,8 @@ func (v *viewer) clearRaw() {
 	v.rawOrder = nil
 	v.rawBytes = 0
 	clear(v.rawFailed)
+	clear(v.rawPathCamera)
+	clear(v.rawFolderCamera)
 	if v.raw != nil {
 		v.raw.Evict("")
 	}
@@ -147,6 +186,131 @@ func (v *viewer) hasRawFrame(path string) bool {
 	v.rawSignalFor(path).Get()
 	_, ok := v.rawFrames[path]
 	return ok
+}
+
+// rawProfileName returns the active camera profile name for path, or "" if
+// path is not currently showing a developed RAW frame.
+func (v *viewer) rawProfileName(path string) string {
+	if path == "" {
+		return ""
+	}
+	v.rawSignalFor(path).Get()
+	if rr, ok := v.rawFrames[path]; ok {
+		return rr.profile
+	}
+	return ""
+}
+
+// rawProfiles returns the selectable camera profiles for path once opened.
+func (v *viewer) rawProfiles(path string) []rawengine.ProfileOption {
+	if path == "" {
+		return nil
+	}
+	v.rawSignalFor(path).Get()
+	if rr, ok := v.rawFrames[path]; ok {
+		return rr.profiles
+	}
+	return nil
+}
+
+// canSwitchRawProfile reports whether path currently has multiple selectable
+// RAW profiles.
+func (v *viewer) canSwitchRawProfile(path string) bool {
+	return len(v.rawProfiles(path)) > 1
+}
+
+// desiredRawProfile returns the preferred profile name for path, checking any
+// explicit per-photo choice, the photo's known camera preference, or the
+// current folder's most recently seen camera preference (for prefetching).
+func (v *viewer) desiredRawProfile(path string) string {
+	if p := v.rawProfileOf[path]; p != "" {
+		return p
+	}
+	if cam := v.rawPathCamera[path]; cam != "" {
+		return v.rawCameraPref[cam]
+	}
+	if dir := filepath.Clean(filepath.Dir(path)); dir != "" {
+		if cam := v.rawFolderCamera[dir]; cam != "" {
+			return v.rawCameraPref[cam]
+		}
+	}
+	return ""
+}
+
+func hasProfileOption(options []rawengine.ProfileOption, name string) bool {
+	for _, opt := range options {
+		if strings.EqualFold(opt.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// setRawProfile switches the current RAW photo to profileName, persists the
+// preference for its camera model across sessions, evicts stale same-camera
+// LRU entries rendered with another profile, and triggers an immediate GPU
+// re-render without re-decoding the RAW file.
+func (v *viewer) setRawProfile(profileName string) {
+	if profileName == "" {
+		return
+	}
+	path := v.currentUntracked()
+	if path == "" || !rawengine.IsRAW(path) {
+		return
+	}
+	cur, ok := v.rawFrames[path]
+	if !ok {
+		return
+	}
+	if len(cur.profiles) > 0 && !hasProfileOption(cur.profiles, profileName) {
+		return
+	}
+	if strings.EqualFold(cur.profile, profileName) {
+		return
+	}
+
+	v.rawProfileOf[path] = profileName
+	if cur.camera != "" {
+		v.rawCameraPref[cur.camera] = profileName
+		v.saveCameraProfiles()
+		// Drop cached frames of other photos from the same camera so stepping
+		// forward/back immediately reflects the new profile instead of showing
+		// stale renders from the previous profile.
+		for i := 0; i < len(v.rawOrder); {
+			p := v.rawOrder[i]
+			if p == path {
+				i++
+				continue
+			}
+			if rr, exists := v.rawFrames[p]; exists && rr.camera == cur.camera && !strings.EqualFold(rr.profile, profileName) {
+				v.dropRawFrame(p)
+				continue
+			}
+			i++
+		}
+	}
+	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// toggleProfileMenu opens or closes the floating RAW profile menu when the
+// current photo has selectable RAW profiles.
+func (v *viewer) toggleProfileMenu() {
+	if v.gridShown.GetUntracked() {
+		return
+	}
+	path := v.currentUntracked()
+	if path == "" {
+		return
+	}
+	rr, ok := v.rawFrames[path]
+	if !ok || len(rr.profiles) <= 1 {
+		return
+	}
+	next := !v.profileMenuOpen.GetUntracked()
+	if next {
+		v.toolbarActive.Set(true)
+	}
+	v.setProfileMenuOpen(next)
 }
 
 func (v *viewer) cancelRawTimer() {
@@ -282,7 +446,7 @@ func (v *viewer) rawFitEdge(path string, stage viewport.Size, ratio float64) int
 // adjustments never throw away an almost-finished decode).
 func (v *viewer) rawMatchesInFlight(target rawJobKey) bool {
 	cur := v.rawInFlight
-	if cur.path == "" || cur.path != target.path || cur.full != target.full {
+	if cur.path == "" || cur.path != target.path || cur.full != target.full || !strings.EqualFold(cur.profile, target.profile) {
 		return false
 	}
 	if cur.edge == target.edge {
@@ -322,8 +486,11 @@ func (v *viewer) nextRawPrefetch(cur string) string {
 		if q == "" || q == cur || !rawengine.IsRAW(q) || v.rawFailed[q] {
 			continue
 		}
-		if _, ok := v.rawFrames[q]; ok {
-			continue
+		if rr, ok := v.rawFrames[q]; ok {
+			want := v.desiredRawProfile(q)
+			if want == "" || strings.EqualFold(rr.profile, want) || !hasProfileOption(rr.profiles, want) {
+				continue
+			}
 		}
 		return q
 	}
@@ -331,17 +498,8 @@ func (v *viewer) nextRawPrefetch(cur string) string {
 }
 
 // syncRawUpgrade is a reactive effect that coordinates progressive RAW
-// rendering for the current photo and directional background prefetching for
-// its immediate RAW neighbors:
-//   - Stage 0: rawpreview shows the embedded JPEG immediately.
-//   - Stage 1: render at exact fitted display resolution using fast Half
-//     decode, pausing background thumbnails so SMB/NAS bandwidth stays
-//     uncontended.
-//   - Prefetch: once Stage 1 finishes, quietly develop the next 1–2 RAWs in
-//     v.navDir into the 96 MiB LRU (promoting an in-flight prefetch if the user
-//     steps onto it before it finishes).
-//   - Stage 2: when the user zooms past 1.25× the rendered pixels, cancel any
-//     prefetch and upgrade to Full resolution seamlessly in place.
+// rendering for the current photo, instant GPU profile re-rendering, and
+// directional background prefetching for immediate RAW neighbors.
 func (v *viewer) syncRawUpgrade() {
 	if v.raw == nil || !v.raw.Available() {
 		return
@@ -376,18 +534,18 @@ func (v *viewer) syncRawUpgrade() {
 	if !rawengine.IsRAW(path) || v.rawFailed[path] {
 		v.rawHeroBusy.Set(false)
 		v.cancelRawTimer()
-		// Even while viewing a non-RAW photo (e.g. a JPG in a RAW+JPG folder),
-		// prefetch the immediate next RAW neighbor so stepping onto it is fast.
 		v.maybeStartRawPrefetch(path, stage, ratio)
 		return
 	}
 
 	fitEdge := v.rawFitEdge(path, stage, ratio)
 	cur, has := v.rawFrames[path]
+	wantProfile := v.desiredRawProfile(path)
 
 	needHero := false
 	reqEdge := fitEdge
 	reqFull := false
+	profileSwitch := false
 
 	if !has {
 		needHero = true
@@ -404,18 +562,37 @@ func (v *viewer) syncRawUpgrade() {
 		if fullLong > 0 && target > fullLong {
 			target = fullLong
 		}
+
+		needProfile := wantProfile != "" &&
+			!strings.EqualFold(cur.profile, wantProfile) &&
+			(len(cur.profiles) == 0 || hasProfileOption(cur.profiles, wantProfile))
+
+		needZoomUpgrade := false
 		switch {
 		case cur.full && (cur.edge >= target || (fullLong > 0 && cur.edge >= fullLong)):
-			needHero = false
+			needZoomUpgrade = false
 		case !cur.full && float64(target) <= float64(cur.edge)*rawSharpenRatio:
-			needHero = false
+			needZoomUpgrade = false
 		default:
+			needZoomUpgrade = true
+		}
+
+		if needZoomUpgrade {
 			needHero = true
 			reqFull = true
 			if fullLong > 0 && float64(target) >= float64(fullLong)*0.8 && fullLong <= rawMaxWholeEdge {
 				reqEdge = 0 // exact View::Full
 			} else {
 				reqEdge = target
+			}
+		} else if needProfile {
+			needHero = true
+			profileSwitch = true
+			reqFull = cur.full
+			if cur.full && fullLong > 0 && cur.edge >= fullLong && fullLong <= rawMaxWholeEdge {
+				reqEdge = 0
+			} else {
+				reqEdge = max(cur.edge, fitEdge)
 			}
 		}
 	}
@@ -431,7 +608,7 @@ func (v *viewer) syncRawUpgrade() {
 	// SMB/NAS bandwidth isn't split across 8 thumbnail streams.
 	v.rawHeroBusy.Set(!has)
 
-	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull}
+	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull, profile: wantProfile}
 	if v.rawMatchesInFlight(jobKey) {
 		// Promote an in-flight prefetch directly to hero without restarting it.
 		v.rawInFlightPrefetch = false
@@ -456,7 +633,7 @@ func (v *viewer) syncRawUpgrade() {
 	}
 
 	rapidStep := !v.lastStep.IsZero() && time.Since(v.lastStep) < rawRapidStepWindow
-	if rawSettleDelay <= 0 || (!rapidStep && v.fastSteps == 0) {
+	if rawSettleDelay <= 0 || profileSwitch || (!rapidStep && v.fastSteps == 0) {
 		start()
 		return
 	}
@@ -487,9 +664,10 @@ func (v *viewer) maybeStartRawPrefetch(cur string, stage viewport.Size, ratio fl
 		return
 	}
 	pfKey := rawJobKey{
-		path: pfPath,
-		edge: v.rawFitEdge(pfPath, stage, ratio),
-		full: false,
+		path:    pfPath,
+		edge:    v.rawFitEdge(pfPath, stage, ratio),
+		full:    false,
+		profile: v.desiredRawProfile(pfPath),
 	}
 	if v.rawMatchesInFlight(pfKey) {
 		return
@@ -511,6 +689,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 			Path:    key.path,
 			MaxEdge: key.edge,
 			Full:    key.full,
+			Profile: key.profile,
 		})
 		v.cx.Post(func() {
 			if gen != v.rawJobGen {
@@ -544,9 +723,9 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 }
 
 // applyRawFrame installs a developed RAW frame into the LRU cache, updates the
-// photo's true upright dimensions, rescales any active zoom so the framed
-// region stays visually stationary with zero jump, and triggers the next
-// directional prefetch pass.
+// photo's true upright dimensions and available camera profiles, rescales any
+// active zoom so the framed region stays visually stationary with zero jump,
+// and triggers the next directional prefetch pass.
 func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent bool) {
 	if frame.Image == nil {
 		return
@@ -557,6 +736,13 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent boo
 	}
 	newPic := viewport.Size{W: float64(fullW), H: float64(fullH)}
 	oldPic, hadSize := v.sizes[path]
+
+	if frame.Camera != "" {
+		v.rawPathCamera[path] = frame.Camera
+		if dir := filepath.Clean(filepath.Dir(path)); dir != "" {
+			v.rawFolderCamera[dir] = frame.Camera
+		}
+	}
 
 	if prev, ok := v.rawFrames[path]; ok {
 		v.rawBytes -= prev.bytes
@@ -573,7 +759,9 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent boo
 		fullWidth:  fullW,
 		fullHeight: fullH,
 		full:       frame.Full,
+		camera:     frame.Camera,
 		profile:    frame.Profile,
+		profiles:   frame.Profiles,
 	}
 	v.rawBytes += nbytes
 	v.touchRawFrame(path)

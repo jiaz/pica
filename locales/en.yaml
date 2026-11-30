@@ -25,6 +25,7 @@ menuZoomOut: Zoom Out
 menuPhoto: Photo
 menuRotateLeft: Rotate Left
 menuRotateRight: Rotate Right
+menuRawProfile: RAW Profile
 menuShowInFinder: Show in Finder
 menuShowInExplorer: Show in Explorer
 menuShowInFolder: Show in Folder
@@ -43,6 +44,7 @@ gridCount: "{count, plural, one {# photo} other {# photos}}"
 navLabel: Navigation and view
 toolbarLabel: Photo controls
 toolbarMore: Photo Actions
+toolbarProfile: RAW Profile
 toolbarPosition: "{current} / {total}"
 toolbarFit: Fit
 toolbarPercent: "{percent}%"
@@ -56,6 +58,7 @@ infoPixels: "{w} × {h} ({mp} MP)"
 infoPreviewPixels: "{w} × {h} (the camera's preview)"
 infoFormat: Format
 infoPairedFile: Paired file
+infoRawProfile: RAW profile
 infoColorProfile: Color profile
 infoCameraSection: CAMERA
 infoCamera: Camera
