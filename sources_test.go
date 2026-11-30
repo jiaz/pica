@@ -162,3 +162,60 @@ func TestSourcesDelaysGridUpgradeAndKeepsPreviewSeparate(t *testing.T) {
 		t.Fatalf("grid upgraded too soon after preview (%v, want >= 150ms for 250ms delay)", waited)
 	}
 }
+
+func TestSourcesSetActiveDirPurgesStaleFolderJobs(t *testing.T) {
+	root := t.TempDir()
+	dirA := filepath.Join(root, "folderA")
+	dirB := filepath.Join(root, "folderB")
+	if err := os.MkdirAll(dirA, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dirB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawBytes := exiftest.TIFFWithJPEG(buf.Bytes(), 1)
+	photoA := filepath.Join(dirA, "a.arw")
+	photoB := filepath.Join(dirB, "b.arw")
+	if err := os.WriteFile(photoA, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(photoB, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kA := sourceKey{photoA, sourceGrid}
+	kB := sourceKey{photoB, sourceGrid}
+	var s *sources
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = thumbcache.New(filepath.Join(root, "cache"), thumbcache.DefaultMaxBytes)
+		s.setActiveDir(dirA)
+		s.setHeroBusy(true)
+		s.watch(kA)
+		_, _ = s.gridSources(photoA)
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				s.changed.Get()
+				_, aKept := s.kept[kA]
+				_, bKept := s.kept[kB]
+				return fmt.Sprintf("a=%v b=%v pA=%v", aKept, bKept, s.pending[kA])
+			},
+		}
+	})
+
+	// Switch to dirB while kA is still watched and queued (simulating parked
+	// list cells from the old folder), then enqueue kB and release workers.
+	s.setActiveDir(dirB)
+	s.watch(kB)
+	_, _ = s.gridSources(photoB)
+	s.setHeroBusy(false)
+
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "a=false b=true pA=false"
+	})
+}

@@ -204,6 +204,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 					dir = filepath.Clean(abs)
 				}
 				v.openedDir, v.openedSubdirs = dir, f.Subdirs
+				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
 					v.dir.Set(dir)
@@ -239,9 +240,14 @@ func (v *viewer) openPath(path string, quiet bool) {
 
 // show shows the i-th photo of f, fitted.
 func (v *viewer) show(f *folder.Folder, i int) {
+	if f != nil {
+		v.src.setActiveDir(f.Dir)
+	}
 	// Pause background thumbnail workers synchronously before the reactive
 	// flush mounts new filmstrip cells so the hero photo gets the SMB pipe first.
-	if !v.gridShown.GetUntracked() && f != nil && i >= 0 && i < f.Len() {
+	if v.gridShown.GetUntracked() {
+		v.src.setHeroBusy(false)
+	} else if f != nil && i >= 0 && i < f.Len() {
 		p := f.Path(i)
 		if !v.loaded[p] && !v.broken[p] {
 			v.src.setHeroBusy(true)
@@ -300,6 +306,18 @@ func (v *viewer) window() []string {
 	}
 	i := v.index.Get()
 	v.changes.Get()
+	if v.gridShown.Get() {
+		// Keep already-decoded photos mounted under the grid so leaving grid
+		// with Escape is instant, without starting new full-res downloads or
+		// RAW decodes hidden behind the grid when switching folders.
+		var kept []string
+		for j := max(0, i-ahead); j <= min(f.Len()-1, i+ahead); j++ {
+			if p := f.Path(j); v.loaded[p] {
+				kept = append(kept, p)
+			}
+		}
+		return kept
+	}
 	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
 		if v.previous != "" && v.previous != p && v.loaded[v.previous] {
 			return []string{p, v.previous}
@@ -413,7 +431,7 @@ func (v *viewer) view() core.Node {
 					}},
 					core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
 				}},
-				core.Show{When: func() bool { return v.stripShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+				core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
 				core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
 				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
 				core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},

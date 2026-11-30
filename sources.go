@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -63,6 +64,7 @@ type sources struct {
 	// Worker-pool coordination (shared between engine and workers).
 	mu           sync.Mutex
 	cond         *sync.Cond
+	activeDir    string
 	heroBusy     bool
 	closed       bool
 	watched      map[sourceKey]int
@@ -111,6 +113,53 @@ func (s *sources) close() {
 	}
 	s.cond.Broadcast()
 	s.mu.Unlock()
+}
+
+// setActiveDir focuses background thumbnail work on dir, immediately
+// dropping any queued or parked-cell work from previously viewed folders so
+// switching folders in grid or filmstrip view never waits behind stale jobs.
+// Runs on the engine goroutine.
+func (s *sources) setActiveDir(dir string) {
+	if dir != "" {
+		dir = filepath.Clean(dir)
+	}
+	var dropped []sourceKey
+	s.mu.Lock()
+	if s.activeDir == dir {
+		s.mu.Unlock()
+		return
+	}
+	s.activeDir = dir
+	keepQueue := func(q []thumbJob) []thumbJob {
+		out := q[:0]
+		for _, job := range q {
+			if dir != "" && filepath.Clean(filepath.Dir(job.key.path)) == dir {
+				out = append(out, job)
+			} else {
+				delete(s.queued, job)
+				dropped = append(dropped, job.key)
+			}
+		}
+		clear(q[len(out):])
+		return out
+	}
+	s.fastQueue = keepQueue(s.fastQueue)
+	s.upgradeQueue = keepQueue(s.upgradeQueue)
+	for k := range s.watched {
+		if dir == "" || filepath.Clean(filepath.Dir(k.path)) != dir {
+			delete(s.watched, k)
+		}
+	}
+	s.deferUpgradesLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+	for _, k := range dropped {
+		delete(s.pending, k)
+	}
+}
+
+func (s *sources) matchesActiveDirLocked(path string) bool {
+	return s.activeDir == "" || filepath.Clean(filepath.Dir(path)) == s.activeDir
 }
 
 // setHeroBusy pauses starting new background thumbnail fetches while the
@@ -338,7 +387,7 @@ func (s *sources) thumbWorker() {
 				s.previews[k.path] = core.ImageSource{Data: res.Data}
 				s.changed.Update(func(n uint64) uint64 { return n + 1 })
 				s.mu.Lock()
-				stillWanted := !s.closed && s.watched[k] > 0
+				stillWanted := !s.closed && s.watched[k] > 0 && s.matchesActiveDirLocked(k.path)
 				s.mu.Unlock()
 				if stillWanted {
 					s.enqueueJob(thumbJob{key: k, upgrade: true})
@@ -374,11 +423,11 @@ func (s *sources) nextThumbJob() (thumbJob, bool) {
 			s.fastQueue[0] = thumbJob{}
 			s.fastQueue = s.fastQueue[1:]
 			delete(s.queued, job)
-			if s.watched[job.key] <= 0 {
+			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
 				j := job
 				s.cx.Post(func() {
 					s.mu.Lock()
-					stillWanted := !s.closed && s.watched[j.key] > 0
+					stillWanted := !s.closed && s.watched[j.key] > 0 && s.matchesActiveDirLocked(j.key.path)
 					s.mu.Unlock()
 					if stillWanted {
 						s.enqueueJob(j)
@@ -404,7 +453,7 @@ func (s *sources) nextThumbJob() (thumbJob, bool) {
 			s.upgradeQueue[0] = thumbJob{}
 			s.upgradeQueue = s.upgradeQueue[1:]
 			delete(s.queued, job)
-			if s.watched[job.key] <= 0 {
+			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
 				// Clear pending so if this cell scrolls back into view later,
 				// it can schedule its 512px upgrade again.
 				k := job.key

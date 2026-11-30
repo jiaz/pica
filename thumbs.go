@@ -238,11 +238,11 @@ func (v *viewer) photoCount() int {
 	return 0
 }
 
-// photoKey names row i by its photo, so a cell keeps its picture as rows
-// come and go around it.
+// photoKey names row i by its full path, so cells stay uniquely keyed across
+// folder switches and when rows come and go around them.
 func (v *viewer) photoKey(i int) any {
 	if f := v.folder.Get(); f != nil && i < f.Len() {
-		return f.Names[i]
+		return f.Path(i)
 	}
 	return i
 }
@@ -252,6 +252,12 @@ func (v *viewer) toggleGrid() {
 	if v.folder.GetUntracked() != nil {
 		v.gridShown.Set(!v.gridShown.GetUntracked())
 	}
+}
+
+// gridListKey rebuilds the grid's List when column count or active directory changes.
+type gridListKey struct {
+	cols int
+	dir  string
 }
 
 // columns is how many cells of at least gridThumb fit across width.
@@ -271,7 +277,10 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 	side := core.NewMemo(cx, func() core.Points {
 		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - 8)
 	})
-	cx.Effect(func() { list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false) })
+	cx.Effect(func() {
+		v.folder.Get()
+		list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false)
+	})
 	move := func(d func(cols int) int) func() {
 		return func() { v.goTo(v.index.GetUntracked() + d(cols.Get())) }
 	}
@@ -297,40 +306,44 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 				Background: ui.ColorsOf(cx).Background()}
 		},
 		Children: []core.Node{
-			// A list's columns are fixed: build it again for a width that
-			// fits another number of them.
-			core.Each(func() []int { return []int{cols.Get()} }, func(n int) int { return n }, func(cx *core.Scope, n func() int, _ func() int) core.Node {
-				return core.List{
-					Ref:                list,
-					NumColumns:         n(),
-					Count:              v.photoCount,
-					Key:                v.photoKey,
-					EstimatedSize:      side.GetUntracked() + 8 + gridGap,
-					Gap:                gridGap,
-					ColumnGap:          gridGap,
-					InitialScrollIndex: v.index.GetUntracked(),
-					StyleFunc: func() core.Style {
-						top := core.Points(64)
-						if v.usesWindowsTitleBar(cx) {
-							top = gridGap
-						}
-						return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
-					},
-					Row: func(cx *core.Scope, r core.ListRow) core.Node {
-						return core.View{
-							Role: core.RoleButton,
-							OnPress: func(e core.PressEvent) {
-								v.goTo(r.Index())
-								if e.Clicks >= 2 {
-									v.gridShown.Set(false)
-								}
-							},
-							StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-							Children:  []core.Node{v.thumbnail(cx, r.Index, side.Get, sourceGrid)},
-						}
-					},
-				}
-			}),
+			// Rebuild the list when the column count or active folder changes
+			// so switching folders starts cleanly at scroll offset 0 and runs
+			// cleanup on every cell of the previous folder.
+			core.Each(
+				func() []gridListKey { return []gridListKey{{cols: cols.Get(), dir: v.dir.Get()}} },
+				func(k gridListKey) gridListKey { return k },
+				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {
+					return core.List{
+						Ref:                list,
+						NumColumns:         k().cols,
+						Count:              v.photoCount,
+						Key:                v.photoKey,
+						EstimatedSize:      side.GetUntracked() + 8 + gridGap,
+						Gap:                gridGap,
+						ColumnGap:          gridGap,
+						InitialScrollIndex: v.index.GetUntracked(),
+						StyleFunc: func() core.Style {
+							top := core.Points(64)
+							if v.usesWindowsTitleBar(cx) {
+								top = gridGap
+							}
+							return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
+						},
+						Row: func(cx *core.Scope, r core.ListRow) core.Node {
+							return core.View{
+								Role: core.RoleButton,
+								OnPress: func(e core.PressEvent) {
+									v.goTo(r.Index())
+									if e.Clicks >= 2 {
+										v.gridShown.Set(false)
+									}
+								},
+								StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
+								Children:  []core.Node{v.thumbnail(cx, r.Index, side.Get, sourceGrid)},
+							}
+						},
+					}
+				}),
 		},
 	}
 }
