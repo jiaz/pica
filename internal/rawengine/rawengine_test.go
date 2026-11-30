@@ -1,10 +1,12 @@
 package rawengine
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestIsRAW(t *testing.T) {
@@ -73,9 +75,33 @@ func TestNativeEngineOptionalSmoke(t *testing.T) {
 	if f1.FullWidth <= 0 || f1.FullHeight <= 0 {
 		t.Fatalf("invalid full dimensions: %dx%d", f1.FullWidth, f1.FullHeight)
 	}
-	t.Logf("%s -> fit=%dx%d full=%dx%d isFull=%v gpu=%v profile=%q",
-		filepath.Base(sample), f1.Image.Rect.Dx(), f1.Image.Rect.Dy(),
-		f1.FullWidth, f1.FullHeight, f1.Full, f1.OnGPU, f1.Profile)
+	t.Logf("%s (%s) -> fit=%dx%d full=%dx%d isFull=%v gpu=%v profile=%q (%d profiles: %v)",
+		filepath.Base(sample), f1.Camera, f1.Image.Rect.Dx(), f1.Image.Rect.Dy(),
+		f1.FullWidth, f1.FullHeight, f1.Full, f1.OnGPU, f1.Profile, len(f1.Profiles), f1.Profiles)
+
+	if len(f1.Profiles) > 1 {
+		alt := ""
+		for _, p := range f1.Profiles {
+			if p.Name != f1.Profile {
+				alt = p.Name
+				break
+			}
+		}
+		if alt != "" {
+			t0 := time.Now()
+			f2, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200, Profile: alt})
+			if err != nil {
+				t.Fatalf("switch profile %q failed: %v", alt, err)
+			}
+			if f2.Profile != alt {
+				t.Fatalf("active profile = %q, want %q", f2.Profile, alt)
+			}
+			if bytes.Equal(f1.Image.Pix, f2.Image.Pix) {
+				t.Fatalf("switching profile from %q to %q produced identical pixels", f1.Profile, alt)
+			}
+			t.Logf("switched %q -> %q in %v (gpu=%v)", f1.Profile, f2.Profile, time.Since(t0).Round(time.Millisecond), f2.OnGPU)
+		}
+	}
 
 	e.Evict("")
 }

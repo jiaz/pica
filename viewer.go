@@ -113,6 +113,11 @@ type viewer struct {
 	rawSignals          map[string]*core.Signal[uint64]
 	rawSync             *core.Signal[uint64]
 	rawHeroBusy         *core.Signal[bool]
+	rawCameraProfiles   *core.Persisted[string] // JSON map[camera]profile persisted between runs
+	rawCameraPref       map[string]string
+	rawPathCamera       map[string]string
+	rawFolderCamera     map[string]string
+	rawProfileOf        map[string]string
 	rawVersion          uint64
 	rawStop             func() bool
 	rawTimerGen         uint64
@@ -158,6 +163,7 @@ type viewer struct {
 	toolbarHover    *core.Signal[bool]
 	navHover        *core.Signal[bool]
 	toolbarMenuOpen *core.Signal[bool]
+	profileMenuOpen *core.Signal[bool]
 	navMenuOpen     *core.Signal[bool]
 	appMenuOpen     *core.Signal[bool]
 	contextMenuOpen *core.Signal[bool]
@@ -205,6 +211,7 @@ func newViewer(cx *core.Scope) *viewer {
 		toolbarHover:    core.NewSignal(cx, false),
 		navHover:        core.NewSignal(cx, false),
 		toolbarMenuOpen: core.NewSignal(cx, false),
+		profileMenuOpen: core.NewSignal(cx, false),
 		navMenuOpen:     core.NewSignal(cx, false),
 		appMenuOpen:     core.NewSignal(cx, false),
 		contextMenuOpen: core.NewSignal(cx, false),
@@ -448,7 +455,7 @@ func (v *viewer) show(raw *folder.Folder, i int) {
 		v.src.setHeroBusy(false)
 	} else if f != nil && idx >= 0 && idx < f.Len() {
 		p := f.Path(idx)
-		if !v.loaded[p] && !v.broken[p] {
+		if !v.isLoaded(p) && !v.broken[p] {
 			v.src.setHeroBusy(true)
 		}
 	}
@@ -539,26 +546,26 @@ func (v *viewer) window() []string {
 		// RAW decodes hidden behind the grid when switching folders.
 		var kept []string
 		for j := lo; j <= hi; j++ {
-			if p := f.Path(j); v.loaded[p] {
+			if p := f.Path(j); v.isLoaded(p) {
 				kept = append(kept, p)
 			}
 		}
 		return kept
 	}
-	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
+	if p := f.Path(i); !v.isLoaded(p) && !v.broken[p] {
 		deferHero := v.scrubbing.Get()
 		paths := make([]string, 0, hi-lo+2)
 		prevInWindow := false
 		for j := lo; j <= hi; j++ {
 			q := f.Path(j)
-			if (!deferHero && q == p) || v.loaded[q] {
+			if (!deferHero && q == p) || v.isLoaded(q) {
 				paths = append(paths, q)
 				if q == v.previous {
 					prevInWindow = true
 				}
 			}
 		}
-		if !prevInWindow && v.previous != "" && v.previous != p && v.loaded[v.previous] {
+		if !prevInWindow && v.previous != "" && v.previous != p && v.isLoaded(v.previous) {
 			paths = append(paths, v.previous)
 		}
 		return paths
@@ -579,7 +586,7 @@ func (v *viewer) armScrubSettle() {
 		v.scrubStop = nil
 		v.fastSteps = 0
 		if !v.gridShown.GetUntracked() {
-			if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
+			if p := v.currentUntracked(); p != "" && !v.isLoaded(p) && !v.broken[p] {
 				if _, ok := v.src.cachedThumb(p); ok {
 					// Keep the scrubbed photo's thumbnail steady until full-res
 					// loads instead of flipping back to an old pre-scrub photo.
@@ -613,7 +620,7 @@ func (v *viewer) closeGrid() {
 	}
 	v.fastSteps = 0
 	v.cancelScrubSettle()
-	if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
+	if p := v.currentUntracked(); p != "" && !v.isLoaded(p) && !v.broken[p] {
 		v.previous = ""
 		v.src.setHeroBusy(true)
 	}
@@ -636,7 +643,7 @@ func (v *viewer) goTo(i int) {
 	now := time.Now()
 	if !v.gridShown.GetUntracked() {
 		p := f.Path(next)
-		unloaded := !v.loaded[p] && !v.broken[p]
+		unloaded := !v.isLoaded(p) && !v.broken[p]
 		fast := !v.lastStep.IsZero() && now.Sub(v.lastStep) < stripAnimateMinGap
 		if fast && unloaded {
 			v.fastSteps++
@@ -673,15 +680,29 @@ func (v *viewer) goTo(i int) {
 	})
 }
 
+// isLoaded reports whether path has a ready picture to show — either from its
+// platform ImageView OnLoad or from a developed RAW pixel frame in memory
+// (NSGo paints ImageSource{Pixels} synchronously without firing OnLoad).
+func (v *viewer) isLoaded(path string) bool {
+	if path == "" {
+		return false
+	}
+	if v.loaded[path] {
+		return true
+	}
+	rr, ok := v.rawFrames[path]
+	return ok && rr.src.Pixels != nil
+}
+
 // shown returns the photo on screen: the current one once it shows its
 // picture or can't, else the one that showed before it, if it still shows.
 func (v *viewer) shown() string {
 	p := v.current()
 	v.changes.Get()
-	if p == "" || v.loaded[p] || v.broken[p] {
+	if p == "" || v.isLoaded(p) || v.broken[p] {
 		return p
 	}
-	if v.loaded[v.previous] {
+	if v.isLoaded(v.previous) {
 		return v.previous
 	}
 	return p
@@ -824,10 +845,10 @@ func (v *viewer) hasStagePlaceholder() bool {
 	}
 	p := v.current()
 	v.changes.Get()
-	if p == "" || v.loaded[p] || v.broken[p] {
+	if p == "" || v.isLoaded(p) || v.broken[p] {
 		return false
 	}
-	if !v.scrubbing.Get() && v.previous != "" && v.loaded[v.previous] {
+	if !v.scrubbing.Get() && v.previous != "" && v.isLoaded(v.previous) {
 		return false
 	}
 	_, ok := v.src.cachedThumb(p)
@@ -891,7 +912,7 @@ func (v *viewer) syncHeroPriority() {
 	p := v.current()
 	v.changes.Get()
 	rawBusy := v.rawHeroBusy != nil && v.rawHeroBusy.Get()
-	v.src.setHeroBusy((p != "" && !v.loaded[p] && !v.broken[p]) || rawBusy)
+	v.src.setHeroBusy((p != "" && !v.isLoaded(p) && !v.broken[p]) || rawBusy)
 }
 
 // photo is one photo of the window, mounted at once so the platform starts

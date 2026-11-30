@@ -26,6 +26,8 @@ type fakeRawEngine struct {
 	blockOn  string // when non-empty, only block Render for this basename
 	fullW    int
 	fullH    int
+	camera   string
+	profiles []rawengine.ProfileOption
 }
 
 func (f *fakeRawEngine) Available() bool { return true }
@@ -46,6 +48,8 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 		blk = nil
 	}
 	fw, fh := f.fullW, f.fullH
+	cam := f.camera
+	profs := append([]rawengine.ProfileOption(nil), f.profiles...)
 	f.mu.Unlock()
 
 	if blk != nil {
@@ -74,12 +78,22 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	img.SetRGBA(0, 0, color.RGBA{R: 180, G: 120, B: 60, A: 255})
+	activeProfile := req.Profile
+	if activeProfile == "" {
+		if len(profs) > 0 {
+			activeProfile = profs[0].Name
+		} else {
+			activeProfile = "RAWmakase Color"
+		}
+	}
 	return rawengine.Frame{
 		Image:      img,
 		FullWidth:  fw,
 		FullHeight: fh,
 		Full:       req.Full,
-		Profile:    "RAWmakase Color",
+		Camera:     cam,
+		Profile:    activeProfile,
+		Profiles:   profs,
 		OnGPU:      true,
 	}, nil
 }
@@ -339,6 +353,168 @@ func TestRawZoomCancelsPrefetch(t *testing.T) {
 	}
 }
 
+func TestRawProfileSwitchingAndPersistence(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless RAW profile switching test")
+	}
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "RAWmakase Color", Group: rawengine.ProfileBuiltin},
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := t.TempDir()
+	aPath := filepath.Join(dir, "a.arw")
+	bPath := filepath.Join(dir, "b.arw")
+	cPath := filepath.Join(dir, "c.png")
+	for _, p := range []string{aPath, bPath, cPath} {
+		if err := os.WriteFile(p, []byte("fake"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 650))
+	app.ImageSizes = map[string]core.Size{
+		fileURL(aPath): {Width: 1616, Height: 1080},
+		fileURL(bPath): {Width: 1616, Height: 1080},
+		fileURL(cPath): {Width: 800, Height: 600},
+	}
+	app.DropFiles("id:stage", fileURL(aPath))
+	shown(t, app, "a.arw")
+
+	// Wait for Stage 1 RAW render and verify profile picker & Info panel show default profile.
+	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	app.Key("i")
+	app.WaitFor("id:info", time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
+		return strings.Contains(strings.Join(app.Texts(), "\n"), "RAWmakase Color")
+	})
+
+	// Press 'p' to open the RAW Profile menu and pick "Camera FL".
+	app.Key("p")
+	app.WaitFor("id:profile:Camera FL", time.Second)
+	app.Press("id:profile:Camera FL")
+
+	// Current photo immediately re-renders with Camera FL and updates UI.
+	app.WaitUntil(2*time.Second, func() bool {
+		txt := strings.Join(app.Texts(), "\n")
+		return strings.Contains(txt, "Camera FL")
+	})
+
+	// Stepping to b.arw (same camera) renders with the remembered Camera FL profile.
+	app.Key("right")
+	app.WaitUntil(2*time.Second, func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, r := range fake.requests {
+			if filepath.Base(r.Path) == "b.arw" && r.Profile == "Camera FL" {
+				return true
+			}
+		}
+		return false
+	})
+
+	// Stepping to non-RAW c.png hides the RAW profile picker.
+	app.Key("right")
+	shown(t, app, "c.png")
+	app.WaitUntil(2*time.Second, func() bool {
+		return !app.Exists("id:toolbar-profile")
+	})
+}
+
+func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless RAW profile focus and LRU remount regression test")
+	}
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+			{Name: "Camera VV", Group: rawengine.ProfileCamera},
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := t.TempDir()
+	names := []string{"a.arw", "b.arw", "c.arw", "d.arw", "e.arw"}
+	paths := make([]string, len(names))
+	for i, n := range names {
+		p := filepath.Join(dir, n)
+		if err := os.WriteFile(p, []byte("fake raw"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths[i] = p
+	}
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 650), nsgotest.Idiom(core.IdiomDesktop))
+	app.ImageSizes = map[string]core.Size{}
+	for _, p := range paths {
+		app.ImageSizes[fileURL(p)] = core.Size{Width: 1616, Height: 1080}
+	}
+	app.DropFiles("id:stage", fileURL(paths[0]))
+	shown(t, app, "a.arw")
+	app.WaitFor("id:toolbar-profile", 2*time.Second)
+
+	// Open Profile menu by clicking the toolbar trigger button (which focuses it
+	// inside base.Toolbar) and pick "Camera FL".
+	app.Hover("id:stage")
+	app.Press("id:toolbar-profile")
+	app.WaitFor("id:profile:Camera FL", time.Second)
+	app.Press("id:profile:Camera FL")
+	app.WaitUntil(2*time.Second, func() bool {
+		return strings.Contains(strings.Join(app.Texts(), "\n"), "Camera FL")
+	})
+
+	// Immediately pressing Right must step to b.arw (not get captured by
+	// base.Toolbar roving focus) and display b.arw visibly.
+	app.Key("right")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Exists("id:photo:b.arw") && app.Find("id:photo:b.arw").Style.Opacity == 1
+	})
+
+	// Step right through c, d, e so a.arw unmounts from v.window() (deleting
+	// v.loaded[a.arw]) while remaining in the 96 MiB rawFrames LRU.
+	for _, n := range []string{"c.arw", "d.arw", "e.arw"} {
+		app.Key("right")
+		app.WaitUntil(2*time.Second, func() bool {
+			return app.Exists("id:photo:"+n) && app.Find("id:photo:"+n).Style.Opacity == 1
+		})
+	}
+
+	// Step all the way back to a.arw WITHOUT firing OnLoad (matching NSGo's
+	// synchronous ImageSource{Pixels} path): a.arw must show immediately at
+	// Opacity == 1 rather than staying stuck on the previous photo.
+	for _, n := range []string{"d.arw", "c.arw", "b.arw", "a.arw"} {
+		app.Key("left")
+		app.WaitUntil(2*time.Second, func() bool {
+			return app.Exists("id:photo:"+n) && app.Find("id:photo:"+n).Style.Opacity == 1
+		})
+	}
+}
+
 // TestRealRawProgressiveOnMac opens a real folder of camera RAW files in a
 // native macOS window when PICA_RAW_TEST_DIR is set, verifying Stage 0 ->
 // Stage 1 progressive RAW rendering and 100% zoom with libpica_raw.dylib.
@@ -390,6 +566,27 @@ func TestRealRawProgressiveOnMac(t *testing.T) {
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
 		app.Screenshot("raw-fit-" + stem)
 		if idx == len(files)-1 {
+			// Verify RAW profile menu opens and switching profile re-renders in place.
+			if app.Exists("id:toolbar-profile") {
+				app.Key("p")
+				app.Settle()
+				time.Sleep(150 * time.Millisecond)
+				app.Settle()
+				app.Screenshot("raw-profile-menu-" + stem)
+				for _, candidate := range []string{"Camera FL", "Camera VV", "Adobe Vivid", "RAWmakase Standard"} {
+					if app.Exists("id:profile:" + candidate) {
+						tSwitch := time.Now()
+						app.Press("id:profile:" + candidate)
+						app.WaitUntil(3*time.Second, func() bool {
+							return strings.Contains(strings.Join(app.Texts(), "\n"), candidate)
+						})
+						t.Logf("switched %s to %q in %v", name, candidate, time.Since(tSwitch).Round(time.Millisecond))
+						app.Settle()
+						app.Screenshot("raw-profile-switched-" + stem)
+						break
+					}
+				}
+			}
 			// Verify 100% zoom refinement on the last photo (e.g. Sony ARW).
 			app.Key("1")
 			app.Settle()

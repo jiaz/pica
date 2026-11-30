@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -15,8 +16,8 @@ import (
 )
 
 const (
-	expectedABIVersion = 1
-	engineBuildID      = "pica-raw-ffi-1"
+	expectedABIVersion = 2
+	engineBuildID      = "pica-raw-ffi-2"
 )
 
 type cPhotoInfo struct {
@@ -39,23 +40,28 @@ type cFrame struct {
 }
 
 type ffiFuncs struct {
-	abiVersion    func() uint32
-	lastError     func(buf *byte, cap uintptr) uintptr
-	ctxNew        func(cacheDir, dataDirs, buildID string) uintptr
-	ctxFree       func(ctx uintptr)
-	cancelNew     func() uintptr
-	cancelTrigger func(cancel uintptr)
-	cancelFree    func(cancel uintptr)
-	open          func(ctx uintptr, path string, cancel uintptr, outInfo *cPhotoInfo) uintptr
-	photoProfile  func(photo uintptr, buf *byte, cap uintptr) uintptr
-	photoFree     func(photo uintptr)
-	decode        func(photo uintptr, full uint8, cancel uintptr) uintptr
-	imageFree     func(img uintptr)
-	rendererNew   func(ctx uintptr) uintptr
-	rendererFree  func(r uintptr)
-	renderFit     func(r, photo, img uintptr, maxEdge uint32, cancel uintptr, out *cFrame) int32
-	renderRegion  func(r, photo, img uintptr, x, y, w, h uint32, cancel uintptr, out *cFrame) int32
-	frameFree     func(f *cFrame)
+	abiVersion        func() uint32
+	lastError         func(buf *byte, cap uintptr) uintptr
+	ctxNew            func(cacheDir, dataDirs, buildID string) uintptr
+	ctxFree           func(ctx uintptr)
+	cancelNew         func() uintptr
+	cancelTrigger     func(cancel uintptr)
+	cancelFree        func(cancel uintptr)
+	open              func(ctx uintptr, path string, cancel uintptr, outInfo *cPhotoInfo) uintptr
+	photoCamera       func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoProfile      func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoProfileCount func(photo uintptr) uint32
+	photoProfileName  func(photo uintptr, idx uint32, buf *byte, cap uintptr) uintptr
+	photoProfileGroup func(photo uintptr, idx uint32) uint8
+	photoSetProfile   func(photo uintptr, name string) int32
+	photoFree         func(photo uintptr)
+	decode            func(photo uintptr, full uint8, cancel uintptr) uintptr
+	imageFree         func(img uintptr)
+	rendererNew       func(ctx uintptr) uintptr
+	rendererFree      func(r uintptr)
+	renderFit         func(r, photo, img uintptr, maxEdge uint32, cancel uintptr, out *cFrame) int32
+	renderRegion      func(r, photo, img uintptr, x, y, w, h uint32, cancel uintptr, out *cFrame) int32
+	frameFree         func(f *cFrame)
 }
 
 var (
@@ -129,7 +135,12 @@ func loadNativeLib() (*ffiFuncs, error) {
 		purego.RegisterLibFunc(&f.cancelTrigger, h, "pica_raw_cancel_trigger")
 		purego.RegisterLibFunc(&f.cancelFree, h, "pica_raw_cancel_free")
 		purego.RegisterLibFunc(&f.open, h, "pica_raw_open")
+		purego.RegisterLibFunc(&f.photoCamera, h, "pica_raw_photo_camera")
 		purego.RegisterLibFunc(&f.photoProfile, h, "pica_raw_photo_profile")
+		purego.RegisterLibFunc(&f.photoProfileCount, h, "pica_raw_photo_profile_count")
+		purego.RegisterLibFunc(&f.photoProfileName, h, "pica_raw_photo_profile_name")
+		purego.RegisterLibFunc(&f.photoProfileGroup, h, "pica_raw_photo_profile_group")
+		purego.RegisterLibFunc(&f.photoSetProfile, h, "pica_raw_photo_set_profile")
 		purego.RegisterLibFunc(&f.photoFree, h, "pica_raw_photo_free")
 		purego.RegisterLibFunc(&f.decode, h, "pica_raw_decode")
 		purego.RegisterLibFunc(&f.imageFree, h, "pica_raw_image_free")
@@ -161,15 +172,18 @@ type NativeEngine struct {
 	ctx      uintptr
 	renderer uintptr
 
-	activePath    string
-	activePhoto   uintptr
-	activeProfile string
-	activeHalf    uintptr
-	activeFull    uintptr
-	activeFullW   int
-	activeFullH   int
-	activeRawW    int
-	activeRawH    int
+	activePath           string
+	activePhoto          uintptr
+	activeCamera         string
+	activeProfile        string
+	activeDefaultProfile string
+	activeProfiles       []ProfileOption
+	activeHalf           uintptr
+	activeFull           uintptr
+	activeFullW          int
+	activeFullH          int
+	activeRawW           int
+	activeRawH           int
 }
 
 // NewNative returns a NativeEngine that lazily initializes the shared library
@@ -265,7 +279,10 @@ func (e *NativeEngine) clearActiveLocked(f *ffiFuncs) {
 		e.activePhoto = 0
 	}
 	e.activePath = ""
+	e.activeCamera = ""
 	e.activeProfile = ""
+	e.activeDefaultProfile = ""
+	e.activeProfiles = nil
 	e.activeFullW = 0
 	e.activeFullH = 0
 	e.activeRawW = 0
@@ -370,12 +387,50 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 			return Frame{}, fmt.Errorf("rawengine: open %s: %s", filepath.Base(req.Path), f.errString())
 		}
 		pbuf := make([]byte, 256)
+		cn := f.photoCamera(photo, &pbuf[0], uintptr(len(pbuf)))
+		cameraName := string(pbuf[:cn])
 		pn := f.photoProfile(photo, &pbuf[0], uintptr(len(pbuf)))
+		defaultProfile := string(pbuf[:pn])
+
+		count := f.photoProfileCount(photo)
+		profiles := make([]ProfileOption, 0, count)
+		for idx := uint32(0); idx < count; idx++ {
+			n := f.photoProfileName(photo, idx, &pbuf[0], uintptr(len(pbuf)))
+			if n == 0 {
+				continue
+			}
+			profiles = append(profiles, ProfileOption{
+				Name:  string(pbuf[:n]),
+				Group: ProfileGroup(f.photoProfileGroup(photo, idx)),
+			})
+		}
+
 		e.activePath = req.Path
 		e.activePhoto = photo
-		e.activeProfile = string(pbuf[:pn])
+		e.activeCamera = cameraName
+		e.activeProfile = defaultProfile
+		e.activeDefaultProfile = defaultProfile
+		e.activeProfiles = profiles
 		e.activeRawW = int(info.RawWidth)
 		e.activeRawH = int(info.RawHeight)
+	}
+
+	wantProfile := req.Profile
+	if wantProfile == "" {
+		wantProfile = e.activeDefaultProfile
+	}
+	if wantProfile != e.activeProfile {
+		rc := f.photoSetProfile(e.activePhoto, req.Profile)
+		if rc != 0 && req.Profile != "" {
+			// Requested profile isn't available for this photo (e.g. from another
+			// camera or uninstalled .dcp); fall back cleanly to the photo's default.
+			rc = f.photoSetProfile(e.activePhoto, "")
+		}
+		if rc == 0 {
+			pbuf := make([]byte, 256)
+			pn := f.photoProfile(e.activePhoto, &pbuf[0], uintptr(len(pbuf)))
+			e.activeProfile = string(pbuf[:pn])
+		}
 	}
 
 	// Use Decode::Half for Stage 1 Fit across all RAW formats: Bayer RAWs skip
@@ -462,7 +517,9 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		FullWidth:  e.activeFullW,
 		FullHeight: e.activeFullH,
 		Full:       isFull,
+		Camera:     e.activeCamera,
 		Profile:    e.activeProfile,
+		Profiles:   slices.Clone(e.activeProfiles),
 		OnGPU:      cf.OnGPU != 0,
 	}, nil
 }

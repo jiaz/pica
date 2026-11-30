@@ -185,6 +185,7 @@ func (v *viewer) bindActionKeys() {
 		"【":             func() { v.rotate(-1) },
 		"】":             func() { v.rotate(1) },
 		"f":             v.toggleFullScreen,
+		"p":             v.toggleProfileMenu,
 		"escape":        v.escape,
 		"mod+backspace": v.trash,
 		"mod+c":         v.copyPhoto,
@@ -217,13 +218,37 @@ func (v *viewer) revealLabel(tr locales.Messages) string {
 
 // photoMenu is the Photo menu: what acts on the current photo.
 func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
-	none := v.current() == ""
-	return []desktop.MenuItem{
+	p := v.current()
+	none := p == ""
+	items := []desktop.MenuItem{
 		{Label: tr.MenuRotateLeft(), Shortcut: "[", Disabled: none, OnSelect: func() { v.rotate(-1) }},
 		{Label: tr.MenuRotateRight(), Shortcut: "]", Disabled: none, OnSelect: func() { v.rotate(1) }},
-		{Separator: true},
-		{Label: tr.MenuShowInfo(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), OnSelect: v.toggleInfo},
-		{Label: v.revealLabel(tr), Disabled: none, OnSelect: v.reveal},
-		{Label: tr.MenuTrash(), Shortcut: "mod+backspace", Disabled: none, OnSelect: v.trash},
 	}
+	if opts := v.rawProfiles(p); len(opts) > 1 {
+		active := v.rawProfileName(p)
+		sub := make([]desktop.MenuItem, 0, len(opts)+3)
+		for i, opt := range opts {
+			if i > 0 && opt.Group != opts[i-1].Group {
+				sub = append(sub, desktop.MenuItem{Separator: true})
+			}
+			name := opt.Name
+			sub = append(sub, desktop.MenuItem{
+				Label:     name,
+				Checkable: true,
+				Checked:   name == active,
+				OnSelect:  func() { v.setRawProfile(name) },
+			})
+		}
+		items = append(items,
+			desktop.MenuItem{Separator: true},
+			desktop.MenuItem{Label: tr.MenuRawProfile(), Items: sub},
+		)
+	}
+	items = append(items,
+		desktop.MenuItem{Separator: true},
+		desktop.MenuItem{Label: tr.MenuShowInfo(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), OnSelect: v.toggleInfo},
+		desktop.MenuItem{Label: v.revealLabel(tr), Disabled: none, OnSelect: v.reveal},
+		desktop.MenuItem{Label: tr.MenuTrash(), Shortcut: "mod+backspace", Disabled: none, OnSelect: v.trash},
+	)
+	return items
 }

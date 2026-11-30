@@ -114,6 +114,7 @@ const (
 	textMenuPhoto
 	textMenuRotateLeft
 	textMenuRotateRight
+	textMenuRawProfile
 	textMenuShowInFinder
 	textMenuShowInExplorer
 	textMenuShowInFolder
@@ -131,6 +132,7 @@ const (
 	textNavLabel
 	textToolbarLabel
 	textToolbarMore
+	textToolbarProfile
 	textToolbarFit
 	textInfoFile
 	textInfoFolder
@@ -138,6 +140,7 @@ const (
 	textInfoDimensions
 	textInfoFormat
 	textInfoPairedFile
+	textInfoRawProfile
 	textInfoColorProfile
 	textInfoCameraSection
 	textInfoCamera
@@ -239,6 +242,7 @@ var keyOfText = [numTexts]string{
 	"menuPhoto",
 	"menuRotateLeft",
 	"menuRotateRight",
+	"menuRawProfile",
 	"menuShowInFinder",
 	"menuShowInExplorer",
 	"menuShowInFolder",
@@ -256,6 +260,7 @@ var keyOfText = [numTexts]string{
 	"navLabel",
 	"toolbarLabel",
 	"toolbarMore",
+	"toolbarProfile",
 	"toolbarFit",
 	"infoFile",
 	"infoFolder",
@@ -263,6 +268,7 @@ var keyOfText = [numTexts]string{
 	"infoDimensions",
 	"infoFormat",
 	"infoPairedFile",
+	"infoRawProfile",
 	"infoColorProfile",
 	"infoCameraSection",
 	"infoCamera",
@@ -362,6 +368,7 @@ var textsEn = i18n.NewTexts(""+
 	"Photo"+
 	"Rotate Left"+
 	"Rotate Right"+
+	"RAW Profile"+
 	"Show in Finder"+
 	"Show in Explorer"+
 	"Show in Folder"+
@@ -379,6 +386,7 @@ var textsEn = i18n.NewTexts(""+
 	"Navigation and view"+
 	"Photo controls"+
 	"Photo Actions"+
+	"RAW Profile"+
 	"Fit"+
 	"FILE"+
 	"Folder"+
@@ -386,6 +394,7 @@ var textsEn = i18n.NewTexts(""+
 	"Dimensions"+
 	"Format"+
 	"Paired file"+
+	"RAW profile"+
 	"Color profile"+
 	"CAMERA"+
 	"Camera"+
@@ -482,6 +491,7 @@ var textsEn = i18n.NewTexts(""+
 		5,
 		11,
 		12,
+		11,
 		14,
 		16,
 		14,
@@ -499,12 +509,14 @@ var textsEn = i18n.NewTexts(""+
 		19,
 		14,
 		13,
+		11,
 		3,
 		4,
 		6,
 		4,
 		10,
 		6,
+		11,
 		11,
 		13,
 		6,
@@ -922,6 +934,13 @@ func MenuRotateRight(cx *core.Scope) string { return For(cx).MenuRotateRight() }
 // MenuRotateRight is the package's MenuRotateRight in the language of msgs.
 func (msgs Messages) MenuRotateRight() string { return msgs.text(textMenuRotateRight) }
 
+// MenuRawProfile says "RAW Profile"
+// in the language the app shows under cx.
+func MenuRawProfile(cx *core.Scope) string { return For(cx).MenuRawProfile() }
+
+// MenuRawProfile is the package's MenuRawProfile in the language of msgs.
+func (msgs Messages) MenuRawProfile() string { return msgs.text(textMenuRawProfile) }
+
 // MenuShowInFinder says "Show in Finder"
 // in the language the app shows under cx.
 func MenuShowInFinder(cx *core.Scope) string { return For(cx).MenuShowInFinder() }
@@ -1069,6 +1088,13 @@ func ToolbarMore(cx *core.Scope) string { return For(cx).ToolbarMore() }
 
 // ToolbarMore is the package's ToolbarMore in the language of msgs.
 func (msgs Messages) ToolbarMore() string { return msgs.text(textToolbarMore) }
+
+// ToolbarProfile says "RAW Profile"
+// in the language the app shows under cx.
+func ToolbarProfile(cx *core.Scope) string { return For(cx).ToolbarProfile() }
+
+// ToolbarProfile is the package's ToolbarProfile in the language of msgs.
+func (msgs Messages) ToolbarProfile() string { return msgs.text(textToolbarProfile) }
 
 // ToolbarPosition says "{current} / {total}"
 // in the language the app shows under cx.
@@ -1226,6 +1252,13 @@ func InfoPairedFile(cx *core.Scope) string { return For(cx).InfoPairedFile() }
 
 // InfoPairedFile is the package's InfoPairedFile in the language of msgs.
 func (msgs Messages) InfoPairedFile() string { return msgs.text(textInfoPairedFile) }
+
+// InfoRawProfile says "RAW profile"
+// in the language the app shows under cx.
+func InfoRawProfile(cx *core.Scope) string { return For(cx).InfoRawProfile() }
+
+// InfoRawProfile is the package's InfoRawProfile in the language of msgs.
+func (msgs Messages) InfoRawProfile() string { return msgs.text(textInfoRawProfile) }
 
 // InfoColorProfile says "Color profile"
 // in the language the app shows under cx.

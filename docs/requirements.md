@@ -40,17 +40,23 @@ color management for free.
   while delivering full Lightroom-style RAW rendering:
   1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
      at once so cold launches and rapid arrow-key stepping never wait for demosaicing.
-  2. **Viewport-resolution RAW upgrade + directional prefetch**: on deliberate opens or settled
-     steps (deferring briefly only during rapid stepping, and never during scrubbing),
-     `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library and
-     `purego`, with Metal/DX12/Vulkan GPU acceleration) develops the RAW using fast half-size mosaic
-     decoding (auto-detecting full-resolution linear DNGs such as Apple ProRAW) at the photo's exact
-     fitted display size (capped at 2560 px) with Adobe-calibrated baseline exposure, per-unit white
-     balance, and `RAWmakase Color` (or user-installed `.dcp` camera profiles). Background thumbnail
+  2. **Viewport-resolution RAW upgrade, camera profile switching & directional prefetch**: on
+     deliberate opens or settled steps (deferring briefly only during rapid stepping, and never
+     during scrubbing), `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt
+     `libpica_raw` shared library and `purego`, with Metal/DX12/Vulkan GPU acceleration) develops
+     the RAW using fast half-size mosaic decoding (auto-detecting full-resolution linear DNGs such
+     as Apple ProRAW) at the photo's exact fitted display size (capped at 2560 px) with
+     Adobe-calibrated baseline exposure, per-unit white balance, and Lightroom-compatible camera
+     profiles (built-in `RAWmakase Color`/`Standard`, embedded DNG profiles, user-installed
+     `.dcp`/`.xmp` profiles in Pica's `camera-profiles` folder, plus auto-discovered local Adobe
+     Camera Raw `Adobe Raw` and `Camera Matching` profiles when installed). Background thumbnail
      workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
-     full-resolution dimensions. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in a
-     bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
+     full-resolution dimensions. When a RAW has multiple profiles, a Profile picker appears in the
+     floating photo toolbar (also `P` and `Photo > RAW Profile`) and re-renders directly on GPU
+     from the cached decode; the selected profile is remembered per camera model across runs and
+     used by directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
+     a bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
      (promoting an in-flight prefetch if the user steps onto it) so stepping forward and back is
      often instant.
   3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels immediately cancels

@@ -43,21 +43,41 @@ func IsRAW(path string) bool {
 	return rawExts[ext]
 }
 
+// ProfileGroup categorizes available camera profiles for grouped menu display.
+type ProfileGroup uint8
+
+const (
+	ProfileBuiltin ProfileGroup = iota
+	ProfileAdobe
+	ProfileCamera
+	ProfileCustom
+)
+
+// ProfileOption describes one camera profile selectable for a RAW photo.
+type ProfileOption struct {
+	Name  string
+	Group ProfileGroup
+}
+
 // Request describes a single RAW render pass.
 type Request struct {
 	Path    string
-	MaxEdge int  // long edge in physical pixels; 0 renders full resolution
-	Full    bool // force full-resolution demosaic instead of a half-size draft
+	MaxEdge int    // long edge in physical pixels; 0 renders full resolution
+	Full    bool   // force full-resolution demosaic instead of a half-size draft
+	Profile string // desired camera profile name; "" uses the photo's default
 }
 
 // Frame is a rendered 8-bit sRGB RGBA image ready for display alongside the
-// photo's true upright full-resolution pixel dimensions.
+// photo's true upright full-resolution pixel dimensions and available camera
+// profiles.
 type Frame struct {
 	Image      *image.RGBA
 	FullWidth  int
 	FullHeight int
 	Full       bool
+	Camera     string
 	Profile    string
+	Profiles   []ProfileOption
 	OnGPU      bool
 }
 
