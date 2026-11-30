@@ -146,7 +146,7 @@ func (v *viewer) openSettings() {
 		Key:    "settings",
 		Title:  locales.SettingsTitle(v.cx),
 		Width:  520,
-		Height: 680,
+		Height: 730,
 		Parent: desktop.CurrentWindow(v.cx),
 		Constraints: desktop.WindowConstraints{
 			MinWidth:   460,
@@ -396,6 +396,16 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 					LabelFunc: func() string { return locales.SettingsInterfaceInfo(cx) },
 					Checked:   v.infoShown.Get,
 					OnChange:  func(on bool) { _ = v.infoShown.Set(on) },
+				},
+			},
+			ui.FormRow{
+				TitleFunc:  func() string { return locales.SettingsInterfaceGroupPairs(cx) },
+				DetailFunc: func() string { return locales.SettingsInterfaceGroupPairsDetail(cx) },
+				Control: ui.Switch{
+					TestID:    "settings-switch-group-pairs",
+					LabelFunc: func() string { return locales.SettingsInterfaceGroupPairs(cx) },
+					Checked:   v.groupPairs.Get,
+					OnChange:  v.setGroupPairs,
 				},
 			},
 		},

@@ -13,10 +13,13 @@ import (
 
 // Folder is the pictures in a directory, by name, sorted with Less, along
 // with its immediate non-hidden subdirectories read in the same pass.
+// Pairs, when non-nil, maps a displayed primary filename (e.g. a JPEG) to its
+// grouped companion RAW filename.
 type Folder struct {
 	Dir     string
 	Names   []string
 	Subdirs []Entry
+	Pairs   map[string]string
 }
 
 // Len returns how many pictures f has.
@@ -41,7 +44,19 @@ func (f Folder) Without(name string) Folder {
 	if i < 0 {
 		return f
 	}
-	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1), Subdirs: f.Subdirs}
+	var pairs map[string]string
+	if len(f.Pairs) > 0 {
+		pairs = make(map[string]string, len(f.Pairs))
+		for k, v := range f.Pairs {
+			if k != name && v != name {
+				pairs[k] = v
+			}
+		}
+		if len(pairs) == 0 {
+			pairs = nil
+		}
+	}
+	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1), Subdirs: f.Subdirs, Pairs: pairs}
 }
 
 // Read lists the pictures Supported finds in dir, leaving out hidden

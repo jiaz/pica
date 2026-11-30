@@ -123,6 +123,7 @@ const (
 	textMenuGrid
 	textMenuFilmstrip
 	textMenuKeepToolbar
+	textMenuGroupPairs
 	textMenuFullScreen
 	textMenuExitFullScreen
 	textMenuCopy
@@ -136,6 +137,7 @@ const (
 	textInfoSize
 	textInfoDimensions
 	textInfoFormat
+	textInfoPairedFile
 	textInfoColorProfile
 	textInfoCameraSection
 	textInfoCamera
@@ -197,6 +199,8 @@ const (
 	textSettingsInterfaceFilmstripDetail
 	textSettingsInterfaceInfo
 	textSettingsInterfaceInfoDetail
+	textSettingsInterfaceGroupPairs
+	textSettingsInterfaceGroupPairsDetail
 	textSettingsCacheSection
 	textSettingsCacheFooter
 	textSettingsCacheUsage
@@ -241,6 +245,7 @@ var keyOfText = [numTexts]string{
 	"menuGrid",
 	"menuFilmstrip",
 	"menuKeepToolbar",
+	"menuGroupPairs",
 	"menuFullScreen",
 	"menuExitFullScreen",
 	"menuCopy",
@@ -254,6 +259,7 @@ var keyOfText = [numTexts]string{
 	"infoSize",
 	"infoDimensions",
 	"infoFormat",
+	"infoPairedFile",
 	"infoColorProfile",
 	"infoCameraSection",
 	"infoCamera",
@@ -315,6 +321,8 @@ var keyOfText = [numTexts]string{
 	"settingsInterfaceFilmstripDetail",
 	"settingsInterfaceInfo",
 	"settingsInterfaceInfoDetail",
+	"settingsInterfaceGroupPairs",
+	"settingsInterfaceGroupPairsDetail",
 	"settingsCacheSection",
 	"settingsCacheFooter",
 	"settingsCacheUsage",
@@ -357,6 +365,7 @@ var textsEn = i18n.NewTexts(""+
 	"All Photos"+
 	"Filmstrip"+
 	"Keep Toolbar Visible"+
+	"Group RAW + JPEG"+
 	"Full Screen"+
 	"Exit Full Screen"+
 	"Copy"+
@@ -370,6 +379,7 @@ var textsEn = i18n.NewTexts(""+
 	"Size"+
 	"Dimensions"+
 	"Format"+
+	"Paired file"+
 	"Color profile"+
 	"CAMERA"+
 	"Camera"+
@@ -431,6 +441,8 @@ var textsEn = i18n.NewTexts(""+
 	"Show thumbnail strip along the bottom"+
 	"Info panel"+
 	"Show photo details panel on the right"+
+	"Group RAW + JPEG"+
+	"Show matching RAW and JPEG/HEIF pairs as one photo"+
 	"Thumbnail cache"+
 	"Thumbnails are stored locally to speed up browsing large or network folders."+
 	"Disk usage"+
@@ -470,6 +482,7 @@ var textsEn = i18n.NewTexts(""+
 		10,
 		9,
 		20,
+		16,
 		11,
 		16,
 		4,
@@ -483,6 +496,7 @@ var textsEn = i18n.NewTexts(""+
 		4,
 		10,
 		6,
+		11,
 		13,
 		6,
 		6,
@@ -544,6 +558,8 @@ var textsEn = i18n.NewTexts(""+
 		37,
 		10,
 		37,
+		16,
+		50,
 		15,
 		76,
 		10,
@@ -957,6 +973,13 @@ func MenuKeepToolbar(cx *core.Scope) string { return For(cx).MenuKeepToolbar() }
 // MenuKeepToolbar is the package's MenuKeepToolbar in the language of msgs.
 func (msgs Messages) MenuKeepToolbar() string { return msgs.text(textMenuKeepToolbar) }
 
+// MenuGroupPairs says "Group RAW + JPEG"
+// in the language the app shows under cx.
+func MenuGroupPairs(cx *core.Scope) string { return For(cx).MenuGroupPairs() }
+
+// MenuGroupPairs is the package's MenuGroupPairs in the language of msgs.
+func (msgs Messages) MenuGroupPairs() string { return msgs.text(textMenuGroupPairs) }
+
 // MenuFullScreen says "Full Screen"
 // in the language the app shows under cx.
 func MenuFullScreen(cx *core.Scope) string { return For(cx).MenuFullScreen() }
@@ -1184,6 +1207,13 @@ func InfoFormat(cx *core.Scope) string { return For(cx).InfoFormat() }
 
 // InfoFormat is the package's InfoFormat in the language of msgs.
 func (msgs Messages) InfoFormat() string { return msgs.text(textInfoFormat) }
+
+// InfoPairedFile says "Paired file"
+// in the language the app shows under cx.
+func InfoPairedFile(cx *core.Scope) string { return For(cx).InfoPairedFile() }
+
+// InfoPairedFile is the package's InfoPairedFile in the language of msgs.
+func (msgs Messages) InfoPairedFile() string { return msgs.text(textInfoPairedFile) }
 
 // InfoColorProfile says "Color profile"
 // in the language the app shows under cx.
@@ -1742,6 +1772,26 @@ func SettingsInterfaceInfoDetail(cx *core.Scope) string { return For(cx).Setting
 // SettingsInterfaceInfoDetail is the package's SettingsInterfaceInfoDetail in the language of msgs.
 func (msgs Messages) SettingsInterfaceInfoDetail() string {
 	return msgs.text(textSettingsInterfaceInfoDetail)
+}
+
+// SettingsInterfaceGroupPairs says "Group RAW + JPEG"
+// in the language the app shows under cx.
+func SettingsInterfaceGroupPairs(cx *core.Scope) string { return For(cx).SettingsInterfaceGroupPairs() }
+
+// SettingsInterfaceGroupPairs is the package's SettingsInterfaceGroupPairs in the language of msgs.
+func (msgs Messages) SettingsInterfaceGroupPairs() string {
+	return msgs.text(textSettingsInterfaceGroupPairs)
+}
+
+// SettingsInterfaceGroupPairsDetail says "Show matching RAW and JPEG/HEIF pairs as one photo"
+// in the language the app shows under cx.
+func SettingsInterfaceGroupPairsDetail(cx *core.Scope) string {
+	return For(cx).SettingsInterfaceGroupPairsDetail()
+}
+
+// SettingsInterfaceGroupPairsDetail is the package's SettingsInterfaceGroupPairsDetail in the language of msgs.
+func (msgs Messages) SettingsInterfaceGroupPairsDetail() string {
+	return msgs.text(textSettingsInterfaceGroupPairsDetail)
 }
 
 // SettingsCacheSection says "Thumbnail cache"
