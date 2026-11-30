@@ -126,4 +126,15 @@ settingsInterfaceInfo: Info panel
 settingsInterfaceInfoDetail: Show photo details panel on the right
 settingsInterfaceGroupPairs: Group RAW + JPEG
 settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
+settingsCacheSection: Thumbnail cache
+settingsCacheFooter: Thumbnails are stored locally to speed up browsing large or network folders.
+settingsCacheUsage: Disk usage
+settingsCacheCalculating: Calculating…
+settingsCacheEmpty: No cached thumbnails
+settingsCacheSummary: "{size} ({count, plural, one {# thumbnail} other {# thumbnails}})"
+settingsClearCache: Clear Cache
+settingsCacheLimit: Maximum size
+settingsCacheLimitDetail: Oldest thumbnails are removed above this limit
+settingsCacheSizeMB: "{mb} MB"
+settingsCacheSizeGB: "{gb} GB"
 settingsClose: Done
