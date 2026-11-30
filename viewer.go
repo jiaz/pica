@@ -137,6 +137,9 @@ type viewer struct {
 	sidebarShown *core.Persisted[bool] // the folder sidebar, kept between runs
 	groupPairs   *core.Persisted[bool] // group matching RAW + JPEG/HEIF pairs
 	gridShown    *core.Signal[bool]
+	gridWidth    float64
+	gridHeight   float64
+	gridScroll   gridScrollState
 	details      map[string]details
 	detailsRead  *core.Signal[uint64]
 
@@ -261,6 +264,7 @@ func (v *viewer) openDir(dir string) {
 			case errors.Is(err, folder.ErrNoPictures):
 				v.openedDir, v.openedSubdirs = clean, f.Subdirs
 				v.rawFolder = nil
+				v.gridScroll = gridScrollState{}
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
@@ -330,6 +334,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				}
 				v.openedDir, v.openedSubdirs = dir, f.Subdirs
 				v.rawFolder = nil
+				v.gridScroll = gridScrollState{}
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
 					v.folder.Set(nil)
@@ -447,7 +452,12 @@ func (v *viewer) show(raw *folder.Folder, i int) {
 	v.cancelScrubSettle()
 	v.src.setScrubbing(false)
 	if f != nil {
+		if f.Dir != v.gridScroll.dir {
+			v.gridScroll = gridScrollState{}
+		}
 		v.src.setActiveDir(f.Dir)
+	} else {
+		v.gridScroll = gridScrollState{}
 	}
 	// Pause background thumbnail workers synchronously before the reactive
 	// flush mounts new filmstrip cells so the hero photo gets the SMB pipe first.

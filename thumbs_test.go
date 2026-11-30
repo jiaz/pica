@@ -70,6 +70,23 @@ func TestGridMovesByRowsAndOpensThePhoto(t *testing.T) {
 	app.DoublePress("id:grid >> label:b.png")
 	app.WaitForGone("id:grid", time.Second)
 	shown(t, app, "b.png")
+
+	// Pressing Up on the first row or Down on the last row must not slide selection sideways.
+	app.Key("g")
+	app.WaitFor("id:grid >> label:b.png", time.Second)
+	app.Key("right") // c.png (row 0, col 2)
+	app.Key("up")    // already on first row -> stays on c.png
+	app.Key("enter")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "c.png")
+
+	app.Key("g")
+	app.WaitFor("id:grid >> label:i.png", time.Second)
+	app.Press("id:grid >> label:i.png") // index 8 (row 2, col 0; last row is [i.png, j.png])
+	app.Key("down")                     // already on last row -> stays on i.png
+	app.Key("enter")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "i.png")
 }
 
 func TestGridSwitchesFoldersCleanlyWithoutHiddenFilmstrip(t *testing.T) {
@@ -123,6 +140,224 @@ func TestShouldAnimateStripScroll(t *testing.T) {
 		if got := shouldAnimateStripScroll(c.sameFolder, c.dt, c.delta); got != c.want {
 			t.Errorf("%s: shouldAnimateStripScroll(%v, %v, %d) = %v, want %v", c.name, c.sameFolder, c.dt, c.delta, got, c.want)
 		}
+	}
+}
+
+func TestShouldAnimateGridScroll(t *testing.T) {
+	cases := []struct {
+		name       string
+		sameFolder bool
+		dt         time.Duration
+		rowDelta   int
+		want       bool
+	}{
+		{"deliberate single row down", true, 250 * time.Millisecond, 1, true},
+		{"deliberate two rows up", true, 300 * time.Millisecond, -2, true},
+		{"rapid key repeat snaps", true, 33 * time.Millisecond, 1, false},
+		{"large row jump snaps", true, time.Second, 5, false},
+		{"folder switch snaps", false, time.Second, 1, false},
+	}
+	for _, c := range cases {
+		if got := shouldAnimateGridScroll(c.sameFolder, c.dt, c.rowDelta); got != c.want {
+			t.Errorf("%s: shouldAnimateGridScroll(%v, %v, %d) = %v, want %v", c.name, c.sameFolder, c.dt, c.rowDelta, got, c.want)
+		}
+	}
+}
+
+func TestGridMetricsRevealAndInitialOffset(t *testing.T) {
+	m := gridMetrics{
+		cols:      4,
+		count:     24, // 6 rows
+		rowHeight: 180,
+		gap:       6,
+		padTop:    64,
+		padBottom: 6,
+		viewport:  600,
+	}
+	// Row 0: [64, 244], Row 1: [250, 430], Row 2: [436, 616], Row 3: [622, 802],
+	// Row 4: [808, 988], Row 5: [994, 1174]. Content height: 1180, maxScroll: 580.
+	if got := m.maxScroll(); got != 580 {
+		t.Fatalf("maxScroll = %v, want 580", got)
+	}
+	if target, scroll := m.revealOffset(0, 0); scroll || target != 0 {
+		t.Fatalf("row 0 at y=0: got (%v, %v), want (0, false)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(0, 7); scroll || target != 0 {
+		t.Fatalf("row 1 at y=0: got (%v, %v), want (0, false)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(0, 8); !scroll || target != 22 {
+		t.Fatalf("row 2 at y=0: got (%v, %v), want (22, true)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(22, 11); scroll || target != 22 {
+		t.Fatalf("row 2 already visible at y=22: got (%v, %v), want (22, false)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(208, 8); scroll || target != 208 {
+		t.Fatalf("row 2 visible at y=208: got (%v, %v), want (208, false)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(208, 4); !scroll || target != 186 {
+		t.Fatalf("row 1 above top inset at y=208: got (%v, %v), want (186, true)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(186, 0); !scroll || target != 0 {
+		t.Fatalf("row 0 above top inset at y=186: got (%v, %v), want (0, true)", target, scroll)
+	}
+	if target, scroll := m.revealOffset(0, 23); !scroll || target != 580 {
+		t.Fatalf("last row at y=0: got (%v, %v), want (580, true)", target, scroll)
+	}
+	if got := m.initialOffset(5); got != 0 {
+		t.Fatalf("initialOffset for first-page row = %v, want 0", got)
+	}
+	if got := m.initialOffset(12); got != 383 {
+		// Row 3 top=622, usable=530, centered: 622 - 64 - (530-180)/2 = 383.
+		t.Fatalf("initialOffset for offscreen row 3 = %v, want 383", got)
+	}
+	if got := m.topIndex(372); got != 8 {
+		t.Fatalf("topIndex(372) = %d, want 8", got)
+	}
+	m3 := m
+	m3.cols = 3
+	if got := m3.offsetForTopIndex(8); got != 372 {
+		// Index 8 in 3 columns is row 2 -> 2 * 186 = 372.
+		t.Fatalf("offsetForTopIndex(8) in 3 cols = %v, want 372", got)
+	}
+}
+
+func TestGridClickAndReturnDoNotMoveScrollPosition(t *testing.T) {
+	// 760×500 fits 4 columns; 24 photos (a.png..x.png) make 6 rows (~1195pt tall).
+	app := folderOf(t, 24, 760, 500)
+	app.Key("g")
+	app.WaitFor("id:grid-list", time.Second)
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+
+	// Scroll down into the middle of the grid.
+	const wantY core.Points = 300
+	app.ScrollTo("id:grid-list", core.Point{Y: wantY})
+	app.WaitFor("id:grid >> label:m.png", time.Second)
+
+	// Clicking visible thumbnails selects them in place without scrolling.
+	app.Press("id:grid >> label:m.png")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-wantY) > 1 {
+		t.Fatalf("single click moved grid scroll to %v, want %v", got, wantY)
+	}
+	app.Press("id:grid >> label:j.png")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-wantY) > 1 {
+		t.Fatalf("second single click moved grid scroll to %v, want %v", got, wantY)
+	}
+
+	// Double-clicking opens single-photo mode; pressing G returns to the exact scroll position.
+	app.DoublePress("id:grid >> label:m.png")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "m.png")
+
+	app.Key("g")
+	app.WaitFor("id:grid-list", time.Second)
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-wantY) > 1 {
+		t.Fatalf("returning to grid after double-click moved scroll to %v, want %v", got, wantY)
+	}
+
+	// Navigating in single-photo mode to a photo still fully visible in the saved viewport keeps scroll intact.
+	// At y=300 in 760×500, row 2 (i..l: [441, 623.5]) sits fully inside the safe band [364, 794].
+	app.DoublePress("id:grid >> label:j.png")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "j.png")
+	app.Key("right")
+	shown(t, app, "k.png")
+	app.Key("g")
+	app.WaitFor("id:grid-list", time.Second)
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-wantY) > 1 {
+		t.Fatalf("returning to grid on still-visible photo moved scroll to %v, want %v", got, wantY)
+	}
+
+	// Navigating in single-photo mode to an offscreen photo scrolls minimally to reveal it on return.
+	app.Key("g")
+	app.WaitForGone("id:grid", time.Second)
+	app.Key("end")
+	shown(t, app, "x.png")
+	app.Key("g")
+	app.WaitFor("id:grid >> label:x.png", time.Second)
+	if got := app.Find("id:grid-list").Offset.Y; got <= wantY {
+		t.Fatalf("returning to grid on offscreen last photo stayed at %v, want > %v", got, wantY)
+	}
+}
+
+func TestGridVerticalTargetStopsAtFirstAndLastRows(t *testing.T) {
+	// 10 photos in 4 columns: row 0 [0..3], row 1 [4..7], row 2 [8..9].
+	cases := []struct {
+		name      string
+		cur, cols int
+		count     int
+		delta     int
+		wantIdx   int
+		wantOK    bool
+	}{
+		{"up on first row col 2 stays", 2, 4, 10, -1, 2, false},
+		{"up on first row col 0 stays", 0, 4, 10, -1, 0, false},
+		{"up from second row moves to first row", 6, 4, 10, -1, 2, true},
+		{"down on last partial row col 0 stays", 8, 4, 10, 1, 8, false},
+		{"down on last partial row col 1 stays", 9, 4, 10, 1, 9, false},
+		{"down from penultimate row beyond partial end lands on last item", 6, 4, 10, 1, 9, true},
+		{"down on full last row col 1 stays", 5, 4, 8, 1, 5, false},
+		{"single row folder up stays", 1, 4, 3, -1, 1, false},
+		{"single row folder down stays", 1, 4, 3, 1, 1, false},
+	}
+	for _, c := range cases {
+		got, ok := gridVerticalTarget(c.cur, c.cols, c.count, c.delta)
+		if got != c.wantIdx || ok != c.wantOK {
+			t.Errorf("%s: gridVerticalTarget(%d, %d, %d, %d) = (%d, %v), want (%d, %v)",
+				c.name, c.cur, c.cols, c.count, c.delta, got, ok, c.wantIdx, c.wantOK)
+		}
+	}
+}
+
+func TestGridArrowKeysScrollOnlyWhenLeavingViewport(t *testing.T) {
+	// 760×500 fits 4 columns: rowHeight = 182.5, gap = 6, padTop = 64.
+	// Row 0: [64, 246.5], Row 1: [252.5, 435] (both fit inside [64, 494] at y=0).
+	// Row 2: [441, 623.5] (overflows 494 by 129.5pt).
+	app := folderOf(t, 24, 760, 500)
+	app.Key("g")
+	app.WaitFor("id:grid-list", time.Second)
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+
+	if got := app.Find("id:grid-list").Offset.Y; got != 0 {
+		t.Fatalf("initial grid scroll = %v, want 0", got)
+	}
+
+	// Moving within visible rows 0 and 1 keeps scroll at 0.
+	app.Key("right")
+	app.Key("down")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; got != 0 {
+		t.Fatalf("moving within visible rows scrolled to %v, want 0", got)
+	}
+
+	// Moving down onto row 2 scrolls minimally (~129.5pt) to bring row 2 fully into view.
+	app.Key("down")
+	app.Settle()
+	afterRow2 := app.Find("id:grid-list").Offset.Y
+	if absPoints(afterRow2-129.5) > 2 {
+		t.Fatalf("moving to row 2 scrolled to %v, want ~129.5", afterRow2)
+	}
+
+	// Moving horizontally within row 2 does not scroll.
+	app.Key("right")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-afterRow2) > 1 {
+		t.Fatalf("moving horizontally on row 2 scrolled from %v to %v", afterRow2, got)
+	}
+
+	// Moving back up to row 1 is still inside the safe viewport [193.5, 623.5], so no scroll.
+	app.Key("up")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got-afterRow2) > 1 {
+		t.Fatalf("moving up to still-visible row 1 scrolled from %v to %v", afterRow2, got)
+	}
+
+	// Moving up to row 0 crosses the top safe edge and scrolls cleanly back to 0.
+	app.Key("up")
+	app.Settle()
+	if got := app.Find("id:grid-list").Offset.Y; absPoints(got) > 1 {
+		t.Fatalf("moving back up to row 0 scrolled to %v, want 0", got)
 	}
 }
 
