@@ -463,7 +463,7 @@ func (s *sources) thumbWorker() {
 		}
 		k := job.key
 		if diskOnly {
-			if data, hit := s.thumbs.GetCached(k.path, thumbcache.TierStrip); hit {
+			if data, hit := s.thumbs.ReadCached(k.path, thumbcache.TierStrip); hit {
 				s.cx.Post(func() { s.keep(k, core.ImageSource{Data: data}) })
 			} else {
 				// Miss on local SSD: re-queue for full extraction once heroBusy clears.
@@ -475,7 +475,8 @@ func (s *sources) thumbWorker() {
 						s.cond.Signal()
 					}
 				} else if !s.closed && !s.queued[job] {
-					s.cx.Post(func() { delete(s.pending, k) })
+					j := job
+					s.cx.Post(func() { s.releaseOrRequeue(j) })
 				}
 				s.mu.Unlock()
 			}
@@ -556,16 +557,7 @@ func (s *sources) nextThumbJob() (thumbJob, bool, bool) {
 			delete(s.queued, job)
 			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
 				j := job
-				s.cx.Post(func() {
-					s.mu.Lock()
-					stillWanted := !s.closed && s.watched[j.key] > 0 && s.matchesActiveDirLocked(j.key.path)
-					s.mu.Unlock()
-					if stillWanted {
-						s.enqueueJob(j)
-					} else {
-						delete(s.pending, j.key)
-					}
-				})
+				s.cx.Post(func() { s.releaseOrRequeue(j) })
 				if len(s.fastQueue) == 0 && s.fastInFlight == 0 {
 					s.scheduleUpgradeLocked()
 				}
@@ -585,15 +577,27 @@ func (s *sources) nextThumbJob() (thumbJob, bool, bool) {
 			s.upgradeQueue = s.upgradeQueue[1:]
 			delete(s.queued, job)
 			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
-				// Clear pending so if this cell scrolls back into view later,
-				// it can schedule its 512px upgrade again.
-				k := job.key
-				s.cx.Post(func() { delete(s.pending, k) })
+				j := job
+				s.cx.Post(func() { s.releaseOrRequeue(j) })
 				continue
 			}
 			return job, false, true
 		}
 		s.cond.Wait()
+	}
+}
+
+// releaseOrRequeue runs on the engine goroutine when a worker skipped a
+// momentarily unwatched job: if a cell re-watched the key before this callback
+// ran, re-enqueue it instead of leaving the cell permanently blank.
+func (s *sources) releaseOrRequeue(job thumbJob) {
+	s.mu.Lock()
+	stillWanted := !s.closed && s.watched[job.key] > 0 && s.matchesActiveDirLocked(job.key.path)
+	s.mu.Unlock()
+	if stillWanted {
+		s.enqueueJob(job)
+	} else {
+		delete(s.pending, job.key)
 	}
 }
 
@@ -608,8 +612,8 @@ func (s *sources) popStripDiskJobLocked() (thumbJob, bool) {
 		s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
 		delete(s.queued, job)
 		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
-			k := job.key
-			s.cx.Post(func() { delete(s.pending, k) })
+			j := job
+			s.cx.Post(func() { s.releaseOrRequeue(j) })
 			return s.popStripDiskJobLocked()
 		}
 		s.diskTried[job.key] = true
@@ -648,6 +652,14 @@ func (s *sources) keep(k sourceKey, src core.ImageSource) {
 		delete(s.kept, old)
 	}
 	s.notify(k)
+	// When a RAW's full preview finishes loading, wake any filmstrip cell
+	// waiting on the same path so it can reuse the preview immediately.
+	if k.kind == sourceFull && len(src.Data) > 0 {
+		sk := sourceKey{k.path, sourceStrip}
+		if sig, ok := s.signals[sk]; ok {
+			sig.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	}
 }
 
 // touch marks k used now.

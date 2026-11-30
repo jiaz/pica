@@ -395,3 +395,28 @@ func TestWindowKeepsDecodedNeighborsWhileJumping(t *testing.T) {
 	shown(t, app, "e.png")
 	app.WaitFor("id:photo:h.png", time.Second)
 }
+
+func TestRapidKeySweepDefersIntermediateFullResStageLoads(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("checks debounced stage mounting before settle timer fires")
+	}
+	app := folderOf(t, 10, 400, 400) // a.png shown; b..j unloaded
+	// Sweep rapidly across 6 unloaded photos (simulating holding Right arrow).
+	for range 6 {
+		app.Key("right")
+	}
+	// Intermediate photos past the first two rapid steps must not mount while
+	// sweeping, avoiding a flood of stale full-res downloads.
+	if app.Exists("id:photo:e.png") || app.Exists("id:photo:f.png") || app.Exists("id:photo:g.png") {
+		t.Fatal("intermediate full-res stage photos mounted during rapid key sweep")
+	}
+	// Once key repeat stops and the settle timer fires, only the landing photo mounts.
+	if v := app.WaitFor("id:photo:g.png", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("g.png opacity = %v before load, want 0", v.Style.Opacity)
+	}
+	if app.Exists("id:photo:e.png") {
+		t.Fatal("skipped intermediate photo e.png should never have mounted")
+	}
+	load(app, "g.png")
+	shown(t, app, "g.png")
+}

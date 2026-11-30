@@ -30,6 +30,10 @@ const (
 	// the same flat memory footprint.
 	aheadForward = 3
 	aheadBack    = 1
+	// scrubSettleDelay waits briefly after the last rapid key-repeat step
+	// before mounting a full-resolution stage image, avoiding hundreds of
+	// wasted full-file NAS downloads while sweeping through a folder.
+	scrubSettleDelay = 120 * time.Millisecond
 )
 
 // onPhotoLoad, when set, hears each photo's view finish loading its
@@ -84,8 +88,11 @@ type viewer struct {
 	previous string
 	// navDir records the user's current browsing direction: +1 forward,
 	// -1 backward, 0 neutral (just opened a folder).
-	navDir   int
-	lastStep time.Time // last goTo timestamp, for detecting rapid key-repeat scrubbing
+	navDir    int
+	lastStep  time.Time // last goTo timestamp, for detecting rapid key-repeat scrubbing
+	fastSteps int
+	scrubbing *core.Signal[bool]
+	scrubStop func() bool
 	// firstLogged says the first photo's time to show was logged.
 	firstLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
@@ -133,19 +140,20 @@ type viewer struct {
 
 func newViewer(cx *core.Scope) *viewer {
 	v := &viewer{
-		cx:       cx,
-		folder:   core.NewSignal[*folder.Folder](cx, nil),
-		dir:      core.NewSignal(cx, ""),
-		index:    core.NewSignal(cx, 0),
-		notice:   core.NewSignal(cx, notice{}),
-		stage:    core.NewSignal(cx, viewport.Size{}),
-		zoom:     core.NewSignal(cx, viewport.View{}),
-		sizes:    map[string]viewport.Size{},
-		broken:   map[string]bool{},
-		turns:    map[string]int{},
-		loaded:   map[string]bool{},
-		src:      newSources(cx),
-		cacheGen: core.NewSignal(cx, uint64(0)),
+		cx:        cx,
+		folder:    core.NewSignal[*folder.Folder](cx, nil),
+		dir:       core.NewSignal(cx, ""),
+		index:     core.NewSignal(cx, 0),
+		notice:    core.NewSignal(cx, notice{}),
+		stage:     core.NewSignal(cx, viewport.Size{}),
+		zoom:      core.NewSignal(cx, viewport.View{}),
+		sizes:     map[string]viewport.Size{},
+		broken:    map[string]bool{},
+		turns:     map[string]int{},
+		loaded:    map[string]bool{},
+		scrubbing: core.NewSignal(cx, false),
+		src:       newSources(cx),
+		cacheGen:  core.NewSignal(cx, uint64(0)),
 
 		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
 		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
@@ -172,6 +180,7 @@ func newViewer(cx *core.Scope) *viewer {
 		navFocused:      core.NewSignal(cx, false),
 	}
 	cx.Cleanup(v.cancelToolbarHide)
+	cx.Cleanup(v.cancelScrubSettle)
 	return v
 }
 
@@ -316,6 +325,8 @@ func (v *viewer) openPath(path string, quiet bool) {
 func (v *viewer) show(f *folder.Folder, i int) {
 	v.navDir = 0
 	v.lastStep = time.Time{}
+	v.fastSteps = 0
+	v.cancelScrubSettle()
 	v.src.setScrubbing(false)
 	if f != nil {
 		v.src.setActiveDir(f.Dir)
@@ -424,11 +435,12 @@ func (v *viewer) window() []string {
 		return kept
 	}
 	if p := f.Path(i); !v.loaded[p] && !v.broken[p] {
+		deferHero := v.scrubbing.Get()
 		paths := make([]string, 0, hi-lo+2)
 		prevInWindow := false
 		for j := lo; j <= hi; j++ {
 			q := f.Path(j)
-			if q == p || v.loaded[q] {
+			if (!deferHero && q == p) || v.loaded[q] {
 				paths = append(paths, q)
 				if q == v.previous {
 					prevInWindow = true
@@ -447,6 +459,33 @@ func (v *viewer) window() []string {
 	return paths
 }
 
+func (v *viewer) armScrubSettle() {
+	if v.scrubStop != nil {
+		v.scrubStop()
+	}
+	v.scrubbing.Set(true)
+	v.scrubStop = v.cx.AfterFunc(scrubSettleDelay, func() {
+		v.scrubStop = nil
+		v.fastSteps = 0
+		if !v.gridShown.GetUntracked() {
+			if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
+				v.src.setHeroBusy(true)
+			}
+		}
+		v.scrubbing.Set(false)
+	})
+}
+
+func (v *viewer) cancelScrubSettle() {
+	if v.scrubStop != nil {
+		v.scrubStop()
+		v.scrubStop = nil
+	}
+	if v.scrubbing.GetUntracked() {
+		v.scrubbing.Set(false)
+	}
+}
+
 // closeGrid leaves grid view and prepares the stage for the selected photo:
 // if it isn't decoded at full resolution yet, clear any stale previous photo
 // from before grid view (so the stage shows this photo's cached thumbnail
@@ -456,6 +495,8 @@ func (v *viewer) closeGrid() {
 	if !v.gridShown.GetUntracked() {
 		return
 	}
+	v.fastSteps = 0
+	v.cancelScrubSettle()
 	if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
 		v.previous = ""
 		v.src.setHeroBusy(true)
@@ -478,11 +519,27 @@ func (v *viewer) goTo(i int) {
 	}
 	now := time.Now()
 	if !v.gridShown.GetUntracked() {
-		scrubbing := !v.lastStep.IsZero() && now.Sub(v.lastStep) < stripAnimateMinGap
-		v.src.setScrubbing(scrubbing)
 		p := f.Path(next)
-		if !v.loaded[p] && !v.broken[p] {
-			v.src.setHeroBusy(true)
+		unloaded := !v.loaded[p] && !v.broken[p]
+		fast := !v.lastStep.IsZero() && now.Sub(v.lastStep) < stripAnimateMinGap
+		if fast && unloaded {
+			v.fastSteps++
+		} else {
+			v.fastSteps = 0
+		}
+		if v.fastSteps >= 2 {
+			// Holding an arrow key across unloaded photos: skip mounting
+			// intermediate full-res downloads that would clog SMB and let
+			// filmstrip thumbnail workers run at full speed until key-up.
+			v.armScrubSettle()
+			v.src.setScrubbing(true)
+			v.src.setHeroBusy(false)
+		} else {
+			v.cancelScrubSettle()
+			v.src.setScrubbing(fast)
+			if unloaded {
+				v.src.setHeroBusy(true)
+			}
 		}
 	}
 	v.lastStep = now
@@ -636,7 +693,7 @@ func (v *viewer) hasStagePlaceholder() bool {
 	if p == "" || v.loaded[p] || v.broken[p] {
 		return false
 	}
-	if v.previous != "" && v.loaded[v.previous] {
+	if !v.scrubbing.Get() && v.previous != "" && v.loaded[v.previous] {
 		return false
 	}
 	_, ok := v.src.cachedThumb(p)
@@ -692,7 +749,7 @@ func (v *viewer) shownBroken() bool {
 // syncHeroPriority pauses background thumbnail workers while the active
 // single-photo view is still loading, giving the hero photo uncontested I/O.
 func (v *viewer) syncHeroPriority() {
-	if v.gridShown.Get() {
+	if v.gridShown.Get() || v.scrubbing.Get() {
 		v.src.setHeroBusy(false)
 		return
 	}
@@ -765,7 +822,7 @@ func (v *viewer) photoStyle(path string) core.Style {
 		Left:      core.Pt(core.Points(r.X)), Top: core.Pt(core.Points(r.Y)),
 		Width: core.Pt(core.Points(r.W)), Height: core.Pt(core.Points(r.H)),
 	}
-	if v.shown() != path {
+	if v.shown() != path || (!current && v.hasStagePlaceholder()) {
 		s.Opacity = core.Alpha(0)
 	}
 	return s
