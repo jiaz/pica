@@ -54,4 +54,5 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //   - https://github.com/nsgo-dev/nsgo/pull/2797 (keep List visible trailing cells during animated ScrollTo)
 //   - https://github.com/nsgo-dev/nsgo/pull/2798 (cancel in-flight local file: image reads and report progress)
 //   - https://github.com/nsgo-dev/nsgo/pull/2801 (support edge and corner resizing for TitleBarHidden windows on Linux)
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261130091206-a03d90638008
+//   - https://github.com/nsgo-dev/nsgo/pull/2804 (use backtracking pick in Windows windowDragAt)
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261130101538-a51e6449d1cb

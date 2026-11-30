@@ -275,6 +275,15 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	if tb.Frame.Origin.Y != 0 || tb.Frame.Size.Height != windowsTitleBarHeight {
 		t.Fatalf("win-titlebar frame = %+v, want y=0 h=%v", tb.Frame, windowsTitleBarHeight)
 	}
+	if tb.Props.WindowDrag != core.WindowDragOn {
+		t.Fatalf("win-titlebar WindowDrag = %v, want WindowDragOn", tb.Props.WindowDrag)
+	}
+	if got := win.Find("id:win-titlebar-drag").Props.WindowDrag; got != core.WindowDragOn {
+		t.Fatalf("win-titlebar-drag WindowDrag = %v, want WindowDragOn", got)
+	}
+	if got := win.Find("id:win-titlebar-controls").Props.WindowDrag; got != core.WindowDragOff {
+		t.Fatalf("win-titlebar-controls WindowDrag = %v, want WindowDragOff", got)
+	}
 	if got := win.Find("id:win-title").Text; got != "Pica" {
 		t.Fatalf("empty win-title = %q, want Pica", got)
 	}
