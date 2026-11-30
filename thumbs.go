@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -19,7 +20,23 @@ const (
 	// the row.
 	gridThumb = 168
 	gridGap   = 6
+	// stripAnimateMinGap and stripAnimateMaxStep gate animated filmstrip
+	// centering: deliberate single steps ease smoothly, while holding an
+	// arrow key or jumping far snaps directly so the list's scroll offset
+	// never outruns the visual animation and recycles trailing visible cells.
+	stripAnimateMinGap  = 180 * time.Millisecond
+	stripAnimateMaxStep = 4
 )
+
+func shouldAnimateStripScroll(sameFolder bool, dt time.Duration, delta int) bool {
+	if !sameFolder || dt < stripAnimateMinGap {
+		return false
+	}
+	if delta < 0 {
+		delta = -delta
+	}
+	return delta <= stripAnimateMaxStep
+}
 
 // thumbnail is the picture of the folder's photo at index, cropped to a
 // square of side points, using a fast disk-cached thumbnail when available
@@ -59,7 +76,7 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 			return src
 		},
 		ResizeMode:   core.Cover,
-		FadeDuration: 150 * time.Millisecond,
+		FadeDuration: time.Nanosecond, // instant on scroll/recycle, no blank fade-in lag
 		LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(side()), Height: core.Pt(side()), CornerRadius: 4,
@@ -198,10 +215,21 @@ func (v *viewer) toggleStrip() { _ = v.stripShown.Set(!v.stripShown.Get()) }
 // the current one outlined and kept in view.
 func (v *viewer) strip(cx *core.Scope) core.Node {
 	list := &core.Ref{}
+	var lastScroll time.Time
+	var lastFolder *folder.Folder
+	var lastIndex int
 	cx.Effect(func() {
 		i := v.index.Get()
-		v.folder.Get()
-		list.ScrollToIndexAt(i, 0.5, 0, true)
+		f := v.folder.Get()
+		now := time.Now()
+		animated := false
+		if !lastScroll.IsZero() {
+			animated = shouldAnimateStripScroll(f == lastFolder, now.Sub(lastScroll), i-lastIndex)
+		}
+		lastFolder = f
+		lastIndex = i
+		lastScroll = now
+		list.ScrollToIndexAt(i, 0.5, 0, animated)
 	})
 	return core.View{
 		TestID: "filmstrip",

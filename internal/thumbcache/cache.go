@@ -115,6 +115,29 @@ func (c *Cache) UpgradeGrid(path string) (Result, error) {
 	return c.get(path, TierGrid, false)
 }
 
+// GetCached returns thumbnail bytes for path only when already cached on local
+// disk, without reading or decoding the source file on miss.
+func (c *Cache) GetCached(path string, tier Tier) ([]byte, bool) {
+	if path == "" || c.dir == "" {
+		return nil, false
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, false
+	}
+	abs := filepath.Clean(path)
+	size, modNano := st.Size(), st.ModTime().UnixNano()
+	if data, ok := c.readDisk(cacheKey("g", abs, size, modNano)); ok {
+		return data, true
+	}
+	if tier == TierStrip {
+		if data, ok := c.readDisk(cacheKey("s", abs, size, modNano)); ok {
+			return data, true
+		}
+	}
+	return nil, false
+}
+
 func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 	if path == "" {
 		return Result{}, ErrUseOriginal

@@ -116,6 +116,27 @@ func TestColumns(t *testing.T) {
 	}
 }
 
+func TestShouldAnimateStripScroll(t *testing.T) {
+	cases := []struct {
+		name       string
+		sameFolder bool
+		dt         time.Duration
+		delta      int
+		want       bool
+	}{
+		{"deliberate single step right", true, 250 * time.Millisecond, 1, true},
+		{"deliberate short click left", true, 300 * time.Millisecond, -4, true},
+		{"rapid key repeat snaps", true, 33 * time.Millisecond, 1, false},
+		{"large jump snaps", true, time.Second, 10, false},
+		{"folder switch snaps", false, time.Second, 0, false},
+	}
+	for _, c := range cases {
+		if got := shouldAnimateStripScroll(c.sameFolder, c.dt, c.delta); got != c.want {
+			t.Errorf("%s: shouldAnimateStripScroll(%v, %v, %d) = %v, want %v", c.name, c.sameFolder, c.dt, c.delta, got, c.want)
+		}
+	}
+}
+
 func TestGridToSingleShowsCachedThumbnailPlaceholderUntilFullResLoads(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("checks placeholder visibility before full-resolution load finishes")

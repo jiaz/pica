@@ -84,7 +84,8 @@ type viewer struct {
 	previous string
 	// navDir records the user's current browsing direction: +1 forward,
 	// -1 backward, 0 neutral (just opened a folder).
-	navDir int
+	navDir   int
+	lastStep time.Time // last goTo timestamp, for detecting rapid key-repeat scrubbing
 	// firstLogged says the first photo's time to show was logged.
 	firstLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
@@ -314,6 +315,8 @@ func (v *viewer) openPath(path string, quiet bool) {
 // show shows the i-th photo of f, fitted.
 func (v *viewer) show(f *folder.Folder, i int) {
 	v.navDir = 0
+	v.lastStep = time.Time{}
+	v.src.setScrubbing(false)
 	if f != nil {
 		v.src.setActiveDir(f.Dir)
 	}
@@ -473,12 +476,16 @@ func (v *viewer) goTo(i int) {
 	} else if next < cur {
 		v.navDir = -1
 	}
+	now := time.Now()
 	if !v.gridShown.GetUntracked() {
+		scrubbing := !v.lastStep.IsZero() && now.Sub(v.lastStep) < stripAnimateMinGap
+		v.src.setScrubbing(scrubbing)
 		p := f.Path(next)
 		if !v.loaded[p] && !v.broken[p] {
 			v.src.setHeroBusy(true)
 		}
 	}
+	v.lastStep = now
 	if shown := v.shown(); shown != "" {
 		v.previous = shown
 	}

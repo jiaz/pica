@@ -325,3 +325,72 @@ func TestSourcesCachedThumbPriority(t *testing.T) {
 		return core.View{}
 	})
 }
+
+func TestSourcesScrubbingServesDiskCachedStripThumbsDuringHeroBusy(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, "cache")
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawBytes := exiftest.TIFFWithJPEG(buf.Bytes(), 1)
+	pCached := filepath.Join(dir, "cached.arw")
+	pCold := filepath.Join(dir, "cold.arw")
+	if err := os.WriteFile(pCached, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pCold, rawBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pre-populate local disk cache for pCached only.
+	tc := thumbcache.New(cacheDir, thumbcache.DefaultMaxBytes)
+	if _, err := tc.Get(pCached, thumbcache.TierStrip); err != nil {
+		t.Fatalf("warm cache for pCached: %v", err)
+	}
+
+	kCached := sourceKey{pCached, sourceStrip}
+	kCold := sourceKey{pCold, sourceStrip}
+	var s *sources
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = tc
+		s.setHeroBusy(true)
+		s.watch(kCached)
+		s.watch(kCold)
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				_, okCached := s.of(pCached, sourceStrip)
+				_, okCold := s.of(pCold, sourceStrip)
+				return fmt.Sprintf("cached=%v cold=%v", okCached, okCold)
+			},
+		}
+	})
+
+	// While heroBusy=true and scrubbing=false, neither thumbnail loads.
+	time.Sleep(50 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:state").Text; got != "cached=false cold=false" {
+		t.Fatalf("without scrubbing, got %q, want cached=false cold=false", got)
+	}
+
+	// Enabling scrubbing serves the local-SSD cached thumbnail immediately
+	// while keeping the cold uncached file paused behind heroBusy.
+	s.setScrubbing(true)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "cached=true cold=false"
+	})
+	time.Sleep(50 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:state").Text; got != "cached=true cold=false" {
+		t.Fatalf("cold file should remain paused during heroBusy: %q", got)
+	}
+
+	// Once heroBusy clears, the cold thumbnail finishes loading too.
+	s.setHeroBusy(false)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "cached=true cold=true"
+	})
+}
