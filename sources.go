@@ -54,13 +54,14 @@ type sources struct {
 	upgradeDelay time.Duration
 
 	// Engine-goroutine state.
-	changed  *core.Signal[uint64]
-	signals  map[sourceKey]*core.Signal[uint64] // per-key reactive signals so 1 thumb doesn't wake 60 cells
-	kept     map[sourceKey]core.ImageSource
-	previews map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
-	pending  map[sourceKey]bool
-	order    []sourceKey // least recently used first (for kept)
-	bytes    int
+	changed   *core.Signal[uint64]
+	signals   map[sourceKey]*core.Signal[uint64] // per-key reactive signals so 1 thumb doesn't wake 60 cells
+	kept      map[sourceKey]core.ImageSource
+	previews  map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
+	pending   map[sourceKey]bool
+	persisted map[string]bool // RAW paths already persisted from in-memory sourceFull
+	order     []sourceKey     // least recently used first (for kept)
+	bytes     int
 
 	// Worker-pool coordination (shared between engine and workers).
 	mu           sync.Mutex
@@ -95,6 +96,7 @@ func newSources(cx *core.Scope) *sources {
 		kept:         map[sourceKey]core.ImageSource{},
 		previews:     map[string]core.ImageSource{},
 		pending:      map[sourceKey]bool{},
+		persisted:    map[string]bool{},
 		watched:      map[sourceKey]int{},
 		queued:       map[thumbJob]bool{},
 		diskTried:    map[sourceKey]bool{},
@@ -154,6 +156,7 @@ func (s *sources) clear() {
 	clear(s.kept)
 	clear(s.previews)
 	clear(s.pending)
+	clear(s.persisted)
 	s.order = nil
 	s.bytes = 0
 	for _, sig := range s.signals {
@@ -653,11 +656,20 @@ func (s *sources) keep(k sourceKey, src core.ImageSource) {
 	}
 	s.notify(k)
 	// When a RAW's full preview finishes loading, wake any filmstrip cell
-	// waiting on the same path so it can reuse the preview immediately.
+	// waiting on the same path and persist a 512px thumbnail to local disk
+	// (using the bytes already in RAM) so future sessions hit SSD cache for
+	// RAW files just like JPEGs.
 	if k.kind == sourceFull && len(src.Data) > 0 {
 		sk := sourceKey{k.path, sourceStrip}
 		if sig, ok := s.signals[sk]; ok {
 			sig.Update(func(n uint64) uint64 { return n + 1 })
+		}
+		if rawpreview.Is(k.path) && !s.persisted[k.path] {
+			s.persisted[k.path] = true
+			data := src.Data
+			path := k.path
+			thumbs := s.thumbs
+			go thumbs.SaveFromBytes(path, data)
 		}
 	}
 }
