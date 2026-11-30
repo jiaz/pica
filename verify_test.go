@@ -64,7 +64,7 @@ func showLoaded(t *testing.T, path string, w, h core.Points) (app *nsgotest.App,
 		done := loaded
 		mu.Unlock()
 		if done {
-			v := app.FindAll(sel)
+			v := app.Query(sel)
 			return len(v) == 1 && v[0].Style.Opacity == 1
 		}
 		return app.Exists("id:message")
