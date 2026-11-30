@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 
+	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
 )
@@ -91,11 +92,15 @@ func (v *viewer) trash() {
 
 // removed forgets the photo at path, gone from its folder.
 func (v *viewer) removed(path string) {
-	f := v.folder.GetUntracked()
-	if f == nil {
+	raw := v.rawFolder
+	if raw == nil {
+		raw = v.folder.GetUntracked()
+	}
+	if raw == nil {
 		return
 	}
-	rest := f.Without(filepath.Base(path))
+	curIdx := v.index.GetUntracked()
+	restRaw := raw.Without(filepath.Base(path))
 	if v.previous == path {
 		v.previous = ""
 	}
@@ -104,14 +109,17 @@ func (v *viewer) removed(path string) {
 	v.cx.Batch(func() {
 		v.changes.Update(func(n uint64) uint64 { return n + 1 })
 		v.zoom.Set(viewport.View{})
-		if rest.Len() == 0 {
+		if restRaw.Len() == 0 {
+			v.rawFolder = nil
 			v.folder.Set(nil)
 			v.dir.Set("")
 			v.index.Set(0)
 			return
 		}
-		v.folder.Set(&rest)
-		v.index.Set(min(v.index.GetUntracked(), rest.Len()-1))
+		v.rawFolder = &restRaw
+		disp, _ := v.displayedFolder(&restRaw, "")
+		v.folder.Set(disp)
+		v.index.Set(min(curIdx, disp.Len()-1))
 	})
 }
 
@@ -145,8 +153,11 @@ func (v *viewer) copyPhoto() {
 func (v *viewer) clearCache() {
 	v.src.clear()
 	v.clearRaw()
+	v.cacheStatsGen++
+	v.cacheStats.Set(thumbcache.Stats{})
+	v.cacheStatsLoaded.Set(true)
 	v.src.thumbs.Clear(func(files int, bytes int64) {
-		log.Printf("debug: cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
+		log.Printf("cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
 	})
 	v.cx.SetImageCacheLimit(0)
 	v.cx.SetImageCacheLimit(encodedImageCacheLimit)

@@ -394,3 +394,40 @@ func TestSourcesScrubbingServesDiskCachedStripThumbsDuringHeroBusy(t *testing.T)
 		return app.Find("id:state").Text == "cached=true cold=true"
 	})
 }
+
+func TestSourcesPersistsRAWFullPreviewToDiskCache(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, "cache")
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 800, 600)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawPath := filepath.Join(dir, "shot.arw")
+	if err := os.WriteFile(rawPath, exiftest.TIFFWithJPEG(buf.Bytes(), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tc := thumbcache.New(cacheDir, thumbcache.DefaultMaxBytes)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := newSources(cx)
+		s.thumbs = tc
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				_, ok := s.of(rawPath, sourceFull)
+				return fmt.Sprintf("full=%v", ok)
+			},
+		}
+	})
+
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "full=true"
+	})
+	// Background SaveFromBytes should persist a 512px thumbnail to local disk
+	// so future sessions hit disk cache for both strip and grid tiers.
+	app.WaitUntil(2*time.Second, func() bool {
+		_, okStrip := tc.ReadCached(rawPath, thumbcache.TierStrip)
+		_, okGrid := tc.ReadCached(rawPath, thumbcache.TierGrid)
+		return okStrip && okGrid
+	})
+}

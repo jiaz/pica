@@ -72,8 +72,8 @@ they keep compiling.
   report a picture's load with `app.Load` (the tests' `load` and `shown` helpers pass the size
   `photos` registered in `app.ImageSizes`), or its failure with a load of no pixels.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
-  decoding HEIC, sharp zoom, and the performance targets of `docs/requirements.md`, whose results
-  are written there.
+  decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
+  there.
 
 ## Commands
 
@@ -85,13 +85,17 @@ gofmt -l $(git ls-files '*.go')                      # CI fails on unformatted f
 go tool nsgo check                                   # vet the host target
 go tool nsgo check -target macos_arm64,windows_x64,linux_x64   # vet what CI vets
 go tool nsgo test                                    # headless tests, every package
-go tool nsgo test -target macos                      # the same tests in real windows, without taking focus
+./scripts/test-vm.sh                                 # run `-target macos` tests in a headless Tart VM (no host windows)
+./scripts/test-vm.sh preview --open                  # capture preview pack inside the headless Tart VM, open on host
+go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 
-`nsgo test -target macos` windows take only the test's input and don't activate the app, so they
-don't disturb the desktop; `app.Screenshot("name")` saves to `.nsgo/test/screenshots/`.
+Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
+run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
+write back to `.nsgo/test/screenshots/` via VirtioFS. CI runs `go tool nsgo test -target macos -run 'OnMac' -- -short`
+directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
 
 ## Git workflow
 

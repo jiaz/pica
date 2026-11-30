@@ -15,6 +15,10 @@ const (
 	cfUTF8Encoding   = 0x08000100
 	cfNumberFloat64  = 6
 	thumbJPEGQuality = 0.82
+
+	thumbModeEmbeddedOnly = 0
+	thumbModeIfAbsent     = 1
+	thumbModeAlways       = 2
 )
 
 var (
@@ -133,17 +137,20 @@ func makeDict(keys, values []uintptr) uintptr {
 	return cfDictionaryCreate(0, &keys[0], &values[0], len(keys), cfKeyCallbacks, cfValCallbacks)
 }
 
-func encodeFromSource(src uintptr, maxPixels int, always bool) ([]byte, int, error) {
-	modeKey := keyIfAbsent
-	if always {
-		modeKey = keyAlways
-	}
+func encodeFromSource(src uintptr, maxPixels int, mode int) ([]byte, int, error) {
 	maxNum := floatNumber(float64(maxPixels))
 	defer release(maxNum)
-	opts := makeDict(
-		[]uintptr{modeKey, keyUpright, keyMaxPixelSize, keyShouldCache},
-		[]uintptr{cfTrue, cfTrue, maxNum, cfTrue},
-	)
+	keys := []uintptr{keyUpright, keyMaxPixelSize, keyShouldCache}
+	vals := []uintptr{cfTrue, maxNum, cfTrue}
+	switch mode {
+	case thumbModeAlways:
+		keys = append(keys, keyAlways)
+		vals = append(vals, cfTrue)
+	case thumbModeIfAbsent:
+		keys = append(keys, keyIfAbsent)
+		vals = append(vals, cfTrue)
+	}
+	opts := makeDict(keys, vals)
 	defer release(opts)
 
 	img := cgImageSourceCreateThumb(src, 0, opts)
@@ -207,14 +214,29 @@ func encodeThumbFromBytes(data []byte, maxPixels int) ([]byte, error) {
 	}
 	defer release(src)
 
-	b, _, err := encodeFromSource(src, maxPixels, true)
+	b, _, err := encodeFromSource(src, maxPixels, thumbModeAlways)
 	return b, err
+}
+
+// encodeEmbeddedThumbFromFile extracts ONLY an embedded container thumbnail
+// (such as a HEIC/HEIF/AVIF thmb item) via CGImageSourceCreateWithURL without
+// falling back to reading and decoding the full multi-megabyte main image.
+func encodeEmbeddedThumbFromFile(path string, maxPixels int) ([]byte, int, error) {
+	return encodeThumbFromFileMode(path, maxPixels, thumbModeEmbeddedOnly)
 }
 
 // encodeThumbFromFile opens path via CGImageSourceCreateWithURL and encodes a
 // thumbnail JPEG of at most maxPixels on its long side, returning the encoded
 // bytes and resulting long side in pixels.
 func encodeThumbFromFile(path string, maxPixels int, always bool) ([]byte, int, error) {
+	mode := thumbModeIfAbsent
+	if always {
+		mode = thumbModeAlways
+	}
+	return encodeThumbFromFileMode(path, maxPixels, mode)
+}
+
+func encodeThumbFromFileMode(path string, maxPixels int, mode int) ([]byte, int, error) {
 	if path == "" {
 		return nil, 0, ErrUseOriginal
 	}
@@ -234,5 +256,5 @@ func encodeThumbFromFile(path string, maxPixels int, always bool) ([]byte, int, 
 	}
 	defer release(src)
 
-	return encodeFromSource(src, maxPixels, always)
+	return encodeFromSource(src, maxPixels, mode)
 }

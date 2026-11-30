@@ -319,3 +319,29 @@ func TestColorProfileOnMac(t *testing.T) {
 	}
 	t.Logf("ROMM RGB %v shows as %v; ColorSync's sRGB %v", c, got, want)
 }
+
+// TestInfoPanelInvalidUTF8OnMac verifies that malformed non-UTF-8 EXIF
+// strings never reach CoreText and crash NSGo's apple.utf16Offsets.
+func TestInfoPanelInvalidUTF8OnMac(t *testing.T) {
+	onMac(t)
+	path, err := exiftest.PhoneJPEG(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 7-byte non-UTF-8 model ("Cam123\xff") mirrors the crash in apple.utf16Offsets.
+	patched := bytes.Replace(raw, []byte("Apple\x00"), []byte("\x00\x00\x00\x00\x00\x00"), 1)
+	patched = bytes.Replace(patched, []byte("iPhone 15 Pro\x00"), []byte("Cam123\xff\x00\x00\x00\x00\x00\x00\x00"), 1)
+	if err := os.WriteFile(path, patched, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app, ok := showLoaded(t, path, 800, 600)
+	if !ok {
+		t.Fatalf("photo didn't load:\n%s", app.Dump())
+	}
+	app.Key("i")
+	app.WaitFor("text:Cam123", 2*time.Second)
+}

@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/thumbcache"
 )
 
 // persistedJSON formats a value the way core.NewPersisted stores it so tests
@@ -204,6 +206,193 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	}
 }
 
+func TestSettingsThumbnailCacheLimitAndClear(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with isolated temporary thumbnail cache")
+	}
+	cacheDir := filepath.Join(t.TempDir(), "thumbs")
+	cache := thumbcache.New(cacheDir, thumbcache.DefaultMaxBytes)
+
+	// Seed two cached thumbnail files directly in the isolated cache dir.
+	for _, rel := range []string{"aa/aa01.jpg", "bb/bb02.jpg"} {
+		p := filepath.Join(cacheDir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, 4096), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	prevDefault := defaultThumbCache
+	defaultThumbCache = func() *thumbcache.Cache { return cache }
+	t.Cleanup(func() { defaultThumbCache = prevDefault })
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	)
+
+	// Default cache limit is 512 MB.
+	if got := cache.MaxBytes(); got != 512<<20 {
+		t.Fatalf("default cache MaxBytes = %d, want %d", got, 512<<20)
+	}
+
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.Find("id:settings-window")
+	if !settings.Find("id:settings-cache-512").Props.Selected {
+		t.Fatal("512 MB cache preset should be selected by default")
+	}
+
+	// Disk usage reports the two seeded thumbnails.
+	settings.WaitFor("text:8 KB (2 thumbnails)", time.Second)
+
+	// Switching cache limit to 1 GB updates the underlying cache budget live.
+	settings.Press("id:settings-cache-1024")
+	if !settings.Find("id:settings-cache-1024").Props.Selected {
+		t.Fatal("1 GB cache preset should be selected after press")
+	}
+	if got := cache.MaxBytes(); got != 1024<<20 {
+		t.Fatalf("cache MaxBytes after pressing 1 GB = %d, want %d", got, 1024<<20)
+	}
+
+	// Pressing Clear Cache empties the disk cache and updates the status readout.
+	settings.Press("id:settings-clear-cache")
+	settings.WaitFor("text:No cached thumbnails", time.Second)
+	if st := cache.Stats(); st.Files != 0 {
+		t.Fatalf("cache.Stats() after Clear Cache = %+v, want 0 files", st)
+	}
+
+	// Persisted limit applies automatically on the next launch.
+	cache2 := thumbcache.New(filepath.Join(t.TempDir(), "thumbs2"), thumbcache.DefaultMaxBytes)
+	defaultThumbCache = func() *thumbcache.Cache { return cache2 }
+	_ = nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Storage(map[string]string{
+			"cache.maxMB": persistedJSON(t, 2048),
+		}),
+	)
+	if got := cache2.MaxBytes(); got != 2048<<20 {
+		t.Fatalf("restored cache MaxBytes = %d, want %d", got, 2048<<20)
+	}
+}
+
+func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless multi-window test with synthetic RAW + JPEG files")
+	}
+	dir := filepath.Join(t.TempDir(), "Shoot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	jpgA := writeTestPhoto(t, helper, dir, "DSC0001.JPG", image.Pt(600, 400))
+	arwA := filepath.Join(dir, "DSC0001.ARW")
+	if err := os.WriteFile(arwA, []byte("raw"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jpgB := writeTestPhoto(t, helper, dir, "DSC0002.JPG", image.Pt(600, 400))
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(jpgA): {Width: 600, Height: 400},
+		fileURL(arwA): {Width: 600, Height: 400},
+		fileURL(jpgB): {Width: 600, Height: 400},
+	}
+
+	// Open the folder ungrouped by default: 3 items (DSC0001.ARW, DSC0001.JPG, DSC0002.JPG).
+	app.DropFiles("id:stage", fileURL(jpgA))
+	shown(t, app, "DSC0001.JPG")
+	app.WaitFor("id:nav-position", time.Second)
+	if got := app.Find("id:nav-position").Text; got != "2 / 3" {
+		t.Fatalf("ungrouped nav position = %q, want 2 / 3", got)
+	}
+
+	// Open Info panel: no Paired file row yet.
+	app.Key("i")
+	app.WaitFor("id:info", time.Second)
+	if app.Exists("text:Paired file") {
+		t.Fatal("Paired file row should not show when Group RAW + JPEG is off")
+	}
+
+	// Toggle Group RAW + JPEG on in Settings: collapses to 2 items and shows companion RAW.
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.Press("id:settings-switch-group-pairs")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:nav-position").Text == "1 / 2"
+	})
+	app.WaitFor("text:Paired file", time.Second)
+	app.WaitFor("text:DSC0001.ARW", time.Second)
+
+	// Stepping right skips DSC0001.ARW and lands directly on DSC0002.JPG.
+	app.Key("right")
+	shown(t, app, "DSC0002.JPG")
+	if got := app.Find("id:nav-position").Text; got != "2 / 2" {
+		t.Fatalf("grouped next nav position = %q, want 2 / 2", got)
+	}
+
+	// Toggling off ungroups live while keeping DSC0002.JPG selected.
+	settings.Press("id:settings-switch-group-pairs")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:nav-position").Text == "3 / 3"
+	})
+	if got := app.Find("id:info-name").Text; got != "DSC0002.JPG" {
+		t.Fatalf("after ungrouping, info-name = %q, want DSC0002.JPG", got)
+	}
+}
+
+func TestGroupRawJpegTrashRevealsCompanionRAW(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with mocked Trash")
+	}
+	dir := filepath.Join(t.TempDir(), "Shoot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	jpgA := writeTestPhoto(t, helper, dir, "DSC0001.JPG", image.Pt(600, 400))
+	arwA := filepath.Join(dir, "DSC0001.ARW")
+	if err := os.WriteFile(arwA, []byte("raw"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jpgB := writeTestPhoto(t, helper, dir, "DSC0002.JPG", image.Pt(600, 400))
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Storage(map[string]string{
+			"view.groupRawJpeg": persistedJSON(t, true),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(jpgA): {Width: 600, Height: 400},
+		fileURL(arwA): {Width: 600, Height: 400},
+		fileURL(jpgB): {Width: 600, Height: 400},
+	}
+
+	// Dropping the paired RAW directly maps to its primary JPEG.
+	app.DropFiles("id:stage", fileURL(arwA))
+	shown(t, app, "DSC0001.JPG")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:nav-position").Text == "1 / 2"
+	})
+
+	// Trashing the JPEG removes only the JPEG and reveals its companion RAW.
+	app.Key("mod+backspace")
+	app.WaitUntil(time.Second, func() bool {
+		return len(app.TrashedFiles) == 1
+	})
+	if app.TrashedFiles[0] != jpgA {
+		t.Fatalf("trashed %q, want %q", app.TrashedFiles[0], jpgA)
+	}
+	app.WaitUntil(time.Second, func() bool {
+		return app.Exists("id:photo:DSC0001.ARW")
+	})
+}
 func TestSettingsWindowClosesOnEscapeAndCmdWOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("real macOS window close test")

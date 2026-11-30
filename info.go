@@ -107,6 +107,11 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 		add(tr.InfoDimensions(), dims)
 	}
 	add(tr.InfoFormat(), strings.ToUpper(strings.TrimPrefix(filepath.Ext(p), ".")))
+	if f := v.folder.Get(); f != nil {
+		if pair := f.Companion(filepath.Base(p)); pair != "" {
+			add(tr.InfoPairedFile(), pair)
+		}
+	}
 	add(tr.InfoColorProfile(), m.Profile)
 
 	camera := len(rows)

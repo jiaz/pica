@@ -40,11 +40,17 @@ const (
 	// smallFileCutoff skips disk thumbnail generation for tiny files so small
 	// local assets and synthetic test fixtures load directly without overhead.
 	smallFileCutoff = 256 << 10
-	// DefaultMaxBytes caps the persistent disk cache at 256 MiB (~10,000 thumbs).
-	DefaultMaxBytes int64 = 256 << 20
+	// DefaultMaxBytes caps the persistent disk cache at 512 MiB (~20,000 thumbs).
+	DefaultMaxBytes int64 = 512 << 20
 	// pruneEveryWrites triggers a lazy background size check every N writes.
 	pruneEveryWrites = 200
 )
+
+// Stats summarizes the thumbnail files currently stored on disk.
+type Stats struct {
+	Files int
+	Bytes int64
+}
 
 // ErrUseOriginal tells the caller to fall back to the original file URL.
 var ErrUseOriginal = errors.New("thumbcache: use original")
@@ -63,7 +69,7 @@ type Result struct {
 // tier, and prunes least-recently-used entries lazily above maxBytes.
 type Cache struct {
 	dir      string
-	maxBytes int64
+	maxBytes atomic.Int64
 	writes   atomic.Int64
 	pruning  atomic.Bool
 }
@@ -93,7 +99,52 @@ func New(dir string, maxBytes int64) *Cache {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBytes
 	}
-	return &Cache{dir: dir, maxBytes: maxBytes}
+	c := &Cache{dir: dir}
+	c.maxBytes.Store(maxBytes)
+	return c
+}
+
+// MaxBytes returns the current disk cache budget in bytes.
+func (c *Cache) MaxBytes() int64 {
+	if c == nil {
+		return 0
+	}
+	return c.maxBytes.Load()
+}
+
+// SetMaxBytes updates the disk cache budget in bytes and triggers background
+// pruning when the limit is lowered.
+func (c *Cache) SetMaxBytes(n int64) {
+	if c == nil {
+		return
+	}
+	if n <= 0 {
+		n = DefaultMaxBytes
+	}
+	prev := c.maxBytes.Swap(n)
+	if n < prev {
+		c.pruneAsync()
+	}
+}
+
+// Stats scans the cache directory and returns the count and total size of
+// cached thumbnail files. Safe to call off the UI thread.
+func (c *Cache) Stats() Stats {
+	if c == nil || c.dir == "" {
+		return Stats{}
+	}
+	var st Stats
+	_ = filepath.WalkDir(c.dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jpg") {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			st.Files++
+			st.Bytes += info.Size()
+		}
+		return nil
+	})
+	return st
 }
 
 // Get returns full-quality thumbnail JPEG bytes for path at tier, checking
@@ -160,6 +211,32 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 
 	// 2. Cache miss: extract or generate thumbnail with minimal NAS I/O.
 	if isRAW {
+		// For Canon CR3 (ISOBMFF/CRX): read only the first 128 KiB to grab the
+		// ~16 KB THMB JPEG for strip cells, or seek directly via CTBO to the
+		// ~200-350 KB PRVW JPEG for crisp 512px grid thumbnails instead of
+		// downloading and demosaicing the 25-45 MB RAW file.
+		if ext == "cr3" {
+			if tier == TierStrip {
+				if thumb, ok := extractCR3StripThumb(abs, StripMinPixels); ok {
+					c.writeDisk(stripKey, thumb)
+					return Result{Data: thumb}, nil
+				}
+			} else {
+				prvw, thmb := extractCR3GridFast(abs, size, GridMaxPixels, StripMinPixels)
+				if len(prvw) > 0 {
+					thumb := prvw
+					if encoded, err := encodeThumbFromBytes(prvw, GridMaxPixels); err == nil && len(encoded) > 0 {
+						thumb = encoded
+					}
+					c.writeDisk(gridKey, thumb)
+					return Result{Data: thumb}, nil
+				}
+				if allowPreview && len(thmb) > 0 {
+					c.writeDisk(stripKey, thmb)
+					return Result{Data: thmb, PreviewOnly: true}, nil
+				}
+			}
+		}
 		// For Fujifilm RAF, its embedded full-res JPEG is ~4-8 MB; grab the
 		// tiny 160x120 EXIF thumbnail from the first 128 KiB for filmstrip
 		// cells and instant progressive grid previews.
@@ -192,6 +269,20 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 			return Result{Data: thumb, FullPreview: full}, nil
 		}
 		// RAW without an embedded preview (e.g. ORF/RW2): fall back to ImageIO.
+	}
+
+	isHEIF := ext == "heic" || ext == "heif" || ext == "hif" || ext == "avif"
+	if isHEIF && (tier == TierStrip || allowPreview) {
+		// Try the container's embedded thmb item via URL without falling back
+		// to decoding the multi-megabyte main image.
+		if data, side, err := encodeEmbeddedThumbFromFile(abs, GridMaxPixels); err == nil && len(data) > 0 && side >= StripMinPixels {
+			if side >= 400 {
+				c.writeDisk(gridKey, data)
+				return Result{Data: data}, nil
+			}
+			c.writeDisk(stripKey, data)
+			return Result{Data: data, PreviewOnly: tier == TierGrid}, nil
+		}
 	}
 
 	isJPG := ext == "jpg" || ext == "jpeg" || ext == "jpe"
@@ -267,6 +358,30 @@ func (c *Cache) ReadCached(path string, tier Tier) ([]byte, bool) {
 		}
 	}
 	return nil, false
+}
+
+// SaveFromBytes encodes an already-in-memory preview (such as a RAW file's
+// full preview loaded for the stage) to a 512px grid thumbnail and persists it
+// to local disk if not already cached, avoiding any re-read of the source file.
+func (c *Cache) SaveFromBytes(path string, preview []byte) bool {
+	if c == nil || c.dir == "" || path == "" || len(preview) == 0 {
+		return false
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	abs := filepath.Clean(path)
+	gridKey := cacheKey("g", abs, st.Size(), st.ModTime().UnixNano())
+	if _, err := os.Stat(c.filePath(gridKey)); err == nil {
+		return false
+	}
+	thumb := preview
+	if encoded, err := encodeThumbFromBytes(preview, GridMaxPixels); err == nil && len(encoded) > 0 {
+		thumb = encoded
+	}
+	c.writeDisk(gridKey, thumb)
+	return true
 }
 
 func cacheKey(tier, abs string, size, modNano int64) string {
@@ -377,7 +492,11 @@ func (c *Cache) Clear(onRemoved func(files int, bytes int64)) {
 // Prune trims the oldest cached thumbnails when the disk cache exceeds
 // maxBytes, bringing usage down to 80% of maxBytes.
 func (c *Cache) Prune() {
-	if c == nil || c.dir == "" || c.maxBytes <= 0 {
+	if c == nil || c.dir == "" {
+		return
+	}
+	limit := c.maxBytes.Load()
+	if limit <= 0 {
 		return
 	}
 	type item struct {
@@ -399,11 +518,11 @@ func (c *Cache) Prune() {
 		items = append(items, item{path: p, size: info.Size(), mod: info.ModTime()})
 		return nil
 	})
-	if total <= c.maxBytes {
+	if total <= limit {
 		return
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
-	target := c.maxBytes * 4 / 5
+	target := limit * 4 / 5
 	for _, it := range items {
 		if total <= target {
 			break

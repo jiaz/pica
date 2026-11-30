@@ -44,21 +44,24 @@ func For(cx *core.Scope) Messages {
 // its method, for the TSX declarations of the messages
 // (tsx.RegisterMessages).
 var Parameters = map[string][]string{
-	"CannotShow":        {"name"},
-	"CannotOpen":        {"name"},
-	"NoPictures":        {"name"},
-	"CannotTrash":       {"name"},
-	"GridCount":         {"count"},
-	"ToolbarPosition":   {"current", "total"},
-	"ToolbarPercent":    {"percent"},
-	"ToolbarShortcut":   {"label", "key"},
-	"InfoPixels":        {"w", "h", "mp"},
-	"InfoPreviewPixels": {"w", "h"},
-	"InfoMillimeters":   {"mm"},
-	"InfoFocal35":       {"mm", "mm35"},
-	"InfoSeconds":       {"s_"},
-	"InfoEV":            {"ev"},
-	"SidebarParentName": {"name"},
+	"CannotShow":           {"name"},
+	"CannotOpen":           {"name"},
+	"NoPictures":           {"name"},
+	"CannotTrash":          {"name"},
+	"GridCount":            {"count"},
+	"ToolbarPosition":      {"current", "total"},
+	"ToolbarPercent":       {"percent"},
+	"ToolbarShortcut":      {"label", "key"},
+	"InfoPixels":           {"w", "h", "mp"},
+	"InfoPreviewPixels":    {"w", "h"},
+	"InfoMillimeters":      {"mm"},
+	"InfoFocal35":          {"mm", "mm35"},
+	"InfoSeconds":          {"s_"},
+	"InfoEV":               {"ev"},
+	"SidebarParentName":    {"name"},
+	"SettingsCacheSummary": {"size", "count"},
+	"SettingsCacheSizeMB":  {"mb"},
+	"SettingsCacheSizeGB":  {"gb"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -66,22 +69,25 @@ var Parameters = map[string][]string{
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts             map[string]string
-	CannotShow        func(name string) string
-	CannotOpen        func(name string) string
-	NoPictures        func(name string) string
-	CannotTrash       func(name string) string
-	GridCount         func(count int) string
-	ToolbarPosition   func(current string, total string) string
-	ToolbarPercent    func(percent string) string
-	ToolbarShortcut   func(label string, key string) string
-	InfoPixels        func(w string, h string, mp string) string
-	InfoPreviewPixels func(w string, h string) string
-	InfoMillimeters   func(mm string) string
-	InfoFocal35       func(mm string, mm35 string) string
-	InfoSeconds       func(s_ string) string
-	InfoEV            func(ev string) string
-	SidebarParentName func(name string) string
+	Texts                map[string]string
+	CannotShow           func(name string) string
+	CannotOpen           func(name string) string
+	NoPictures           func(name string) string
+	CannotTrash          func(name string) string
+	GridCount            func(count int) string
+	ToolbarPosition      func(current string, total string) string
+	ToolbarPercent       func(percent string) string
+	ToolbarShortcut      func(label string, key string) string
+	InfoPixels           func(w string, h string, mp string) string
+	InfoPreviewPixels    func(w string, h string) string
+	InfoMillimeters      func(mm string) string
+	InfoFocal35          func(mm string, mm35 string) string
+	InfoSeconds          func(s_ string) string
+	InfoEV               func(ev string) string
+	SidebarParentName    func(name string) string
+	SettingsCacheSummary func(size string, count int) string
+	SettingsCacheSizeMB  func(mb string) string
+	SettingsCacheSizeGB  func(gb string) string
 }
 
 var supplied = map[string]Translation{}
@@ -117,6 +123,7 @@ const (
 	textMenuGrid
 	textMenuFilmstrip
 	textMenuKeepToolbar
+	textMenuGroupPairs
 	textMenuFullScreen
 	textMenuExitFullScreen
 	textMenuCopy
@@ -130,6 +137,7 @@ const (
 	textInfoSize
 	textInfoDimensions
 	textInfoFormat
+	textInfoPairedFile
 	textInfoColorProfile
 	textInfoCameraSection
 	textInfoCamera
@@ -191,6 +199,16 @@ const (
 	textSettingsInterfaceFilmstripDetail
 	textSettingsInterfaceInfo
 	textSettingsInterfaceInfoDetail
+	textSettingsInterfaceGroupPairs
+	textSettingsInterfaceGroupPairsDetail
+	textSettingsCacheSection
+	textSettingsCacheFooter
+	textSettingsCacheUsage
+	textSettingsCacheCalculating
+	textSettingsCacheEmpty
+	textSettingsClearCache
+	textSettingsCacheLimit
+	textSettingsCacheLimitDetail
 	textSettingsClose
 	numTexts
 )
@@ -227,6 +245,7 @@ var keyOfText = [numTexts]string{
 	"menuGrid",
 	"menuFilmstrip",
 	"menuKeepToolbar",
+	"menuGroupPairs",
 	"menuFullScreen",
 	"menuExitFullScreen",
 	"menuCopy",
@@ -240,6 +259,7 @@ var keyOfText = [numTexts]string{
 	"infoSize",
 	"infoDimensions",
 	"infoFormat",
+	"infoPairedFile",
 	"infoColorProfile",
 	"infoCameraSection",
 	"infoCamera",
@@ -301,6 +321,16 @@ var keyOfText = [numTexts]string{
 	"settingsInterfaceFilmstripDetail",
 	"settingsInterfaceInfo",
 	"settingsInterfaceInfoDetail",
+	"settingsInterfaceGroupPairs",
+	"settingsInterfaceGroupPairsDetail",
+	"settingsCacheSection",
+	"settingsCacheFooter",
+	"settingsCacheUsage",
+	"settingsCacheCalculating",
+	"settingsCacheEmpty",
+	"settingsClearCache",
+	"settingsCacheLimit",
+	"settingsCacheLimitDetail",
 	"settingsClose",
 }
 
@@ -335,6 +365,7 @@ var textsEn = i18n.NewTexts(""+
 	"All Photos"+
 	"Filmstrip"+
 	"Keep Toolbar Visible"+
+	"Group RAW + JPEG"+
 	"Full Screen"+
 	"Exit Full Screen"+
 	"Copy"+
@@ -348,6 +379,7 @@ var textsEn = i18n.NewTexts(""+
 	"Size"+
 	"Dimensions"+
 	"Format"+
+	"Paired file"+
 	"Color profile"+
 	"CAMERA"+
 	"Camera"+
@@ -409,6 +441,16 @@ var textsEn = i18n.NewTexts(""+
 	"Show thumbnail strip along the bottom"+
 	"Info panel"+
 	"Show photo details panel on the right"+
+	"Group RAW + JPEG"+
+	"Show matching RAW and JPEG/HEIF pairs as one photo"+
+	"Thumbnail cache"+
+	"Thumbnails are stored locally to speed up browsing large or network folders."+
+	"Disk usage"+
+	"Calculating…"+
+	"No cached thumbnails"+
+	"Clear Cache"+
+	"Maximum size"+
+	"Oldest thumbnails are removed above this limit"+
 	"Done",
 	[]uint16{
 		4,
@@ -440,6 +482,7 @@ var textsEn = i18n.NewTexts(""+
 		10,
 		9,
 		20,
+		16,
 		11,
 		16,
 		4,
@@ -453,6 +496,7 @@ var textsEn = i18n.NewTexts(""+
 		4,
 		10,
 		6,
+		11,
 		13,
 		6,
 		6,
@@ -514,6 +558,16 @@ var textsEn = i18n.NewTexts(""+
 		37,
 		10,
 		37,
+		16,
+		50,
+		15,
+		76,
+		10,
+		14,
+		20,
+		11,
+		12,
+		46,
 		4,
 	})
 
@@ -613,6 +667,15 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SidebarParentName != nil {
 		s.SidebarParentName = t.SidebarParentName
+	}
+	if t.SettingsCacheSummary != nil {
+		s.SettingsCacheSummary = t.SettingsCacheSummary
+	}
+	if t.SettingsCacheSizeMB != nil {
+		s.SettingsCacheSizeMB = t.SettingsCacheSizeMB
+	}
+	if t.SettingsCacheSizeGB != nil {
+		s.SettingsCacheSizeGB = t.SettingsCacheSizeGB
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -910,6 +973,13 @@ func MenuKeepToolbar(cx *core.Scope) string { return For(cx).MenuKeepToolbar() }
 // MenuKeepToolbar is the package's MenuKeepToolbar in the language of msgs.
 func (msgs Messages) MenuKeepToolbar() string { return msgs.text(textMenuKeepToolbar) }
 
+// MenuGroupPairs says "Group RAW + JPEG"
+// in the language the app shows under cx.
+func MenuGroupPairs(cx *core.Scope) string { return For(cx).MenuGroupPairs() }
+
+// MenuGroupPairs is the package's MenuGroupPairs in the language of msgs.
+func (msgs Messages) MenuGroupPairs() string { return msgs.text(textMenuGroupPairs) }
+
 // MenuFullScreen says "Full Screen"
 // in the language the app shows under cx.
 func MenuFullScreen(cx *core.Scope) string { return For(cx).MenuFullScreen() }
@@ -1137,6 +1207,13 @@ func InfoFormat(cx *core.Scope) string { return For(cx).InfoFormat() }
 
 // InfoFormat is the package's InfoFormat in the language of msgs.
 func (msgs Messages) InfoFormat() string { return msgs.text(textInfoFormat) }
+
+// InfoPairedFile says "Paired file"
+// in the language the app shows under cx.
+func InfoPairedFile(cx *core.Scope) string { return For(cx).InfoPairedFile() }
+
+// InfoPairedFile is the package's InfoPairedFile in the language of msgs.
+func (msgs Messages) InfoPairedFile() string { return msgs.text(textInfoPairedFile) }
 
 // InfoColorProfile says "Color profile"
 // in the language the app shows under cx.
@@ -1695,6 +1772,160 @@ func SettingsInterfaceInfoDetail(cx *core.Scope) string { return For(cx).Setting
 // SettingsInterfaceInfoDetail is the package's SettingsInterfaceInfoDetail in the language of msgs.
 func (msgs Messages) SettingsInterfaceInfoDetail() string {
 	return msgs.text(textSettingsInterfaceInfoDetail)
+}
+
+// SettingsInterfaceGroupPairs says "Group RAW + JPEG"
+// in the language the app shows under cx.
+func SettingsInterfaceGroupPairs(cx *core.Scope) string { return For(cx).SettingsInterfaceGroupPairs() }
+
+// SettingsInterfaceGroupPairs is the package's SettingsInterfaceGroupPairs in the language of msgs.
+func (msgs Messages) SettingsInterfaceGroupPairs() string {
+	return msgs.text(textSettingsInterfaceGroupPairs)
+}
+
+// SettingsInterfaceGroupPairsDetail says "Show matching RAW and JPEG/HEIF pairs as one photo"
+// in the language the app shows under cx.
+func SettingsInterfaceGroupPairsDetail(cx *core.Scope) string {
+	return For(cx).SettingsInterfaceGroupPairsDetail()
+}
+
+// SettingsInterfaceGroupPairsDetail is the package's SettingsInterfaceGroupPairsDetail in the language of msgs.
+func (msgs Messages) SettingsInterfaceGroupPairsDetail() string {
+	return msgs.text(textSettingsInterfaceGroupPairsDetail)
+}
+
+// SettingsCacheSection says "Thumbnail cache"
+// in the language the app shows under cx.
+func SettingsCacheSection(cx *core.Scope) string { return For(cx).SettingsCacheSection() }
+
+// SettingsCacheSection is the package's SettingsCacheSection in the language of msgs.
+func (msgs Messages) SettingsCacheSection() string { return msgs.text(textSettingsCacheSection) }
+
+// SettingsCacheFooter says "Thumbnails are stored locally to speed up browsing large or network folders."
+// in the language the app shows under cx.
+func SettingsCacheFooter(cx *core.Scope) string { return For(cx).SettingsCacheFooter() }
+
+// SettingsCacheFooter is the package's SettingsCacheFooter in the language of msgs.
+func (msgs Messages) SettingsCacheFooter() string { return msgs.text(textSettingsCacheFooter) }
+
+// SettingsCacheUsage says "Disk usage"
+// in the language the app shows under cx.
+func SettingsCacheUsage(cx *core.Scope) string { return For(cx).SettingsCacheUsage() }
+
+// SettingsCacheUsage is the package's SettingsCacheUsage in the language of msgs.
+func (msgs Messages) SettingsCacheUsage() string { return msgs.text(textSettingsCacheUsage) }
+
+// SettingsCacheCalculating says "Calculating…"
+// in the language the app shows under cx.
+func SettingsCacheCalculating(cx *core.Scope) string { return For(cx).SettingsCacheCalculating() }
+
+// SettingsCacheCalculating is the package's SettingsCacheCalculating in the language of msgs.
+func (msgs Messages) SettingsCacheCalculating() string {
+	return msgs.text(textSettingsCacheCalculating)
+}
+
+// SettingsCacheEmpty says "No cached thumbnails"
+// in the language the app shows under cx.
+func SettingsCacheEmpty(cx *core.Scope) string { return For(cx).SettingsCacheEmpty() }
+
+// SettingsCacheEmpty is the package's SettingsCacheEmpty in the language of msgs.
+func (msgs Messages) SettingsCacheEmpty() string { return msgs.text(textSettingsCacheEmpty) }
+
+// SettingsCacheSummary says "{size} ({count, plural, one {# thumbnail} other {# thumbnails}})"
+// in the language the app shows under cx.
+func SettingsCacheSummary(cx *core.Scope, size string, count int) string {
+	return For(cx).SettingsCacheSummary(size, count)
+}
+
+// SettingsCacheSummary is the package's SettingsCacheSummary in the language of msgs.
+func (msgs Messages) SettingsCacheSummary(size string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsCacheSummary(size, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsCacheSummary; f != nil {
+			return f(size, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(size))
+			b.WriteString(" (")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" thumbnail")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" thumbnails")
+			}
+			b.WriteString(")")
+			return b.String()
+		}
+	}
+}
+
+// SettingsClearCache says "Clear Cache"
+// in the language the app shows under cx.
+func SettingsClearCache(cx *core.Scope) string { return For(cx).SettingsClearCache() }
+
+// SettingsClearCache is the package's SettingsClearCache in the language of msgs.
+func (msgs Messages) SettingsClearCache() string { return msgs.text(textSettingsClearCache) }
+
+// SettingsCacheLimit says "Maximum size"
+// in the language the app shows under cx.
+func SettingsCacheLimit(cx *core.Scope) string { return For(cx).SettingsCacheLimit() }
+
+// SettingsCacheLimit is the package's SettingsCacheLimit in the language of msgs.
+func (msgs Messages) SettingsCacheLimit() string { return msgs.text(textSettingsCacheLimit) }
+
+// SettingsCacheLimitDetail says "Oldest thumbnails are removed above this limit"
+// in the language the app shows under cx.
+func SettingsCacheLimitDetail(cx *core.Scope) string { return For(cx).SettingsCacheLimitDetail() }
+
+// SettingsCacheLimitDetail is the package's SettingsCacheLimitDetail in the language of msgs.
+func (msgs Messages) SettingsCacheLimitDetail() string {
+	return msgs.text(textSettingsCacheLimitDetail)
+}
+
+// SettingsCacheSizeMB says "{mb} MB"
+// in the language the app shows under cx.
+func SettingsCacheSizeMB(cx *core.Scope, mb string) string { return For(cx).SettingsCacheSizeMB(mb) }
+
+// SettingsCacheSizeMB is the package's SettingsCacheSizeMB in the language of msgs.
+func (msgs Messages) SettingsCacheSizeMB(mb string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsCacheSizeMB(mb))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsCacheSizeMB; f != nil {
+			return f(mb)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(mb) + " MB"
+		}
+	}
+}
+
+// SettingsCacheSizeGB says "{gb} GB"
+// in the language the app shows under cx.
+func SettingsCacheSizeGB(cx *core.Scope, gb string) string { return For(cx).SettingsCacheSizeGB(gb) }
+
+// SettingsCacheSizeGB is the package's SettingsCacheSizeGB in the language of msgs.
+func (msgs Messages) SettingsCacheSizeGB(gb string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsCacheSizeGB(gb))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsCacheSizeGB; f != nil {
+			return f(gb)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(gb) + " GB"
+		}
+	}
 }
 
 // SettingsClose says "Done"

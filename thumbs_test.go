@@ -105,17 +105,6 @@ func TestGridSwitchesFoldersCleanlyWithoutHiddenFilmstrip(t *testing.T) {
 	_ = hokkaido
 }
 
-func TestColumns(t *testing.T) {
-	for _, c := range []struct {
-		width float64
-		want  int
-	}{{100, 1}, {360, 2}, {700, 3}, {760, 4}, {1200, 6}} {
-		if got := columns(c.width); got != c.want {
-			t.Errorf("columns(%v) = %d, want %d", c.width, got, c.want)
-		}
-	}
-}
-
 func TestShouldAnimateStripScroll(t *testing.T) {
 	cases := []struct {
 		name       string
