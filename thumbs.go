@@ -17,15 +17,21 @@ const (
 	stripThumb = 56
 	stripPad   = 8
 	// gridThumb is a grid cell's side at the least; cells grow to fill
-	// the row.
+	// the row. gridRing is the total vertical/horizontal chrome added by
+	// selectedRing (2pt padding + 2pt border on each side).
 	gridThumb = 168
 	gridGap   = 6
+	gridRing  = 8
 	// stripAnimateMinGap and stripAnimateMaxStep gate animated filmstrip
 	// centering: deliberate single steps ease smoothly, while holding an
 	// arrow key or jumping far snaps directly so the list's scroll offset
 	// never outruns the visual animation and recycles trailing visible cells.
 	stripAnimateMinGap  = 180 * time.Millisecond
 	stripAnimateMaxStep = 4
+	// gridAnimateMinGap and gridAnimateMaxRowStep gate animated minimal
+	// grid scrolling on keyboard navigation.
+	gridAnimateMinGap     = 180 * time.Millisecond
+	gridAnimateMaxRowStep = 2
 )
 
 func shouldAnimateStripScroll(sameFolder bool, dt time.Duration, delta int) bool {
@@ -36,6 +42,169 @@ func shouldAnimateStripScroll(sameFolder bool, dt time.Duration, delta int) bool
 		delta = -delta
 	}
 	return delta <= stripAnimateMaxStep
+}
+
+func shouldAnimateGridScroll(sameFolder bool, dt time.Duration, rowDelta int) bool {
+	if !sameFolder || dt < gridAnimateMinGap {
+		return false
+	}
+	if rowDelta < 0 {
+		rowDelta = -rowDelta
+	}
+	return rowDelta <= gridAnimateMaxRowStep
+}
+
+// gridVerticalTarget returns the destination index for an up (-1) or down (+1)
+// row step in a grid of cols columns and count photos. Stepping up from the
+// first row or down from the last row returns ok=false so the selection does
+// not slide horizontally to the start or end of that row.
+func gridVerticalTarget(cur, cols, count, rowDelta int) (int, bool) {
+	if cols <= 0 || count <= 0 || cur < 0 || cur >= count {
+		return cur, false
+	}
+	row := cur / cols
+	lastRow := (count - 1) / cols
+	switch {
+	case rowDelta < 0:
+		if row == 0 {
+			return cur, false
+		}
+		return max(cur+rowDelta*cols, 0), true
+	case rowDelta > 0:
+		if row >= lastRow {
+			return cur, false
+		}
+		return min(cur+rowDelta*cols, count-1), true
+	default:
+		return cur, false
+	}
+}
+
+func absPoints(p core.Points) core.Points {
+	if p < 0 {
+		return -p
+	}
+	return p
+}
+
+// gridScrollState remembers where the grid was scrolled for a folder so
+// returning from single-photo mode or resizing columns restores the view
+// without jumping unnecessarily.
+type gridScrollState struct {
+	dir      string
+	cols     int
+	offset   core.Points
+	topIndex int
+	index    int
+	valid    bool
+}
+
+// gridMetrics computes row and scroll bounds for the grid's uniform-row List.
+type gridMetrics struct {
+	cols      int
+	count     int
+	rowHeight core.Points
+	gap       core.Points
+	padTop    core.Points
+	padBottom core.Points
+	viewport  core.Points
+}
+
+func (m gridMetrics) rows() int {
+	if m.cols <= 0 || m.count <= 0 {
+		return 0
+	}
+	return (m.count + m.cols - 1) / m.cols
+}
+
+func (m gridMetrics) contentHeight() core.Points {
+	r := m.rows()
+	if r == 0 {
+		return m.padTop + m.padBottom
+	}
+	return m.padTop + core.Points(r)*m.rowHeight + core.Points(r-1)*m.gap + m.padBottom
+}
+
+func (m gridMetrics) maxScroll() core.Points {
+	return max(m.contentHeight()-m.viewport, 0)
+}
+
+func (m gridMetrics) clamp(y core.Points) core.Points {
+	return min(max(y, 0), m.maxScroll())
+}
+
+func (m gridMetrics) rowBounds(index int) (top, bottom core.Points) {
+	if m.cols <= 0 || m.count <= 0 {
+		return m.padTop, m.padTop
+	}
+	idx := min(max(index, 0), m.count-1)
+	row := idx / m.cols
+	top = m.padTop + core.Points(row)*(m.rowHeight+m.gap)
+	return top, top + m.rowHeight
+}
+
+// topIndex returns the first photo index in the row aligned with the top safe edge.
+func (m gridMetrics) topIndex(scrollY core.Points) int {
+	if m.cols <= 0 || m.count <= 0 {
+		return 0
+	}
+	stride := m.rowHeight + m.gap
+	if stride <= 0 {
+		return 0
+	}
+	row := int(max(scrollY, 0) / stride)
+	return min(row*m.cols, m.count-1)
+}
+
+// offsetForTopIndex maps a previously visible top photo index into this layout.
+func (m gridMetrics) offsetForTopIndex(idx int) core.Points {
+	if m.cols <= 0 || m.count <= 0 {
+		return 0
+	}
+	clamped := min(max(idx, 0), m.count-1)
+	row := clamped / m.cols
+	return m.clamp(core.Points(row) * (m.rowHeight + m.gap))
+}
+
+// initialOffset picks the starting scroll offset for a folder with no saved
+// grid scroll position: stay at the top when the selected photo fits there,
+// otherwise center its row in the safe viewport.
+func (m gridMetrics) initialOffset(index int) core.Points {
+	if m.viewport <= 0 || m.rowHeight <= 0 || m.cols <= 0 || m.count <= 0 {
+		return 0
+	}
+	top, bottom := m.rowBounds(index)
+	if top >= m.padTop && bottom <= m.viewport-m.padBottom {
+		return 0
+	}
+	usable := max(m.viewport-m.padTop-m.padBottom, m.rowHeight)
+	return m.clamp(top - m.padTop - (usable-m.rowHeight)/2)
+}
+
+// revealOffset returns the minimal scroll offset that keeps index's row fully
+// inside the safe viewport [cur+padTop, cur+viewport-padBottom], reporting
+// whether scrolling is needed.
+func (m gridMetrics) revealOffset(currentY core.Points, index int) (target core.Points, scroll bool) {
+	if m.viewport <= 0 || m.rowHeight <= 0 || m.cols <= 0 || m.count <= 0 {
+		return currentY, false
+	}
+	cur := m.clamp(currentY)
+	top, bottom := m.rowBounds(index)
+	visTop := cur + m.padTop
+	visBottom := cur + m.viewport - m.padBottom
+	if visBottom < visTop+m.rowHeight {
+		target := m.clamp(top - max((m.viewport-m.rowHeight)/2, 0))
+		return target, absPoints(target-cur) > 0.5
+	}
+	if top < visTop {
+		target := m.clamp(top - m.padTop)
+		return target, absPoints(target-cur) > 0.5
+	}
+	if bottom > visBottom {
+		target := m.clamp(bottom + m.padBottom - m.viewport)
+		return target, absPoints(target-cur) > 0.5
+	}
+	return cur, false
 }
 
 // thumbnail is the picture of the folder's photo at index, cropped to a
@@ -266,6 +435,13 @@ func (v *viewer) photoCount() int {
 	return 0
 }
 
+func (v *viewer) photoCountUntracked() int {
+	if f := v.folder.GetUntracked(); f != nil {
+		return f.Len()
+	}
+	return 0
+}
+
 // photoKey names row i by its full path, so cells stay uniquely keyed across
 // folder switches and when rows come and go around them.
 func (v *viewer) photoKey(i int) any {
@@ -303,25 +479,112 @@ func columns(width float64) int {
 // grid is the folder as a grid of thumbnails over the photo, which stays
 // decoded under it. Arrows move the selection, which is the current photo:
 // left and right through the folder as with the photo, up and down by a
-// row. Return, Escape or a double-click shows the photo.
+// row, scrolling minimally only when the selection would leave the viewport.
+// Clicking a thumbnail selects it in place without scrolling; Return, Escape
+// or a double-click shows the photo, and returning to the grid restores its
+// scroll position.
 func (v *viewer) grid(cx *core.Scope) core.Node {
 	list := &core.Ref{}
-	window := core.NewSignal(cx, 0.0)
+	window := core.NewSignal(cx, v.gridWidth)
+	height := core.NewSignal(cx, v.gridHeight)
 	cols := core.NewMemo(cx, func() int { return columns(window.Get()) })
 	// A cell's thumbnail fills its share of the row, inside its ring.
 	side := core.NewMemo(cx, func() core.Points {
-		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - 8)
+		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - gridRing)
 	})
+	gridTopPad := func() core.Points {
+		if core.Untracked(cx, func() bool { return v.usesWindowsTitleBar(cx) }) {
+			return gridGap
+		}
+		return 64
+	}
+	metricsFor := func(c int) gridMetrics {
+		w := window.GetUntracked()
+		h := height.GetUntracked()
+		s := core.Points((w-gridGap)/float64(c) - gridGap - gridRing)
+		return gridMetrics{
+			cols:      c,
+			count:     v.photoCountUntracked(),
+			rowHeight: s + gridRing,
+			gap:       gridGap,
+			padTop:    gridTopPad(),
+			padBottom: gridGap,
+			viewport:  core.Points(h),
+		}
+	}
+
+	var listCols int
+	var scrollY core.Points
+	var animFrom core.Points
+	var animating bool
+	var skipReveal bool
+	var pendingRevealOnLayout bool
+	var initialized bool
+	var lastDir string
+	var lastIndex int
+	var lastNav time.Time
+
 	cx.Effect(func() {
-		v.folder.Get()
-		list.ScrollToIndexAt(v.index.Get(), 0.5, 0, false)
+		f := v.folder.Get()
+		idx := v.index.Get()
+		dir := ""
+		if f != nil {
+			dir = f.Dir
+		}
+		if !initialized {
+			initialized = true
+			lastDir = dir
+			lastIndex = idx
+			return
+		}
+		if dir != lastDir {
+			lastDir = dir
+			lastIndex = idx
+			skipReveal = false
+			lastNav = time.Time{}
+			return
+		}
+		if skipReveal {
+			skipReveal = false
+			lastIndex = idx
+			return
+		}
+		if idx == lastIndex {
+			return
+		}
+		prevIndex := lastIndex
+		lastIndex = idx
+		now := time.Now()
+		dt := now.Sub(lastNav)
+		if lastNav.IsZero() {
+			dt = gridAnimateMinGap
+		}
+		lastNav = now
+		if listCols <= 0 {
+			return
+		}
+		m := metricsFor(listCols)
+		target, shouldScroll := m.revealOffset(scrollY, idx)
+		if !shouldScroll {
+			return
+		}
+		rowDelta := idx/m.cols - prevIndex/m.cols
+		animated := shouldAnimateGridScroll(true, dt, rowDelta)
+		animFrom = scrollY
+		scrollY = target
+		animating = animated
+		list.ScrollTo(core.Point{Y: target}, animated)
 	})
-	move := func(d func(cols int) int) func() {
-		return func() { v.goTo(v.index.GetUntracked() + d(cols.Get())) }
+	moveRow := func(rowDelta int) func() {
+		return func() {
+			if next, ok := gridVerticalTarget(v.index.GetUntracked(), cols.Get(), v.photoCountUntracked(), rowDelta); ok {
+				v.goTo(next)
+			}
+		}
 	}
 	for key, fn := range map[string]func(){
-		"up":    move(func(c int) int { return -c }),
-		"down":  move(func(c int) int { return c }),
+		"up":    moveRow(-1),
+		"down":  moveRow(1),
 		"enter": v.toggleGrid,
 		"escape": func() {
 			if v.closeMenus() {
@@ -333,9 +596,29 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
 	}
 	return core.View{
-		TestID:   "grid",
-		Label:    locales.GridLabel(cx),
-		OnLayout: func(b core.Bounds) { window.Set(float64(b.Size.Width)) },
+		TestID: "grid",
+		Label:  locales.GridLabel(cx),
+		OnLayout: func(b core.Bounds) {
+			w, h := float64(b.Size.Width), float64(b.Size.Height)
+			if w <= 0 || h <= 0 {
+				return
+			}
+			prevH := height.GetUntracked()
+			v.gridWidth, v.gridHeight = w, h
+			v.cx.Batch(func() {
+				window.Set(w)
+				height.Set(h)
+			})
+			if pendingRevealOnLayout && h != prevH && listCols > 0 && columns(w) == listCols {
+				pendingRevealOnLayout = false
+				m := metricsFor(listCols)
+				if target, ok := m.revealOffset(scrollY, v.index.GetUntracked()); ok {
+					animating = false
+					scrollY = target
+					list.ScrollTo(core.Point{Y: target}, false)
+				}
+			}
+		},
 		StyleFunc: func() core.Style {
 			return core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
 				Background: ui.ColorsOf(cx).Background()}
@@ -343,9 +626,14 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			// Rebuild the list when the column count or active folder changes
 			// so switching folders starts cleanly at scroll offset 0 and runs
-			// cleanup on every cell of the previous folder.
+			// cleanup on every cell of the previous folder. Wait until the
+			// grid has a layout size so the first mount uses the real column
+			// count and initial scroll offset without a throwaway 1-column pass.
 			core.Each(
 				func() []gridListKey {
+					if window.Get() <= 0 || height.Get() <= 0 {
+						return nil
+					}
 					dir := ""
 					if f := v.folder.Get(); f != nil {
 						dir = f.Dir
@@ -354,15 +642,72 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 				},
 				func(k gridListKey) gridListKey { return k },
 				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {
+					key := core.Untracked(cx, k)
+					m := metricsFor(key.cols)
+					curIdx := v.index.GetUntracked()
+					startY := m.initialOffset(curIdx)
+					needsRevealOnResize := true
+					if v.gridScroll.valid && v.gridScroll.dir == key.dir {
+						baseY := m.clamp(v.gridScroll.offset)
+						if v.gridScroll.cols != key.cols {
+							baseY = m.offsetForTopIndex(v.gridScroll.topIndex)
+						}
+						if curIdx != v.gridScroll.index {
+							startY, _ = m.revealOffset(baseY, curIdx)
+						} else {
+							startY = baseY
+							needsRevealOnResize = false
+						}
+					}
+					listCols = key.cols
+					scrollY = startY
+					animating = false
+					pendingRevealOnLayout = needsRevealOnResize
+					cx.Cleanup(func() {
+						curM := metricsFor(key.cols)
+						v.gridScroll = gridScrollState{
+							dir:      key.dir,
+							cols:     key.cols,
+							offset:   curM.clamp(scrollY),
+							topIndex: curM.topIndex(scrollY),
+							index:    v.index.GetUntracked(),
+							valid:    true,
+						}
+					})
 					return core.List{
-						Ref:                list,
-						NumColumns:         k().cols,
-						Count:              v.photoCount,
-						Key:                v.photoKey,
-						EstimatedSize:      side.GetUntracked() + 8 + gridGap,
-						Gap:                gridGap,
-						ColumnGap:          gridGap,
-						InitialScrollIndex: v.index.GetUntracked(),
+						TestID:        "grid-list",
+						Ref:           list,
+						NumColumns:    key.cols,
+						Count:         v.photoCount,
+						Key:           v.photoKey,
+						EstimatedSize: m.rowHeight,
+						Gap:           gridGap,
+						ColumnGap:     gridGap,
+						ContentOffset: core.Point{Y: startY},
+						OnScroll: func(e core.ScrollEvent) {
+							if e.Stale {
+								return
+							}
+							if animating {
+								lo, hi := min(animFrom, scrollY)-1, max(animFrom, scrollY)+1
+								if absPoints(e.Offset.Y-scrollY) <= 1 || e.Offset.Y < lo || e.Offset.Y > hi {
+									animating = false
+									scrollY = e.Offset.Y
+								}
+							} else {
+								scrollY = e.Offset.Y
+							}
+						},
+						OnScrollDragStart: func(e core.ScrollEvent) {
+							animating = false
+							scrollY = e.Offset.Y
+						},
+						OnScrollEnd: func(e core.ScrollEvent) {
+							animating = false
+							if !e.Stale {
+								scrollY = e.Offset.Y
+							}
+						},
 						StyleFunc: func() core.Style {
 							top := core.Points(64)
 							if v.usesWindowsTitleBar(cx) {
@@ -374,7 +719,11 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 							return core.View{
 								Role: core.RoleButton,
 								OnPress: func(e core.PressEvent) {
-									v.goTo(r.Index())
+									idx := r.Index()
+									if idx != v.index.GetUntracked() {
+										skipReveal = true
+										v.goTo(idx)
+									}
 									if e.Clicks >= 2 {
 										v.closeGrid()
 									}
