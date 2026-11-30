@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
 )
@@ -99,6 +101,19 @@ type viewer struct {
 	src      *sources
 	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
 
+	// Progressive RAW rendering state (raw.go).
+	raw         rawengine.Engine
+	rawWarmed   bool
+	rawFrames   map[string]rawRender
+	rawFailed   map[string]bool
+	rawGen      *core.Signal[uint64]
+	rawVersion  uint64
+	rawStop     func() bool
+	rawTimerGen uint64
+	rawCancel   context.CancelFunc
+	rawJobGen   uint64
+	rawInFlight rawJobKey
+
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
 	// infoShown says whether the info panel shows, kept between runs;
@@ -179,6 +194,7 @@ func newViewer(cx *core.Scope) *viewer {
 		toolbarFocused:  core.NewSignal(cx, false),
 		navFocused:      core.NewSignal(cx, false),
 	}
+	v.initRaw()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelScrubSettle)
 	return v
@@ -627,6 +643,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
 	v.cx.Effect(v.syncHeroPriority)
+	v.cx.Effect(v.syncRawUpgrade)
 	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
 		core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.winTitleBar},
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
@@ -779,6 +796,9 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 	return core.Image{
 		TestID: "photo:" + filepath.Base(path),
 		SourceFunc: func() core.ImageSource {
+			if src, ok := v.rawSource(path); ok {
+				return src
+			}
 			src, _ := v.src.of(path, sourceFull)
 			return src
 		},
@@ -788,14 +808,20 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 		StyleFunc:    func() core.Style { return v.photoStyle(path) },
 		OnLoad: func(px core.Size) {
 			if px.Width <= 0 || px.Height <= 0 {
+				if rawengine.IsRAW(path) && v.raw != nil && v.raw.Available() && !v.rawFailed[path] {
+					return
+				}
 				v.broken[path] = true
 				v.changes.Update(func(n uint64) uint64 { return n + 1 })
 				return
 			}
 			if v.current() == path {
 				v.logFirstPhoto()
+				v.warmupRaw()
 			}
-			v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
+			if !v.hasRawFrame(path) {
+				v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
+			}
 			v.loaded[path] = true
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 			if onPhotoLoad != nil {
@@ -803,6 +829,9 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 			}
 		},
 		OnError: func(error) {
+			if rawengine.IsRAW(path) && v.raw != nil && v.raw.Available() && !v.rawFailed[path] {
+				return
+			}
 			v.broken[path] = true
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 		},

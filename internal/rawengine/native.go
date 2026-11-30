@@ -1,0 +1,477 @@
+package rawengine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+const (
+	expectedABIVersion = 1
+	engineBuildID      = "pica-raw-ffi-1"
+)
+
+type cPhotoInfo struct {
+	RawWidth     uint32
+	RawHeight    uint32
+	ProfileCount uint32
+	IsRendered   uint32
+}
+
+type cFrame struct {
+	Ptr        *byte
+	Len        uintptr
+	Cap        uintptr
+	Width      uint32
+	Height     uint32
+	FullWidth  uint32
+	FullHeight uint32
+	OnGPU      uint8
+	_pad       [3]byte
+}
+
+type ffiFuncs struct {
+	abiVersion    func() uint32
+	lastError     func(buf *byte, cap uintptr) uintptr
+	ctxNew        func(cacheDir, dataDirs, buildID string) uintptr
+	ctxFree       func(ctx uintptr)
+	cancelNew     func() uintptr
+	cancelTrigger func(cancel uintptr)
+	cancelFree    func(cancel uintptr)
+	open          func(ctx uintptr, path string, cancel uintptr, outInfo *cPhotoInfo) uintptr
+	photoProfile  func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoFree     func(photo uintptr)
+	decode        func(photo uintptr, full uint8, cancel uintptr) uintptr
+	imageFree     func(img uintptr)
+	rendererNew   func(ctx uintptr) uintptr
+	rendererFree  func(r uintptr)
+	renderFit     func(r, photo, img uintptr, maxEdge uint32, cancel uintptr, out *cFrame) int32
+	renderRegion  func(r, photo, img uintptr, x, y, w, h uint32, cancel uintptr, out *cFrame) int32
+	frameFree     func(f *cFrame)
+}
+
+var (
+	libOnce sync.Once
+	libPath string
+	lib     *ffiFuncs
+	libErr  error
+)
+
+// findLibrary locates libpica_raw via PICA_RAW_LIB, NSGo's bundled library
+// path beside the executable / inside Contents/Frameworks, or a local Cargo
+// release build when running from a source checkout.
+func findLibrary() string {
+	if env := strings.TrimSpace(os.Getenv("PICA_RAW_LIB")); env != "" {
+		if _, err := os.Stat(env); err == nil {
+			return env
+		}
+	}
+	name := libFileName()
+	if name == "" {
+		return ""
+	}
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = resolved
+		}
+		p := bundledLibPath(exe)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if wd, err := os.Getwd(); err == nil && wd != "" {
+		dir := wd
+		for range 6 {
+			candidate := filepath.Join(dir, "native", "pica-raw-ffi", "target", "release", name)
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return ""
+}
+
+func loadNativeLib() (*ffiFuncs, error) {
+	libOnce.Do(func() {
+		p := findLibrary()
+		if p == "" {
+			libErr = ErrUnavailable
+			return
+		}
+		h, err := openSharedLib(p)
+		if err != nil {
+			libErr = fmt.Errorf("rawengine: dlopen %s: %w", p, err)
+			return
+		}
+		f := &ffiFuncs{}
+		purego.RegisterLibFunc(&f.abiVersion, h, "pica_raw_abi_version")
+		if v := f.abiVersion(); v != expectedABIVersion {
+			libErr = fmt.Errorf("rawengine: ABI version %d, want %d", v, expectedABIVersion)
+			return
+		}
+		purego.RegisterLibFunc(&f.lastError, h, "pica_raw_last_error")
+		purego.RegisterLibFunc(&f.ctxNew, h, "pica_raw_ctx_new")
+		purego.RegisterLibFunc(&f.ctxFree, h, "pica_raw_ctx_free")
+		purego.RegisterLibFunc(&f.cancelNew, h, "pica_raw_cancel_new")
+		purego.RegisterLibFunc(&f.cancelTrigger, h, "pica_raw_cancel_trigger")
+		purego.RegisterLibFunc(&f.cancelFree, h, "pica_raw_cancel_free")
+		purego.RegisterLibFunc(&f.open, h, "pica_raw_open")
+		purego.RegisterLibFunc(&f.photoProfile, h, "pica_raw_photo_profile")
+		purego.RegisterLibFunc(&f.photoFree, h, "pica_raw_photo_free")
+		purego.RegisterLibFunc(&f.decode, h, "pica_raw_decode")
+		purego.RegisterLibFunc(&f.imageFree, h, "pica_raw_image_free")
+		purego.RegisterLibFunc(&f.rendererNew, h, "pica_raw_renderer_new")
+		purego.RegisterLibFunc(&f.rendererFree, h, "pica_raw_renderer_free")
+		purego.RegisterLibFunc(&f.renderFit, h, "pica_raw_render_fit")
+		purego.RegisterLibFunc(&f.renderRegion, h, "pica_raw_render_region")
+		purego.RegisterLibFunc(&f.frameFree, h, "pica_raw_frame_free")
+		libPath = p
+		lib = f
+	})
+	return lib, libErr
+}
+
+func (f *ffiFuncs) errString() string {
+	buf := make([]byte, 1024)
+	n := f.lastError(&buf[0], uintptr(len(buf)))
+	if n == 0 {
+		return "unknown native RAW error"
+	}
+	return string(buf[:n])
+}
+
+// NativeEngine wraps libpica_raw with a single persistent GPU/CPU renderer and
+// a 1-photo active decode cache so memory stays flat while browsing.
+type NativeEngine struct {
+	mu       sync.Mutex
+	closed   bool
+	ctx      uintptr
+	renderer uintptr
+
+	activePath    string
+	activePhoto   uintptr
+	activeProfile string
+	activeHalf    uintptr
+	activeFull    uintptr
+	activeFullW   int
+	activeFullH   int
+	activeRawW    int
+	activeRawH    int
+}
+
+// NewNative returns a NativeEngine that lazily initializes the shared library
+// and GPU renderer on first Warmup or Render call.
+func NewNative() *NativeEngine {
+	return &NativeEngine{}
+}
+
+// Available reports whether libpica_raw was found and loaded with a matching ABI.
+func (e *NativeEngine) Available() bool {
+	if e == nil {
+		return false
+	}
+	f, err := loadNativeLib()
+	return err == nil && f != nil
+}
+
+// LibraryPath returns the resolved path to libpica_raw if loaded, else "".
+func LibraryPath() string {
+	_, _ = loadNativeLib()
+	return libPath
+}
+
+// LoadError returns the error encountered while loading libpica_raw, if any.
+func LoadError() error {
+	_, err := loadNativeLib()
+	return err
+}
+
+// Warmup initializes the native context and renderer in the background so GPU
+// device setup finishes off the cold-start path.
+func (e *NativeEngine) Warmup() {
+	if e == nil || !e.Available() {
+		return
+	}
+	go func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if !e.closed {
+			_, _ = e.ensureLocked()
+		}
+	}()
+}
+
+func (e *NativeEngine) ensureLocked() (*ffiFuncs, error) {
+	if e.closed {
+		return nil, errors.New("rawengine: engine closed")
+	}
+	f, err := loadNativeLib()
+	if err != nil {
+		return nil, err
+	}
+	if e.ctx == 0 {
+		var existingDirs []string
+		for _, d := range defaultDataDirs() {
+			if st, err := os.Stat(d); err == nil && st.IsDir() {
+				existingDirs = append(existingDirs, d)
+			}
+		}
+		dataDirs := strings.Join(existingDirs, "\n")
+		cacheDir := defaultCacheDir()
+		if cacheDir != "" {
+			_ = os.MkdirAll(cacheDir, 0o755)
+		}
+		e.ctx = f.ctxNew(cacheDir, dataDirs, engineBuildID)
+		if e.ctx == 0 {
+			return nil, fmt.Errorf("rawengine: init context: %s", f.errString())
+		}
+	}
+	if e.renderer == 0 {
+		e.renderer = f.rendererNew(e.ctx)
+		if e.renderer == 0 {
+			return nil, fmt.Errorf("rawengine: init renderer: %s", f.errString())
+		}
+	}
+	return f, nil
+}
+
+func (e *NativeEngine) clearActiveLocked(f *ffiFuncs) {
+	if f == nil {
+		return
+	}
+	if e.activeHalf != 0 {
+		f.imageFree(e.activeHalf)
+		e.activeHalf = 0
+	}
+	if e.activeFull != 0 {
+		f.imageFree(e.activeFull)
+		e.activeFull = 0
+	}
+	if e.activePhoto != 0 {
+		f.photoFree(e.activePhoto)
+		e.activePhoto = 0
+	}
+	e.activePath = ""
+	e.activeProfile = ""
+	e.activeFullW = 0
+	e.activeFullH = 0
+	e.activeRawW = 0
+	e.activeRawH = 0
+}
+
+// Evict releases any cached open photo and decoded sensor buffers whose path
+// differs from keepPath (or all of them when keepPath is "").
+func (e *NativeEngine) Evict(keepPath string) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.activePath == "" || e.activePath == keepPath {
+		return
+	}
+	if f, err := loadNativeLib(); err == nil && f != nil {
+		e.clearActiveLocked(f)
+	}
+}
+
+// Close releases all native handles held by e.
+func (e *NativeEngine) Close() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
+	e.closed = true
+	f, err := loadNativeLib()
+	if err != nil || f == nil {
+		return
+	}
+	e.clearActiveLocked(f)
+	if e.renderer != 0 {
+		f.rendererFree(e.renderer)
+		e.renderer = 0
+	}
+	if e.ctx != 0 {
+		f.ctxFree(e.ctx)
+		e.ctx = 0
+	}
+}
+
+// Render decodes and develops req.Path into an 8-bit sRGB RGBA image at the
+// requested target long edge, honoring cancellation from ctx.
+func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
+	if e == nil {
+		return Frame{}, ErrUnavailable
+	}
+	if req.Path == "" {
+		return Frame{}, errors.New("rawengine: empty path")
+	}
+	if err := ctx.Err(); err != nil {
+		return Frame{}, err
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return Frame{}, err
+	}
+	f, err := e.ensureLocked()
+	if err != nil {
+		return Frame{}, err
+	}
+
+	cancel := f.cancelNew()
+	var cancelMu sync.Mutex
+	cancelAlive := true
+	stop := context.AfterFunc(ctx, func() {
+		cancelMu.Lock()
+		if cancelAlive {
+			f.cancelTrigger(cancel)
+		}
+		cancelMu.Unlock()
+	})
+	defer func() {
+		stop()
+		cancelMu.Lock()
+		cancelAlive = false
+		f.cancelFree(cancel)
+		cancelMu.Unlock()
+	}()
+
+	if e.activePath != req.Path {
+		e.clearActiveLocked(f)
+		var info cPhotoInfo
+		photo := f.open(e.ctx, req.Path, cancel, &info)
+		if err := ctx.Err(); err != nil {
+			if photo != 0 {
+				f.photoFree(photo)
+			}
+			return Frame{}, err
+		}
+		if photo == 0 {
+			return Frame{}, fmt.Errorf("rawengine: open %s: %s", filepath.Base(req.Path), f.errString())
+		}
+		pbuf := make([]byte, 256)
+		pn := f.photoProfile(photo, &pbuf[0], uintptr(len(pbuf)))
+		e.activePath = req.Path
+		e.activePhoto = photo
+		e.activeProfile = string(pbuf[:pn])
+		e.activeRawW = int(info.RawWidth)
+		e.activeRawH = int(info.RawHeight)
+	}
+
+	needFull := req.Full || req.MaxEdge == 0 || PreferFullDirect(req.Path) || e.activeFull != 0
+	if !needFull && e.activeRawW > 0 && e.activeRawH > 0 {
+		halfLong := max(e.activeRawW, e.activeRawH) / 2
+		if req.MaxEdge > halfLong {
+			needFull = true
+		}
+	}
+
+	var imgHandle uintptr
+	var isFull bool
+	if needFull {
+		if e.activeFull == 0 {
+			// Free half-size decode first so half and full never coexist in RAM.
+			if e.activeHalf != 0 {
+				f.imageFree(e.activeHalf)
+				e.activeHalf = 0
+			}
+			fullImg := f.decode(e.activePhoto, 1, cancel)
+			if err := ctx.Err(); err != nil {
+				if fullImg != 0 {
+					f.imageFree(fullImg)
+				}
+				return Frame{}, err
+			}
+			if fullImg == 0 {
+				return Frame{}, fmt.Errorf("rawengine: decode full %s: %s", filepath.Base(req.Path), f.errString())
+			}
+			e.activeFull = fullImg
+		}
+		imgHandle = e.activeFull
+		isFull = true
+	} else {
+		if e.activeHalf == 0 {
+			halfImg := f.decode(e.activePhoto, 0, cancel)
+			if err := ctx.Err(); err != nil {
+				if halfImg != 0 {
+					f.imageFree(halfImg)
+				}
+				return Frame{}, err
+			}
+			if halfImg == 0 {
+				return Frame{}, fmt.Errorf("rawengine: decode half %s: %s", filepath.Base(req.Path), f.errString())
+			}
+			e.activeHalf = halfImg
+		}
+		imgHandle = e.activeHalf
+		isFull = false
+	}
+
+	var cf cFrame
+	rc := f.renderFit(e.renderer, e.activePhoto, imgHandle, uint32(max(req.MaxEdge, 0)), cancel, &cf)
+	if err := ctx.Err(); err != nil {
+		f.frameFree(&cf)
+		return Frame{}, err
+	}
+	if rc != 0 {
+		f.frameFree(&cf)
+		return Frame{}, fmt.Errorf("rawengine: render %s: %s", filepath.Base(req.Path), f.errString())
+	}
+	defer f.frameFree(&cf)
+
+	if cf.Ptr == nil || cf.Width == 0 || cf.Height == 0 {
+		return Frame{}, errors.New("rawengine: empty rendered frame")
+	}
+
+	pix := make([]byte, int(cf.Len))
+	copy(pix, unsafe.Slice(cf.Ptr, int(cf.Len)))
+	rgba := &image.RGBA{
+		Pix:    pix,
+		Stride: int(cf.Width) * 4,
+		Rect:   image.Rect(0, 0, int(cf.Width), int(cf.Height)),
+	}
+
+	fullW, fullH := int(cf.FullWidth), int(cf.FullHeight)
+	if !isFull && e.activeRawW > 0 && e.activeRawH > 0 {
+		// Half decode reports half-sized output dimensions from Image::output_size;
+		// scale back to the upright full-resolution dimensions so zoom and Info
+		// reflect the real RAW sensor size immediately.
+		if fullW > 0 && fullH > 0 {
+			fullW *= 2
+			fullH *= 2
+		}
+	}
+	if fullW > 0 && fullH > 0 {
+		e.activeFullW = fullW
+		e.activeFullH = fullH
+	}
+
+	return Frame{
+		Image:      rgba,
+		FullWidth:  e.activeFullW,
+		FullHeight: e.activeFullH,
+		Full:       isFull,
+		Profile:    e.activeProfile,
+		OnGPU:      cf.OnGPU != 0,
+	}, nil
+}

@@ -36,12 +36,21 @@ color management for free.
 | RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG) | Yes |
 | SVG | Yes |
 
-- Camera RAW files show the JPEG preview their camera embedded, which is ready at once, where it
-  is large enough to stand in for the RAW (2560 pixels on its long side), as for Nikon, Fujifilm and
-  iPhone DNG files. The TIFF-based formats (NEF, ARW, CR2, PEF and others) always show their preview,
-  however large: ImageIO misreads them from their bytes alone, which is how NSGo hands them over.
-  Sony's preview is 1616×1080, so ARW files show at that size. Canon CR3, Olympus ORF and Panasonic RW2
-  decode with ImageIO. Full RAW decoding is v2's.
+- Camera RAW files use a three-stage progressive pipeline so opening and stepping remain instant
+  while delivering full Lightroom-style RAW rendering:
+  1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
+     at once so cold launches and rapid arrow-key stepping never wait for demosaicing.
+  2. **Viewport-resolution RAW upgrade**: once settled on a RAW photo (~80 ms, not scrubbing),
+     `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library and
+     `purego`, with Metal/DX12/Vulkan GPU acceleration) develops the RAW in the background using
+     Adobe-calibrated baseline exposure, per-unit white balance, `RAWmakase Color` (or user-installed
+     `.dcp` camera profiles), and swaps the rendered frame in place with no blank frame while
+     updating the Info panel and zoom math to the photo's true full-resolution dimensions.
+  3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels lazily triggers a
+     full-resolution demosaic and sharpens in place, cancelling immediately on navigation and
+     retaining at most one active decoded RAW so memory stays flat across large folders.
+  When the prebuilt `libpica_raw` library is not bundled (e.g., headless tests or unsupported
+  targets), Pica falls back cleanly to embedded previews.
 - Photos turn upright as their EXIF orientation says.
 - An embedded color profile (Display P3 from an iPhone, Adobe RGB) is honored, so colors match
   Preview's.
@@ -200,7 +209,7 @@ an M5 Pro on 2026-11-26.
 | CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
-| Download size (macOS) | ≤ 15 MB | 13.2 MB app, about 4 MB disk image |
+| Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 
 ## Not in v1
 

@@ -144,6 +144,7 @@ func (v *viewer) copyPhoto() {
 // folder cold when one is open.
 func (v *viewer) clearCache() {
 	v.src.clear()
+	v.clearRaw()
 	v.src.thumbs.Clear(func(files int, bytes int64) {
 		log.Printf("debug: cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
 	})
