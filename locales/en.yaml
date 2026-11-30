@@ -34,6 +34,7 @@ menuSinglePhoto: Single Photo
 menuGrid: All Photos
 menuFilmstrip: Filmstrip
 menuKeepToolbar: Keep Toolbar Visible
+menuGroupPairs: Group RAW + JPEG
 menuFullScreen: Full Screen
 menuExitFullScreen: Exit Full Screen
 menuCopy: Copy
@@ -54,6 +55,7 @@ infoDimensions: Dimensions
 infoPixels: "{w} × {h} ({mp} MP)"
 infoPreviewPixels: "{w} × {h} (the camera's preview)"
 infoFormat: Format
+infoPairedFile: Paired file
 infoColorProfile: Color profile
 infoCameraSection: CAMERA
 infoCamera: Camera
@@ -122,4 +124,6 @@ settingsInterfaceFilmstrip: Filmstrip
 settingsInterfaceFilmstripDetail: Show thumbnail strip along the bottom
 settingsInterfaceInfo: Info panel
 settingsInterfaceInfoDetail: Show photo details panel on the right
+settingsInterfaceGroupPairs: Group RAW + JPEG
+settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
 settingsClose: Done
