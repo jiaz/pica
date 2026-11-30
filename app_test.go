@@ -51,11 +51,16 @@ func photos(t *testing.T, app *nsgotest.App, sizes ...image.Point) string {
 // platform does once it decodes it: until then the photo before it stays.
 func shown(t *testing.T, app *nsgotest.App, name string) {
 	t.Helper()
+	wait := 2 * time.Second
 	if nsgotest.Target() == "" {
-		app.WaitFor("id:photo:"+name, 2*time.Second)
+		app.WaitFor("id:photo:"+name, wait)
 		load(app, name)
+	} else {
+		// Software decoding 36 MP HEIC wallpapers on virtualized macOS CI
+		// runners takes ~2.5-4s, so match showLoaded's 10s target timeout.
+		wait = 10 * time.Second
 	}
-	app.WaitUntil(2*time.Second, func() bool {
+	app.WaitUntil(wait, func() bool {
 		v := app.Query("id:photo:" + name)
 		return len(v) == 1 && v[0].Style.Opacity == 1
 	})
