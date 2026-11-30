@@ -254,10 +254,12 @@ func (v *viewer) toggleGrid() {
 	}
 }
 
-// gridListKey rebuilds the grid's List when column count or active directory changes.
+// gridListKey rebuilds the grid's List when column count, active directory,
+// or debug cache generation changes.
 type gridListKey struct {
-	cols int
-	dir  string
+	cols     int
+	dir      string
+	cacheGen uint64
 }
 
 // columns is how many cells of at least gridThumb fit across width.
@@ -315,7 +317,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					if f := v.folder.Get(); f != nil {
 						dir = f.Dir
 					}
-					return []gridListKey{{cols: cols.Get(), dir: dir}}
+					return []gridListKey{{cols: cols.Get(), dir: dir, cacheGen: v.cacheGen.Get()}}
 				},
 				func(k gridListKey) gridListKey { return k },
 				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {

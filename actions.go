@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 
@@ -137,6 +138,31 @@ func (v *viewer) copyPhoto() {
 	}()
 }
 
+// clearCache is a debug shortcut (Cmd+Shift+K / Ctrl+Shift+K) that flushes
+// the persistent disk thumbnail cache, in-memory preview/thumbnail caches,
+// NSGo's encoded image cache, and metadata cache, then reloads the current
+// folder cold when one is open.
+func (v *viewer) clearCache() {
+	v.src.clear()
+	v.src.thumbs.Clear(func(files int, bytes int64) {
+		log.Printf("debug: cleared thumbnail cache (%d files, %.1f MB)", files, float64(bytes)/1e6)
+	})
+	v.cx.SetImageCacheLimit(0)
+	v.cx.SetImageCacheLimit(encodedImageCacheLimit)
+	clear(v.details)
+	clear(v.loaded)
+	clear(v.sizes)
+	clear(v.broken)
+	v.previous = ""
+	v.openedDir = ""
+	v.openedSubdirs = nil
+	v.cacheGen.Update(func(n uint64) uint64 { return n + 1 })
+	v.changes.Update(func(n uint64) uint64 { return n + 1 })
+	if d := v.dir.GetUntracked(); d != "" {
+		v.openDir(d)
+	}
+}
+
 // bindActionKeys binds the keys of the photo's actions.
 func (v *viewer) bindActionKeys() {
 	for key, fn := range map[string]func(){
@@ -160,6 +186,7 @@ func (v *viewer) bindActionKeys() {
 		"mod+alt+left":  func() { v.stepSibling(-1) },
 		"mod+alt+right": func() { v.stepSibling(1) },
 		"mod+,":         v.openSettings,
+		"mod+shift+k":   v.clearCache,
 	} {
 		v.cx.OnKey(key, fn)
 	}

@@ -78,7 +78,8 @@ type viewer struct {
 	// firstLogged says the first photo's time to show was logged.
 	firstLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
-	src *sources
+	src      *sources
+	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -121,18 +122,19 @@ type viewer struct {
 
 func newViewer(cx *core.Scope) *viewer {
 	v := &viewer{
-		cx:     cx,
-		folder: core.NewSignal[*folder.Folder](cx, nil),
-		dir:    core.NewSignal(cx, ""),
-		index:  core.NewSignal(cx, 0),
-		notice: core.NewSignal(cx, notice{}),
-		stage:  core.NewSignal(cx, viewport.Size{}),
-		zoom:   core.NewSignal(cx, viewport.View{}),
-		sizes:  map[string]viewport.Size{},
-		broken: map[string]bool{},
-		turns:  map[string]int{},
-		loaded: map[string]bool{},
-		src:    newSources(cx),
+		cx:       cx,
+		folder:   core.NewSignal[*folder.Folder](cx, nil),
+		dir:      core.NewSignal(cx, ""),
+		index:    core.NewSignal(cx, 0),
+		notice:   core.NewSignal(cx, notice{}),
+		stage:    core.NewSignal(cx, viewport.Size{}),
+		zoom:     core.NewSignal(cx, viewport.View{}),
+		sizes:    map[string]viewport.Size{},
+		broken:   map[string]bool{},
+		turns:    map[string]int{},
+		loaded:   map[string]bool{},
+		src:      newSources(cx),
+		cacheGen: core.NewSignal(cx, uint64(0)),
 
 		infoShown:     core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
 		stripShown:    core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),

@@ -336,6 +336,44 @@ func (c *Cache) pruneAsync() {
 	}()
 }
 
+// Clear empties the disk cache immediately by renaming the cache directory
+// aside, then removes the old files and reports how many files and bytes
+// were deleted. Calling Clear returns as soon as the cache is empty so
+// subsequent lookups immediately miss.
+func (c *Cache) Clear(onRemoved func(files int, bytes int64)) {
+	if c == nil || c.dir == "" {
+		if onRemoved != nil {
+			onRemoved(0, 0)
+		}
+		return
+	}
+	stale := fmt.Sprintf("%s.clearing-%d", c.dir, time.Now().UnixNano())
+	if err := os.Rename(c.dir, stale); err != nil {
+		if onRemoved != nil {
+			onRemoved(0, 0)
+		}
+		return
+	}
+	go func() {
+		var files int
+		var total int64
+		_ = filepath.WalkDir(stale, func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			files++
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+			return nil
+		})
+		_ = os.RemoveAll(stale)
+		if onRemoved != nil {
+			onRemoved(files, total)
+		}
+	}()
+}
+
 // Prune trims the oldest cached thumbnails when the disk cache exceeds
 // maxBytes, bringing usage down to 80% of maxBytes.
 func (c *Cache) Prune() {

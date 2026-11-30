@@ -134,6 +134,29 @@ func (s *sources) close() {
 	s.mu.Unlock()
 }
 
+// clear drops all in-memory thumbnails, previews, and pending jobs so the
+// next views reload cold from disk/NAS. Runs on the engine goroutine.
+func (s *sources) clear() {
+	s.mu.Lock()
+	s.fastQueue = nil
+	s.upgradeQueue = nil
+	clear(s.queued)
+	clear(s.watched)
+	s.deferUpgradesLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+
+	clear(s.kept)
+	clear(s.previews)
+	clear(s.pending)
+	s.order = nil
+	s.bytes = 0
+	for _, sig := range s.signals {
+		sig.Update(func(n uint64) uint64 { return n + 1 })
+	}
+	s.changed.Update(func(n uint64) uint64 { return n + 1 })
+}
+
 // setActiveDir focuses background thumbnail work on dir, immediately
 // dropping any queued or parked-cell work from previously viewed folders so
 // switching folders in grid or filmstrip view never waits behind stale jobs.

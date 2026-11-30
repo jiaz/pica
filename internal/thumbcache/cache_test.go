@@ -346,6 +346,37 @@ func TestPruneRemovesOldestEntriesAboveBudget(t *testing.T) {
 	}
 }
 
+func TestClearRemovesCachedThumbnailsImmediately(t *testing.T) {
+	dir := t.TempDir()
+	photo := filepath.Join(dir, "DSC00001.JPG")
+	if err := os.WriteFile(photo, jpegWithExifThumb(t, 1200, 800, 160, 120, 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := New(filepath.Join(dir, "thumbs"), DefaultMaxBytes)
+	if _, err := c.Get(photo, TierStrip); err != nil {
+		t.Fatalf("Get err = %v", err)
+	}
+	if _, ok := c.ReadCached(photo, TierStrip); !ok {
+		t.Fatal("expected disk cache hit before Clear")
+	}
+
+	done := make(chan int, 1)
+	c.Clear(func(files int, _ int64) { done <- files })
+
+	// Immediately after Clear returns, cache lookups must already miss.
+	if _, ok := c.ReadCached(photo, TierStrip); ok {
+		t.Fatal("expected disk cache miss immediately after Clear")
+	}
+	select {
+	case n := <-done:
+		if n != 1 {
+			t.Fatalf("removed files = %d, want 1", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Clear cleanup")
+	}
+}
+
 // TestRealFolderSamples benchmarks cold vs disk-cached strip and grid
 // thumbnails on a real folder when PICA_THUMB_SAMPLES is set.
 func TestRealFolderSamples(t *testing.T) {
