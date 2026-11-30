@@ -58,10 +58,16 @@ func showLoaded(t *testing.T, path string, w, h core.Points) (app *nsgotest.App,
 		t.Logf("%s: loaded %v after the window's root started", filepath.Base(path), time.Since(start).Round(time.Millisecond))
 	}()
 	app = nsgotest.Start(t, Root, nsgotest.Size(w, h))
+	sel := "id:photo:" + filepath.Base(path)
 	app.WaitUntil(10*time.Second, func() bool {
 		mu.Lock()
-		defer mu.Unlock()
-		return loaded || app.Exists("id:message")
+		done := loaded
+		mu.Unlock()
+		if done {
+			v := app.Query(sel)
+			return len(v) == 1 && v[0].Style.Opacity == 1
+		}
+		return app.Exists("id:message")
 	})
 	mu.Lock()
 	defer mu.Unlock()
