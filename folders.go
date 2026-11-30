@@ -470,7 +470,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 								d := v.dir.Get()
 								return d != "" && filepath.Clean(d) == p.path
 							}
-							return v.sidebarRow(cx, "sidebar-place-"+p.id, p.name(cx), p.path, 0, p.icon, p.icon, isCurrent)
+							return v.sidebarRow(cx, "sidebar-place-"+p.id, p.name(cx), p.path, 0, p.icon, isCurrent)
 						},
 					),
 				},
@@ -585,7 +585,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 2},
 								Children: []core.Node{
-									v.sidebarRow(cx, "sidebar-dir:"+entry.Name, entry.Name, entry.Path, 14, lucide.Folder, lucide.FolderOpen, isCurrent),
+									v.sidebarRow(cx, "sidebar-dir:"+entry.Name, entry.Name, entry.Path, 14, lucide.Folder, isCurrent),
 									core.Show{
 										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
@@ -594,7 +594,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
-													return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 28, lucide.Folder, lucide.FolderOpen, func() bool { return false })
+													return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 28, lucide.Folder, func() bool { return false })
 												},
 											)
 										},
@@ -611,7 +611,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()
-							return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 14, lucide.Folder, lucide.FolderOpen, func() bool { return false })
+							return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 14, lucide.Folder, func() bool { return false })
 						},
 					)
 				},
@@ -658,10 +658,18 @@ func sidebarRowRadius(cx *core.Scope) core.Points {
 }
 
 // sidebarRow renders one clickable folder row in the sidebar.
-func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent core.Points, icon, activeIcon func() *core.SVG, selected func() bool) core.Node {
+// Typography, icon geometry and box dimensions stay identical between idle and
+// selected states so highlighting a row never shifts its label or icon; the
+// selected state uses a color-neutral frosted pill with crisp white ink so it
+// stays legible over both bright and dark macOS sidebar vibrancy without
+// casting blue light next to photographs.
+func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent core.Points, icon func() *core.SVG, selected func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
-	tints := ui.TintsOf(cx)
 	display := validUTF8(name)
+	var svg *core.SVG
+	if icon != nil {
+		svg = icon()
+	}
 	return base.Button{
 		TestID:   testID,
 		Label:    display,
@@ -672,55 +680,60 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 			AlignItems:   core.AlignCenter,
 			Gap:          7,
 			Height:       core.Pt(28),
-			Padding:      core.Edges{Left: 8 + indent, Right: 8},
+			Padding:      core.Edges{Left: 7 + indent, Right: 7},
+			BorderWidth:  1,
 			CornerRadius: sidebarRowRadius(cx),
 			BorderCurve:  core.BorderCurveContinuous,
 		},
 		StyleFunc: func() core.Style {
 			if selected() {
 				return core.Style{
-					Background:   tints.Accent(),
-					Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
+					Background:   core.RGBA(0xffffff, 0.16),
+					BorderColor:  core.RGBA(0xffffff, 0.14),
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 0.5}, Blur: 1.5, Color: core.RGBA(0x000000, 0.18)}},
+					Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.21)},
+					Active:       &core.Style{Background: core.RGBA(0xffffff, 0.26)},
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			}
 			return core.Style{
+				BorderColor:  core.Transparent,
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
 				FocusVisible: ui.FocusRing(cx, -2),
 			}
 		},
 		Children: []core.Node{
-			ui.Icon(func() *core.SVG {
-				if selected() {
-					return activeIcon()
-				}
-				return icon()
-			}, 14, func() core.Color {
-				if selected() {
-					return colors.Accent()
-				}
-				return colors.Muted()
-			}),
+			core.Icon{
+				SVG: svg,
+				Style: core.Style{
+					Width:      core.Pt(14),
+					Height:     core.Pt(14),
+					FlexShrink: 0,
+				},
+				StyleFunc: func() core.Style {
+					if selected() {
+						return core.Style{Color: colors.OnAccent()}
+					}
+					return core.Style{Color: colors.Muted()}
+				},
+			},
 			core.Text{
 				Content:       display,
 				MaxLines:      1,
 				EllipsizeMode: core.EllipsizeTail,
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexShrink: 1,
+					MinWidth:   core.Pt(0),
+					FontSize:   12.5,
+					FontWeight: core.FontWeightNormal,
+				},
 				StyleFunc: func() core.Style {
-					c := colors.Text()
-					w := core.FontWeightNormal
 					if selected() {
-						c = colors.Accent()
-						w = core.FontWeightMedium
+						return core.Style{Color: colors.OnAccent()}
 					}
-					return core.Style{
-						FlexGrow:   1,
-						FlexShrink: 1,
-						MinWidth:   core.Pt(0),
-						FontSize:   12.5,
-						FontWeight: w,
-						Color:      c,
-					}
+					return core.Style{Color: ui.Alpha(colors.Text(), 0.86)}
 				},
 			},
 		},

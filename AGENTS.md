@@ -92,6 +92,8 @@ go tool nsgo check -target macos_arm64,windows_x64,linux_x64   # vet what CI vet
 go tool nsgo test                                    # headless tests, every package
 ./scripts/test-vm.sh                                 # run `-target macos` tests in a headless Tart VM (no host windows)
 ./scripts/test-vm.sh preview --open                  # capture preview pack inside the headless Tart VM, open on host
+./scripts/pr-evidence.sh capture --ref origin/main --preview macos --out /tmp/ev/before   # capture UI evidence on base or head
+./scripts/pr-evidence.sh upload --pair "Before vs After=/tmp/ev/before.png:/tmp/ev/after.png" --video "Interaction=/tmp/ev/demo.mp4"
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
@@ -108,7 +110,14 @@ directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
   `chore`, `docs` or `ci`. Stage explicit paths, never `git add -A` or `git add .`.
 - One concern per PR, small enough to read in one sitting. Title `<kind>(<area>): <what it does>`
   (area: `viewer`, `zoom`, `info`, `thumbs`, `files`, `build`, `ci`, `docs`); the description says
-  what changed and why, how it was verified, and has screenshots when what the window shows changes.
+  what changed and why, and how it was verified.
+- **UI evidence is required for every UI change or polish**: any PR that changes what the window
+  shows or how it responds must include visual evidence covering every visible change directly in
+  the PR description—before/after comparison screenshots for visual tweaks, and a screen recording
+  (animated GIF / video) whenever interaction, transitions, or layout stability change. Capture
+  matching before/after artifacts via `./scripts/pr-evidence.sh capture` (using the headless Tart
+  VM when available; crop/convert with `crop` and `gif`) and publish durable inline links to the
+  orphan `pr-evidence` branch via `./scripts/pr-evidence.sh upload`.
 - Merge once CI checks pass on the head commit; merge `origin/main` into the branch first if it
   moved. Releases and tags only when asked: a `v<version>` tag publishes a GitHub release
   ([docs/releasing.md](docs/releasing.md)).
