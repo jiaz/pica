@@ -67,4 +67,103 @@ jobs:
         run: go tool nsgo check -target macos_arm64,windows_x64,linux_x64
 
       - name: Run headless tests
-        run: go tool nsgo test
+        run: go tool nsgo test -junit "${{ runner.temp }}/junit-headless.xml"
+
+      - name: Run macOS target tests
+        # GitHub-hosted macos-latest runners are already isolated macOS VMs with a GUI
+        # session, so run native macOS window tests directly without Tart. Pass -short
+        # to skip TestPerformanceOnMac, whose timing thresholds are sensitive to shared
+        # runner load.
+        run: go tool nsgo test -target macos -run 'OnMac' -junit "${{ runner.temp }}/junit-macos.xml" -- -short
+
+      - name: Report test timings
+        if: always()
+        env:
+          HEADLESS_JUNIT: ${{ runner.temp }}/junit-headless.xml
+          MACOS_JUNIT: ${{ runner.temp }}/junit-macos.xml
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          def short_pkg(pkg: str) -> str:
+              prefix = "github.com/jiaz/pica"
+              if pkg == prefix:
+                  return "."
+              if pkg.startswith(prefix + "/"):
+                  return pkg[len(prefix) + 1 :]
+              return pkg
+
+          def fmt_ms(sec: float) -> str:
+              return f"{sec:.2f}s" if sec >= 1.0 else f"{sec * 1000:.0f}ms"
+
+          def load_cases(path: str):
+              if not path or not os.path.exists(path):
+                  return None
+              root = ET.parse(path).getroot()
+              cases = []
+              for tc in root.findall(".//testcase"):
+                  status = "pass"
+                  if tc.find("failure") is not None:
+                      status = "fail"
+                  elif tc.find("skipped") is not None:
+                      status = "skip"
+                  cases.append((
+                      float(tc.attrib.get("time", "0")),
+                      short_pkg(tc.attrib.get("classname", "")),
+                      tc.attrib.get("name", ""),
+                      status,
+                  ))
+              return cases
+
+          summary_lines = ["## Test Timings\n"]
+          suites = [
+              ("Headless tests", os.environ.get("HEADLESS_JUNIT", ""), 20),
+              ("macOS target tests", os.environ.get("MACOS_JUNIT", ""), 0),
+          ]
+
+          for title, path, limit in suites:
+              cases = load_cases(path)
+              if cases is None:
+                  continue
+              top = [c for c in cases if "/" not in c[2]]
+              ran = [c for c in cases if c[3] != "skip"]
+              passed = sum(1 for c in top if c[3] == "pass")
+              failed = sum(1 for c in top if c[3] == "fail")
+              skipped = sum(1 for c in top if c[3] == "skip")
+              total_sec = sum(c[0] for c in top if c[3] != "skip")
+
+              ran.sort(key=lambda c: (-c[0], c[1], c[2]))
+              shown = ran[:limit] if limit else ran
+
+              header = f"### {title} ({passed} passed, {failed} failed, {skipped} skipped, {fmt_ms(total_sec)} total)"
+              print(f"\n=== {title}: {passed} passed, {failed} failed, {skipped} skipped ({fmt_ms(total_sec)} total) ===")
+              for sec, pkg, name, status in shown:
+                  mark = "FAIL" if status == "fail" else "PASS"
+                  print(f"  {fmt_ms(sec):>7}  [{mark}]  {pkg}  {name}")
+
+              summary_lines.append(header)
+              summary_lines.append("")
+              summary_lines.append("| Duration | Status | Package | Test |")
+              summary_lines.append("| ---: | :---: | :--- | :--- |")
+              for sec, pkg, name, status in shown:
+                  icon = "✗" if status == "fail" else "✓"
+                  summary_lines.append(f"| {fmt_ms(sec)} | {icon} | `{pkg}` | `{name}` |")
+              if limit and len(ran) > limit:
+                  summary_lines.append(f"\n_Showing top {limit} of {len(ran)} executed tests._")
+              summary_lines.append("")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path and len(summary_lines) > 1:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(summary_lines) + "\n")
+          PY
+
+      - name: Upload macOS test screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-test-screenshots
+          path: .nsgo/test/screenshots/macos
+          if-no-files-found: ignore
+          retention-days: 7

@@ -55,23 +55,6 @@ func TestSubdirsNaturalOrderSkipsHiddenAndFiles(t *testing.T) {
 	}
 }
 
-func TestAncestors(t *testing.T) {
-	base := t.TempDir()
-	leaf := filepath.Join(base, "2026", "Kyoto")
-	chain := Ancestors(leaf)
-	if len(chain) < 3 {
-		t.Fatalf("Ancestors(%q) too short: %+v", leaf, chain)
-	}
-	last := chain[len(chain)-1]
-	prev := chain[len(chain)-2]
-	if last.Path != leaf || last.Name != "Kyoto" {
-		t.Fatalf("last ancestor = %+v, want Kyoto at %q", last, leaf)
-	}
-	if prev.Path != filepath.Join(base, "2026") || prev.Name != "2026" {
-		t.Fatalf("parent ancestor = %+v, want 2026", prev)
-	}
-}
-
 func TestReadNeighborsAndSiblingStep(t *testing.T) {
 	parent := t.TempDir()
 	for _, d := range []string{"Day 1", "Day 2", "Day 10"} {

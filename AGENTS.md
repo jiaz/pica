@@ -36,8 +36,11 @@ they keep compiling.
   lays it out, and it shows then. Fitting decodes small and fast, and zooming in makes it sharp.
   Windows and Linux decode in Go (JPEG, PNG, GIF, WebP, SVG).
 - NSGo hands ImageIO a file's bytes without its type, so ImageIO reads the TIFF-based camera RAW
-  formats (NEF, ARW, CR2, …) as plain TIFF: a thumbnail, or nothing. Pica shows RAW files by their
-  embedded JPEG preview instead (`internal/rawpreview`, `sources.go`).
+  formats (NEF, ARW, CR2, …) as plain TIFF: a thumbnail, or nothing. Pica shows RAW files
+  immediately via their embedded JPEG preview (`internal/rawpreview`, `sources.go`), and then
+  progressively upgrades the settled photo via `internal/rawengine` + `raw.go` (wrapping
+  `rawmakase-core` in `native/pica-raw-ffi` as a prebuilt `libpica_raw` shared library loaded via
+  `purego` and `nsgo-natives.yaml`, with no cgo).
 - NSGo matches a key binding by the character the current keyboard layout types for the key
   (`keyName` in `internal/platform/macos/macos.go`), so punctuation can differ by layout: Pinyin's
   types `【` and `】` for `[` and `]`. Bind such layouts' characters too, and check a new punctuation
@@ -55,8 +58,9 @@ they keep compiling.
   HUD pills and menus), `window.go` (the window's frame between runs).
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
-- `sources.go`: what each photo's views show; `internal/rawpreview`: the JPEG a camera embedded
-  in a RAW file, turned upright.
+- `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
+  stage; `internal/rawpreview`: the JPEG a camera embedded in a RAW file, turned upright;
+  `internal/rawengine`: cross-platform `purego` bridge to `libpica_raw` (`native/pica-raw-ffi`).
 - `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
   file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
   builds ICC profiles.
@@ -68,8 +72,8 @@ they keep compiling.
   report a picture's load with `app.Load` (the tests' `load` and `shown` helpers pass the size
   `photos` registered in `app.ImageSizes`), or its failure with a load of no pixels.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
-  decoding HEIC, sharp zoom, and the performance targets of `docs/requirements.md`, whose results
-  are written there.
+  decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
+  there.
 
 ## Commands
 
@@ -90,7 +94,8 @@ go tool nsgo build                                   # dist/: the .app, installe
 
 Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
 run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
-write back to `.nsgo/test/screenshots/` via VirtioFS.
+write back to `.nsgo/test/screenshots/` via VirtioFS. CI runs `go tool nsgo test -target macos -run 'OnMac' -- -short`
+directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
 
 ## Git workflow
 

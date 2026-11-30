@@ -92,6 +92,9 @@ func TestPerformanceOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("measures the platform's decoding: nsgo test -target macos")
 	}
+	if testing.Short() {
+		t.Skip("skipping performance targets in -short mode")
+	}
 	const n = 60
 	paths := perfPhotos(t, n)
 

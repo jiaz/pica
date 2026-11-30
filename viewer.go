@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
@@ -100,6 +102,25 @@ type viewer struct {
 	// src says what each photo's views show: a RAW's embedded preview.
 	src      *sources
 	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
+
+	// Progressive RAW rendering state (raw.go).
+	raw                 rawengine.Engine
+	rawWarmed           bool
+	rawFrames           map[string]rawRender
+	rawOrder            []string // LRU order for rawFrames (oldest first)
+	rawBytes            int      // total RGBA bytes held in rawFrames
+	rawFailed           map[string]bool
+	rawSignals          map[string]*core.Signal[uint64]
+	rawSync             *core.Signal[uint64]
+	rawHeroBusy         *core.Signal[bool]
+	rawVersion          uint64
+	rawStop             func() bool
+	rawTimerGen         uint64
+	rawTimerKey         rawJobKey
+	rawCancel           context.CancelFunc
+	rawJobGen           uint64
+	rawInFlight         rawJobKey
+	rawInFlightPrefetch bool
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -190,6 +211,7 @@ func newViewer(cx *core.Scope) *viewer {
 		toolbarFocused:  core.NewSignal(cx, false),
 		navFocused:      core.NewSignal(cx, false),
 	}
+	v.initRaw()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelScrubSettle)
 	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
@@ -716,6 +738,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
 	v.cx.Effect(v.syncHeroPriority)
+	v.cx.Effect(v.syncRawUpgrade)
 	return core.View{
 		StyleFunc: func() core.Style {
 			s := core.Style{FlexGrow: 1, FlexShrink: 1}
@@ -858,7 +881,8 @@ func (v *viewer) shownBroken() bool {
 }
 
 // syncHeroPriority pauses background thumbnail workers while the active
-// single-photo view is still loading, giving the hero photo uncontested I/O.
+// single-photo view is still loading its preview or initial Stage 1 RAW
+// development, giving the hero photo uncontested I/O.
 func (v *viewer) syncHeroPriority() {
 	if v.gridShown.Get() || v.scrubbing.Get() {
 		v.src.setHeroBusy(false)
@@ -866,7 +890,8 @@ func (v *viewer) syncHeroPriority() {
 	}
 	p := v.current()
 	v.changes.Get()
-	v.src.setHeroBusy(p != "" && !v.loaded[p] && !v.broken[p])
+	rawBusy := v.rawHeroBusy != nil && v.rawHeroBusy.Get()
+	v.src.setHeroBusy((p != "" && !v.loaded[p] && !v.broken[p]) || rawBusy)
 }
 
 // photo is one photo of the window, mounted at once so the platform starts
@@ -880,6 +905,9 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 	return core.Image{
 		TestID: "photo:" + filepath.Base(path),
 		SourceFunc: func() core.ImageSource {
+			if src, ok := v.rawSource(path); ok {
+				return src
+			}
 			src, _ := v.src.of(path, sourceFull)
 			return src
 		},
@@ -889,14 +917,20 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 		StyleFunc:    func() core.Style { return v.photoStyle(path) },
 		OnLoad: func(px core.Size) {
 			if px.Width <= 0 || px.Height <= 0 {
+				if rawengine.IsRAW(path) && v.raw != nil && v.raw.Available() && !v.rawFailed[path] {
+					return
+				}
 				v.broken[path] = true
 				v.changes.Update(func(n uint64) uint64 { return n + 1 })
 				return
 			}
 			if v.current() == path {
 				v.logFirstPhoto()
+				v.warmupRaw()
 			}
-			v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
+			if !v.hasRawFrame(path) {
+				v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
+			}
 			v.loaded[path] = true
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 			if onPhotoLoad != nil {
@@ -904,6 +938,9 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 			}
 		},
 		OnError: func(error) {
+			if rawengine.IsRAW(path) && v.raw != nil && v.raw.Available() && !v.rawFailed[path] {
+				return
+			}
 			v.broken[path] = true
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 		},
