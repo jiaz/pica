@@ -48,3 +48,9 @@ require (
 )
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
+
+// Temporary soft-fork patch queue on jiaz/nsgo (branch pica) carrying pending
+// upstream fixes; drop once merged upstream and Pica upgrades:
+//   - https://github.com/nsgo-dev/nsgo/pull/2797 (keep List visible trailing cells during animated ScrollTo)
+//   - https://github.com/nsgo-dev/nsgo/pull/2798 (cancel in-flight local file: image reads and report progress)
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261130064756-a320adf2725f
