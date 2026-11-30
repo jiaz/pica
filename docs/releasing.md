@@ -25,9 +25,10 @@ and `git tag -d v0.2.0`) and tag again.
 | File | What |
 | --- | --- |
 | `pica-<version>-macos-arm64.dmg` | The Mac app for Apple silicon, signed with Flintwright LLC's Developer ID, notarized and stapled, so it opens without Gatekeeper's warning |
-| `pica-<version>-windows-x64-setup.exe` | The Windows installer: an untested preview, not code-signed, so SmartScreen asks before it runs |
-| `install.sh`, `install.ps1` | One-line installs from the latest release (`curl … \| sh` on macOS, `irm … \| iex` on Windows) |
-| `appcast-macos_arm64.xml`, `appcast-windows_x64.xml` | The update feeds installed copies read, each item signed with the update key |
+| `pica-<version>-windows-x64-setup.exe` | The Windows installer: an untested preview (features and performance not fully tested), not code-signed, so SmartScreen asks before it runs |
+| `pica-<version>-linux-x64.deb`, `pica-<version>-linux-x64.pkg.tar.gz`, `pica-<version>-linux-x64.AppImage` | Linux x64 packages (Debian/Ubuntu, Arch, and AppImage with `.zsync`): an untested preview (features and performance not fully tested) |
+| `install.sh`, `install.ps1` | One-line installs from the latest release (`curl … \| sh` on macOS and Linux Debian/Ubuntu/Arch, `irm … \| iex` on Windows) |
+| `appcast-macos_arm64.xml`, `appcast-windows_x64.xml`, `appcast-linux_x64.xml` | The update feeds installed copies read, each item signed with the update key |
 | `*.sha256` | Each file's checksum, which the install scripts check |
 
 NSGo makes all of them with `go tool nsgo build`; the pinned NSGo's `docs/public/en/building.md`
@@ -65,7 +66,7 @@ On a Mac with the Developer ID in its keychain, the notary key on disk and the u
 ```sh
 NSGO_UPDATES_KEY=<secret key> NSGO_NOTARY_KEY=<path to .p8> NSGO_NOTARY_KEY_ID=<key ID> \
   NSGO_NOTARY_ISSUER=<issuer ID> \
-  go tool nsgo build -target macos_arm64,windows_x64 \
+  go tool nsgo build -target macos_arm64,windows_x64,linux_x64 \
   -sign "Developer ID Application: Flintwright LLC (8M74L9JS4B)"
 ```
 

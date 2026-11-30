@@ -14,7 +14,9 @@
     <a href="https://github.com/jiaz/pica/releases/latest">
       <img src="https://img.shields.io/github/v/release/jiaz/pica?style=flat&color=1d56c4&label=release" alt="Latest release" />
     </a>
-    <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-0e1629?style=flat" alt="Cross-platform: macOS, Windows, Linux" />
+    <img src="https://img.shields.io/badge/macOS-Apple%20silicon-0e1629?style=flat" alt="macOS Apple silicon" />
+    <img src="https://img.shields.io/badge/Windows%20x64-Testing-b45309?style=flat" alt="Windows x64: Testing" />
+    <img src="https://img.shields.io/badge/Linux%20x64-Testing-b45309?style=flat" alt="Linux x64: Testing" />
     <a href="https://github.com/jiaz/pica/actions/workflows/ci.yml">
       <img src="https://github.com/jiaz/pica/actions/workflows/ci.yml/badge.svg" alt="CI" />
     </a>
@@ -76,7 +78,13 @@ Written in Go with [NSGo](https://nsgo.dev), Pica renders with each platform's g
 
 ## Install & Quick Start
 
-> **Platform status:** Built in Go with native views for macOS, Windows, and Linux. **macOS (Apple silicon)** builds are signed, notarized, and thoroughly tested; each release also ships an unsigned **Windows x64** preview installer, and **Linux** builds are continuously vetted in CI.
+> **Platform status:** **macOS (Apple silicon)** is the primary, signed, notarized, and thoroughly tested build. **Windows x64** and **Linux x64** builds are published as **`Testing`** previews — their features and performance have **not** been fully tested yet. Issue reports and feedback are welcome!
+
+| Platform | Status | Native UI | Download |
+| :--- | :--- | :--- | :--- |
+| **macOS** (Apple silicon) | **Stable** · signed &amp; notarized | Unified title bar, vibrancy sidebar, floating HUD | [`.dmg`](https://github.com/jiaz/pica/releases/latest) · `install.sh` |
+| **Windows** (x64) | ![Testing](https://img.shields.io/badge/Testing-b45309?style=flat) *not fully tested* | Windows 11 title bar, Fluent controls, native menu | [`-setup.exe`](https://github.com/jiaz/pica/releases/latest) · `install.ps1` |
+| **Linux** (x64) | ![Testing](https://img.shields.io/badge/Testing-b45309?style=flat) *not fully tested* | GNOME / Libadwaita header bar &amp; circular controls | [`.deb` / `.pkg.tar.gz` / `.AppImage`](https://github.com/jiaz/pica/releases/latest) · `install.sh` |
 
 ### macOS (Apple silicon)
 
@@ -88,18 +96,41 @@ curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh
 
 Installed copies automatically check for signed updates via Sparkle (`Pica → Check for Updates…`).
 
-### Windows (preview)
+### Windows (x64) &nbsp; ![Testing](https://img.shields.io/badge/Testing-b45309?style=flat)
 
-Download `pica-*-windows-x64-setup.exe` from the [latest release](https://github.com/jiaz/pica/releases/latest) (not code-signed yet, so Windows SmartScreen prompts before running), or install in PowerShell:
+> **Testing build:** Features and performance have not been fully tested on Windows.
+
+Built with native Win32 views, a dedicated Windows 11 title bar with native full-height caption buttons, Fluent toolbar controls, a dark system application menu (`☰`), and WinSparkle update checks.
+
+Download `pica-*-windows-x64-setup.exe` from the [latest GitHub release](https://github.com/jiaz/pica/releases/latest) (not code-signed yet, so Windows SmartScreen prompts before running — choose **More info** → **Run anyway**), or install in PowerShell:
 
 ```powershell
 irm https://github.com/jiaz/pica/releases/latest/download/install.ps1 | iex
 ```
 
+### Linux (x64) &nbsp; ![Testing](https://img.shields.io/badge/Testing-b45309?style=flat)
+
+> **Testing build:** Features and performance have not been fully tested on Linux.
+
+Built with native GTK4 / Libadwaita views, a dedicated GNOME-style header bar with circular window controls, folder sidebar, and native window edge resizing.
+
+Download a package from the [latest GitHub release](https://github.com/jiaz/pica/releases/latest):
+
+- **Debian / Ubuntu:** `pica-*-linux-x64.deb`
+- **Arch Linux:** `pica-*-linux-x64.pkg.tar.gz`
+- **Universal (AppImage):** `pica-*-linux-x64.AppImage` (`chmod +x` and run)
+
+Or install on Debian/Ubuntu or Arch in one line:
+
+```sh
+curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh
+```
+
 ### Open photos right away
 
-- **Double-click** any photo in Finder, drag a photo or folder onto Pica, or open from Terminal:
+- **Double-click** any photo in Finder / File Explorer / your Linux file manager, drag a photo or folder onto Pica, or open from the command line:
   ```sh
+  # macOS
   open -a Pica photo.jpg
   open -a Pica ~/Pictures
   ```
@@ -122,7 +153,7 @@ irm https://github.com/jiaz/pica/releases/latest/download/install.ps1 | iex
 
 ## Performance
 
-Measured on Apple silicon with 24 MP JPEGs (`6016×4000`, `go tool nsgo test -target macos -run TestPerformanceOnMac`). See [docs/requirements.md](docs/requirements.md#performance-targets) for methodology and full benchmarks.
+Measured on **macOS (Apple silicon)** with 24 MP JPEGs (`6016×4000`, `go tool nsgo test -target macos -run TestPerformanceOnMac`). Windows and Linux performance has not been benchmarked yet. See [docs/requirements.md](docs/requirements.md#performance-targets) for methodology and full benchmarks.
 
 | Metric | Target | Measured |
 | :--- | :--- | :--- |
@@ -137,7 +168,7 @@ Measured on Apple silicon with 24 MP JPEGs (`6016×4000`, `go tool nsgo test -ta
 
 ## Keyboard Shortcuts
 
-Every action is also reachable from the floating HUD and menus with shortcut tooltips.
+Every action is also reachable from the floating HUD and menus with shortcut tooltips. On Windows and Linux, use `Ctrl` in place of `⌘` and `Alt` in place of `⌥`.
 
 | Navigation | Shortcut | View & Panels | Shortcut |
 | :--- | :--- | :--- | :--- |
@@ -154,14 +185,12 @@ Every action is also reachable from the floating HUD and menus with shortcut too
 
 ## Supported Formats
 
-| Category | Formats (macOS ImageIO) |
-| :--- | :--- |
-| **Standard** | JPEG, PNG, GIF, WebP, TIFF, BMP, JPEG 2000, PSD, SVG |
-| **Modern & HDR** | HEIC / HEIF, AVIF |
-| **Animated** | Animated GIF, Animated WebP, APNG (plays in-place) |
-| **Camera RAW** | `DNG`, `CR2`, `CR3`, `NEF`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `RWL`, `SRW`, `3FR`, `FFF`, `IIQ` |
-
-*Windows and Linux decode JPEG, PNG, GIF, WebP, and SVG in Go.*
+| Category | macOS (ImageIO) | Windows &amp; Linux (`Testing`, Go decoders) |
+| :--- | :--- | :--- |
+| **Standard** | JPEG, PNG, GIF, WebP, TIFF, BMP, JPEG 2000, PSD, SVG | JPEG, PNG, GIF, WebP, SVG / SVGZ |
+| **Modern &amp; HDR** | HEIC / HEIF, AVIF | — |
+| **Animated** | Animated GIF, Animated WebP, APNG (plays in-place) | Animated GIF, Animated WebP, APNG |
+| **Camera RAW** | `DNG`, `CR2`, `CR3`, `NEF`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `RWL`, `SRW`, `3FR`, `FFF`, `IIQ` | — |
 
 ---
 
