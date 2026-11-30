@@ -25,18 +25,29 @@ func TestIsRAW(t *testing.T) {
 	}
 }
 
-func TestPreferFullDirect(t *testing.T) {
-	if !PreferFullDirect("DSCF0001.RAF") {
-		t.Error("PreferFullDirect(RAF) = false, want true")
+func TestResolveFullDimensions(t *testing.T) {
+	cases := []struct {
+		name         string
+		outW, outH   int
+		rawW, rawH   int
+		isFull       bool
+		wantW, wantH int
+		wantFull     bool
+	}{
+		{"sony_half", 3504, 2336, 7028, 4688, false, 7008, 4672, false},
+		{"fuji_portrait_half", 2576, 3864, 7752, 5178, false, 5152, 7728, false},
+		{"canon_half", 2544, 1696, 5118, 3412, false, 5088, 3392, false},
+		{"iphone_proraw_linear_dng", 3024, 4032, 4032, 3024, false, 3024, 4032, true},
+		{"already_full", 7008, 4672, 7028, 4688, true, 7008, 4672, true},
 	}
-	if !PreferFullDirect("IMG_1234.DNG") {
-		t.Error("PreferFullDirect(DNG) = false, want true")
-	}
-	if PreferFullDirect("DSC0001.ARW") {
-		t.Error("PreferFullDirect(ARW) = true, want false")
-	}
-	if PreferFullDirect("IMG_0001.CR3") {
-		t.Error("PreferFullDirect(CR3) = true, want false")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h, full := resolveFullDimensions(tc.outW, tc.outH, tc.rawW, tc.rawH, tc.isFull)
+			if w != tc.wantW || h != tc.wantH || full != tc.wantFull {
+				t.Fatalf("resolveFullDimensions(%d,%d,%d,%d,%v) = (%d,%d,%v), want (%d,%d,%v)",
+					tc.outW, tc.outH, tc.rawW, tc.rawH, tc.isFull, w, h, full, tc.wantW, tc.wantH, tc.wantFull)
+			}
+		})
 	}
 }
 

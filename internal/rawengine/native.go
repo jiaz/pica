@@ -378,13 +378,13 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		e.activeRawH = int(info.RawHeight)
 	}
 
-	needFull := req.Full || req.MaxEdge == 0 || PreferFullDirect(req.Path) || e.activeFull != 0
-	if !needFull && e.activeRawW > 0 && e.activeRawH > 0 {
-		halfLong := max(e.activeRawW, e.activeRawH) / 2
-		if req.MaxEdge > halfLong {
-			needFull = true
-		}
-	}
+	// Use Decode::Half for Stage 1 Fit across all RAW formats: Bayer RAWs skip
+	// full demosaic + highlight recovery, X-Trans RAFs skip full-res highlight
+	// recovery and upload a 4× smaller texture to GPU, and non-mosaic Linear
+	// DNGs (such as iPhone ProRAW) automatically decode at full resolution
+	// either way. Only escalate to Decode::Full when explicitly requested
+	// (e.g., Stage 2 zoom) or when a Full decode is already cached.
+	needFull := req.Full || req.MaxEdge == 0 || e.activeFull != 0
 
 	var imgHandle uintptr
 	var isFull bool
@@ -451,16 +451,7 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		Rect:   image.Rect(0, 0, int(cf.Width), int(cf.Height)),
 	}
 
-	fullW, fullH := int(cf.FullWidth), int(cf.FullHeight)
-	if !isFull && e.activeRawW > 0 && e.activeRawH > 0 {
-		// Half decode reports half-sized output dimensions from Image::output_size;
-		// scale back to the upright full-resolution dimensions so zoom and Info
-		// reflect the real RAW sensor size immediately.
-		if fullW > 0 && fullH > 0 {
-			fullW *= 2
-			fullH *= 2
-		}
-	}
+	fullW, fullH, isFull := resolveFullDimensions(int(cf.FullWidth), int(cf.FullHeight), e.activeRawW, e.activeRawH, isFull)
 	if fullW > 0 && fullH > 0 {
 		e.activeFullW = fullW
 		e.activeFullH = fullH
@@ -474,4 +465,21 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		Profile:    e.activeProfile,
 		OnGPU:      cf.OnGPU != 0,
 	}, nil
+}
+
+// resolveFullDimensions reconciles the output size reported by rawmakase-core
+// against the sensor's raw dimensions. Mosaic RAWs decoded with Decode::Half
+// report half-sized dimensions that must be doubled to reflect the true
+// upright sensor size; non-mosaic RAWs (such as Linear ProRAW DNGs) already
+// decode at full resolution in Half mode and are reported as Full directly.
+func resolveFullDimensions(outW, outH, rawW, rawH int, isFull bool) (int, int, bool) {
+	if isFull || rawW <= 0 || rawH <= 0 || outW <= 0 || outH <= 0 {
+		return outW, outH, isFull
+	}
+	rawLong := max(rawW, rawH)
+	outLong := max(outW, outH)
+	if outLong*4 <= rawLong*3 {
+		return outW * 2, outH * 2, false
+	}
+	return outW, outH, true
 }

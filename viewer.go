@@ -102,17 +102,23 @@ type viewer struct {
 	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
 
 	// Progressive RAW rendering state (raw.go).
-	raw         rawengine.Engine
-	rawWarmed   bool
-	rawFrames   map[string]rawRender
-	rawFailed   map[string]bool
-	rawGen      *core.Signal[uint64]
-	rawVersion  uint64
-	rawStop     func() bool
-	rawTimerGen uint64
-	rawCancel   context.CancelFunc
-	rawJobGen   uint64
-	rawInFlight rawJobKey
+	raw                 rawengine.Engine
+	rawWarmed           bool
+	rawFrames           map[string]rawRender
+	rawOrder            []string // LRU order for rawFrames (oldest first)
+	rawBytes            int      // total RGBA bytes held in rawFrames
+	rawFailed           map[string]bool
+	rawSignals          map[string]*core.Signal[uint64]
+	rawSync             *core.Signal[uint64]
+	rawHeroBusy         *core.Signal[bool]
+	rawVersion          uint64
+	rawStop             func() bool
+	rawTimerGen         uint64
+	rawTimerKey         rawJobKey
+	rawCancel           context.CancelFunc
+	rawJobGen           uint64
+	rawInFlight         rawJobKey
+	rawInFlightPrefetch bool
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -774,7 +780,8 @@ func (v *viewer) shownBroken() bool {
 }
 
 // syncHeroPriority pauses background thumbnail workers while the active
-// single-photo view is still loading, giving the hero photo uncontested I/O.
+// single-photo view is still loading its preview or initial Stage 1 RAW
+// development, giving the hero photo uncontested I/O.
 func (v *viewer) syncHeroPriority() {
 	if v.gridShown.Get() || v.scrubbing.Get() {
 		v.src.setHeroBusy(false)
@@ -782,7 +789,8 @@ func (v *viewer) syncHeroPriority() {
 	}
 	p := v.current()
 	v.changes.Get()
-	v.src.setHeroBusy(p != "" && !v.loaded[p] && !v.broken[p])
+	rawBusy := v.rawHeroBusy != nil && v.rawHeroBusy.Get()
+	v.src.setHeroBusy((p != "" && !v.loaded[p] && !v.broken[p]) || rawBusy)
 }
 
 // photo is one photo of the window, mounted at once so the platform starts

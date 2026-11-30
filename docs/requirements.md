@@ -40,15 +40,23 @@ color management for free.
   while delivering full Lightroom-style RAW rendering:
   1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
      at once so cold launches and rapid arrow-key stepping never wait for demosaicing.
-  2. **Viewport-resolution RAW upgrade**: once settled on a RAW photo (~80 ms, not scrubbing),
+  2. **Viewport-resolution RAW upgrade + directional prefetch**: on deliberate opens or settled
+     steps (deferring briefly only during rapid stepping, and never during scrubbing),
      `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library and
-     `purego`, with Metal/DX12/Vulkan GPU acceleration) develops the RAW in the background using
-     Adobe-calibrated baseline exposure, per-unit white balance, `RAWmakase Color` (or user-installed
-     `.dcp` camera profiles), and swaps the rendered frame in place with no blank frame while
-     updating the Info panel and zoom math to the photo's true full-resolution dimensions.
-  3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels lazily triggers a
-     full-resolution demosaic and sharpens in place, cancelling immediately on navigation and
-     retaining at most one active decoded RAW so memory stays flat across large folders.
+     `purego`, with Metal/DX12/Vulkan GPU acceleration) develops the RAW using fast half-size mosaic
+     decoding (auto-detecting full-resolution linear DNGs such as Apple ProRAW) at the photo's exact
+     fitted display size (capped at 2560 px) with Adobe-calibrated baseline exposure, per-unit white
+     balance, and `RAWmakase Color` (or user-installed `.dcp` camera profiles). Background thumbnail
+     workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
+     the frame swaps in place with no blank frame while updating Info and zoom math to the true
+     full-resolution dimensions. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in a
+     bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
+     (promoting an in-flight prefetch if the user steps onto it) so stepping forward and back is
+     often instant.
+  3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels immediately cancels
+     any background prefetch, lazily triggers a full-resolution demosaic, and sharpens in place,
+     releasing oversized zoomed frames on navigation and retaining at most one active decoded RAW so
+     memory stays flat across large folders.
   When the prebuilt `libpica_raw` library is not bundled (e.g., headless tests or unsupported
   targets), Pica falls back cleanly to embedded previews.
 - Photos turn upright as their EXIF orientation says.

@@ -43,15 +43,6 @@ func IsRAW(path string) bool {
 	return rawExts[ext]
 }
 
-// PreferFullDirect reports whether a RAW format gains little from a separate
-// half-size decode pass before full decoding. Compressed Fujifilm X-Trans RAF
-// files spend most of their time decompressing the sensor stream in either
-// mode, and Linear DNG files (such as Apple ProRAW) are already demosaiced.
-func PreferFullDirect(path string) bool {
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
-	return ext == "raf" || ext == "dng"
-}
-
 // Request describes a single RAW render pass.
 type Request struct {
 	Path    string
