@@ -62,6 +62,7 @@ var Parameters = map[string][]string{
 	"SettingsCacheSummary": {"size", "count"},
 	"SettingsCacheSizeMB":  {"mb"},
 	"SettingsCacheSizeGB":  {"gb"},
+	"ReleaseNotesVersion":  {"version"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -88,6 +89,7 @@ type Translation struct {
 	SettingsCacheSummary func(size string, count int) string
 	SettingsCacheSizeMB  func(mb string) string
 	SettingsCacheSizeGB  func(gb string) string
+	ReleaseNotesVersion  func(version string) string
 }
 
 var supplied = map[string]Translation{}
@@ -166,6 +168,7 @@ const (
 	textMenuNextFolder
 	textMenuFoldersSidebar
 	textMenuSettings
+	textMenuReleaseNotes
 	textMenuCheckForUpdates
 	textMenuWindow
 	textMenuAppMenu
@@ -216,6 +219,10 @@ const (
 	textSettingsCacheLimit
 	textSettingsCacheLimitDetail
 	textSettingsClose
+	textReleaseNotesTitle
+	textReleaseNotesAll
+	textReleaseNotesOpenWeb
+	textReleaseNotesClose
 	numTexts
 )
 
@@ -294,6 +301,7 @@ var keyOfText = [numTexts]string{
 	"menuNextFolder",
 	"menuFoldersSidebar",
 	"menuSettings",
+	"menuReleaseNotes",
 	"menuCheckForUpdates",
 	"menuWindow",
 	"menuAppMenu",
@@ -344,6 +352,10 @@ var keyOfText = [numTexts]string{
 	"settingsCacheLimit",
 	"settingsCacheLimitDetail",
 	"settingsClose",
+	"releaseNotesTitle",
+	"releaseNotesAll",
+	"releaseNotesOpenWeb",
+	"releaseNotesClose",
 }
 
 // textsEn are the messages without arguments in en.
@@ -420,6 +432,7 @@ var textsEn = i18n.NewTexts(""+
 	"Next Folder"+
 	"Folders Sidebar"+
 	"Settings…"+
+	"Release Notes…"+
 	"Check for Updates…"+
 	"Window"+
 	"Menu"+
@@ -469,6 +482,10 @@ var textsEn = i18n.NewTexts(""+
 	"Clear Cache"+
 	"Maximum size"+
 	"Oldest thumbnails are removed above this limit"+
+	"Done"+
+	"Release Notes"+
+	"All"+
+	"View on Web"+
 	"Done",
 	[]uint16{
 		4,
@@ -543,6 +560,7 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		15,
 		11,
+		16,
 		20,
 		6,
 		4,
@@ -592,6 +610,10 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		12,
 		46,
+		4,
+		13,
+		3,
+		11,
 		4,
 	})
 
@@ -700,6 +722,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SettingsCacheSizeGB != nil {
 		s.SettingsCacheSizeGB = t.SettingsCacheSizeGB
+	}
+	if t.ReleaseNotesVersion != nil {
+		s.ReleaseNotesVersion = t.ReleaseNotesVersion
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -1515,6 +1540,13 @@ func MenuSettings(cx *core.Scope) string { return For(cx).MenuSettings() }
 // MenuSettings is the package's MenuSettings in the language of msgs.
 func (msgs Messages) MenuSettings() string { return msgs.text(textMenuSettings) }
 
+// MenuReleaseNotes says "Release Notes…"
+// in the language the app shows under cx.
+func MenuReleaseNotes(cx *core.Scope) string { return For(cx).MenuReleaseNotes() }
+
+// MenuReleaseNotes is the package's MenuReleaseNotes in the language of msgs.
+func (msgs Messages) MenuReleaseNotes() string { return msgs.text(textMenuReleaseNotes) }
+
 // MenuCheckForUpdates says "Check for Updates…"
 // in the language the app shows under cx.
 func MenuCheckForUpdates(cx *core.Scope) string { return For(cx).MenuCheckForUpdates() }
@@ -2000,3 +2032,53 @@ func SettingsClose(cx *core.Scope) string { return For(cx).SettingsClose() }
 
 // SettingsClose is the package's SettingsClose in the language of msgs.
 func (msgs Messages) SettingsClose() string { return msgs.text(textSettingsClose) }
+
+// ReleaseNotesTitle says "Release Notes"
+// in the language the app shows under cx.
+func ReleaseNotesTitle(cx *core.Scope) string { return For(cx).ReleaseNotesTitle() }
+
+// ReleaseNotesTitle is the package's ReleaseNotesTitle in the language of msgs.
+func (msgs Messages) ReleaseNotesTitle() string { return msgs.text(textReleaseNotesTitle) }
+
+// ReleaseNotesVersion says "Version {version}"
+// in the language the app shows under cx.
+func ReleaseNotesVersion(cx *core.Scope, version string) string {
+	return For(cx).ReleaseNotesVersion(version)
+}
+
+// ReleaseNotesVersion is the package's ReleaseNotesVersion in the language of msgs.
+func (msgs Messages) ReleaseNotesVersion(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ReleaseNotesVersion(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ReleaseNotesVersion; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "en":
+			return "Version " + msgs.arg(version)
+		}
+	}
+}
+
+// ReleaseNotesAll says "All"
+// in the language the app shows under cx.
+func ReleaseNotesAll(cx *core.Scope) string { return For(cx).ReleaseNotesAll() }
+
+// ReleaseNotesAll is the package's ReleaseNotesAll in the language of msgs.
+func (msgs Messages) ReleaseNotesAll() string { return msgs.text(textReleaseNotesAll) }
+
+// ReleaseNotesOpenWeb says "View on Web"
+// in the language the app shows under cx.
+func ReleaseNotesOpenWeb(cx *core.Scope) string { return For(cx).ReleaseNotesOpenWeb() }
+
+// ReleaseNotesOpenWeb is the package's ReleaseNotesOpenWeb in the language of msgs.
+func (msgs Messages) ReleaseNotesOpenWeb() string { return msgs.text(textReleaseNotesOpenWeb) }
+
+// ReleaseNotesClose says "Done"
+// in the language the app shows under cx.
+func ReleaseNotesClose(cx *core.Scope) string { return For(cx).ReleaseNotesClose() }
+
+// ReleaseNotesClose is the package's ReleaseNotesClose in the language of msgs.
+func (msgs Messages) ReleaseNotesClose() string { return msgs.text(textReleaseNotesClose) }
