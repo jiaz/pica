@@ -127,5 +127,6 @@ jobs:
             dist-raw-ffi/pica_raw-windows-x64.dll \
             dist-raw-ffi/libpica_raw-linux-x64.so \
             dist-raw-ffi/nsgo-natives.yaml \
+            --latest=false \
             --title "RAW FFI $GITHUB_REF_NAME" \
             --notes-file dist-raw-ffi/nsgo-natives.yaml
