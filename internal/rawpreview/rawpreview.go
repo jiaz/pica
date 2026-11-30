@@ -27,10 +27,10 @@ const MinSide = 2560
 const maxPreview = 64 << 20
 
 // headReadBytes is how much of a RAW file is buffered upfront in a single
-// read. On SMB/NAS mounts, a single 1 MiB read replaces dozens of tiny
-// unbuffered TIFF/EXIF syscalls and already holds the entire embedded
-// preview for formats like Sony ARW (~500 KB at offset ~200 KB).
-const headReadBytes = 1 << 20
+// read. On SMB/NAS mounts, a single 768 KiB read replaces dozens of tiny
+// unbuffered TIFF/EXIF syscalls and still holds the entire embedded preview
+// for formats like Sony ARW (~240-540 KB at offset ~200 KB).
+const headReadBytes = 768 << 10
 
 // sofScanLimit bounds how many bytes of a candidate JPEG header are read to
 // inspect its dimensions and color model without fetching the full stream.

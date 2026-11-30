@@ -26,7 +26,7 @@ type Tier uint8
 const (
 	// TierStrip is the compact 56pt filmstrip (~112 px at 2x Retina).
 	// It prefers any cached grid thumbnail on disk, then fast embedded
-	// EXIF/HEIF thumbnails read from the file's header.
+	// EXIF/TIFF/HEIF thumbnails read from the file's header.
 	TierStrip Tier = iota
 	// TierGrid is the larger folder grid (168–260pt, ~512 px at 2x Retina).
 	TierGrid
@@ -49,12 +49,14 @@ const (
 // ErrUseOriginal tells the caller to fall back to the original file URL.
 var ErrUseOriginal = errors.New("thumbcache: use original")
 
-// Result holds the thumbnail bytes and, when a RAW's single embedded preview
-// was extracted to build the thumbnail, the upright full preview bytes so the
-// main stage can reuse them without reading the RAW file a second time.
+// Result holds the thumbnail bytes, optional full-resolution RAW preview bytes
+// when a single-preview RAW was already read, and PreviewOnly when a grid
+// request returned an instant low-res EXIF preview that should be upgraded to
+// 512px in the background.
 type Result struct {
 	Data        []byte
 	FullPreview []byte
+	PreviewOnly bool
 }
 
 // Cache stores JPEG thumbnails on local disk, keyed by path, size, mtime and
@@ -94,10 +96,26 @@ func New(dir string, maxBytes int64) *Cache {
 	return &Cache{dir: dir, maxBytes: maxBytes}
 }
 
-// Get returns thumbnail JPEG bytes for path at tier, checking the local disk
-// cache first and generating/persisting on miss. It returns ErrUseOriginal
-// for tiny files, SVGs, or formats the platform thumbnailer cannot encode.
+// Get returns full-quality thumbnail JPEG bytes for path at tier, checking
+// the local disk cache first and generating/persisting on miss.
 func (c *Cache) Get(path string, tier Tier) (Result, error) {
+	return c.get(path, tier, false)
+}
+
+// GetFast works like Get, except on a cold TierGrid miss for a JPEG without
+// an embedded MPF high-res preview it returns the embedded 160x120 EXIF
+// thumbnail immediately with PreviewOnly=true so the grid paints right away
+// and the caller can sharpen it via UpgradeGrid in a low-priority pass.
+func (c *Cache) GetFast(path string, tier Tier) (Result, error) {
+	return c.get(path, tier, tier == TierGrid)
+}
+
+// UpgradeGrid builds and persists the crisp 512px TierGrid thumbnail for path.
+func (c *Cache) UpgradeGrid(path string) (Result, error) {
+	return c.get(path, TierGrid, false)
+}
+
+func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 	if path == "" {
 		return Result{}, ErrUseOriginal
 	}
@@ -131,10 +149,26 @@ func (c *Cache) Get(path string, tier Tier) (Result, error) {
 		if data, ok := c.readDisk(stripKey); ok {
 			return Result{Data: data}, nil
 		}
+	} else if allowPreview {
+		// If the filmstrip already cached a fast EXIF/TIFF preview on local
+		// SSD, paint the grid cell instantaneously and upgrade to 512px in
+		// the background upgrade pass.
+		if data, ok := c.readDisk(stripKey); ok {
+			return Result{Data: data, PreviewOnly: true}, nil
+		}
 	}
 
 	// 2. Cache miss: extract or generate thumbnail with minimal NAS I/O.
 	if isRAW {
+		// For the compact 56pt filmstrip, try the tiny IFD1 EXIF thumbnail
+		// inside the first 128 KiB first (e.g. 6-10 KB at offset 44 KB in
+		// Sony ARW) instead of reading the larger 500 KB-3 MB preview.
+		if tier == TierStrip {
+			if thumb, ok := extractTIFFStripThumb(abs, StripMinPixels); ok {
+				c.writeDisk(stripKey, thumb)
+				return Result{Data: thumb}, nil
+			}
+		}
 		preview, isFull, err := rawpreview.ExtractThumbnail(abs, GridMaxPixels)
 		if err == nil {
 			thumb := preview
@@ -151,10 +185,30 @@ func (c *Cache) Get(path string, tier Tier) (Result, error) {
 		// RAW without an embedded preview (e.g. ORF/RW2): fall back to ImageIO.
 	}
 
-	if tier == TierStrip && (ext == "jpg" || ext == "jpeg" || ext == "jpe") {
+	isJPG := ext == "jpg" || ext == "jpeg" || ext == "jpe"
+	if tier == TierStrip && isJPG {
 		if thumb, ok := extractJPEGExifThumb(abs, StripMinPixels); ok {
 			c.writeDisk(stripKey, thumb)
 			return Result{Data: thumb}, nil
+		}
+	}
+
+	if tier == TierGrid && isJPG {
+		// Camera JPEGs (Sony, Canon, Nikon, Fuji, etc.) embed a 250-650 KB
+		// Full HD preview via APP2 MPF. Reading only that slice avoids
+		// downloading the entire 8-19 MB full-resolution JPEG over SMB.
+		mpf, exifThumb := extractJPEGGridFast(abs, size, GridMaxPixels, StripMinPixels)
+		if len(mpf) > 0 {
+			thumb := mpf
+			if encoded, err := encodeThumbFromBytes(mpf, GridMaxPixels); err == nil && len(encoded) > 0 {
+				thumb = encoded
+			}
+			c.writeDisk(gridKey, thumb)
+			return Result{Data: thumb}, nil
+		}
+		if allowPreview && len(exifThumb) > 0 {
+			c.writeDisk(stripKey, exifThumb)
+			return Result{Data: exifThumb, PreviewOnly: true}, nil
 		}
 	}
 

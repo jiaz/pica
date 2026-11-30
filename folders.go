@@ -262,13 +262,27 @@ func (v *viewer) syncNeighbors() {
 		return
 	}
 	clean := filepath.Clean(dir)
-	if filepath.Clean(v.neighbors.GetUntracked().Dir) == clean {
+	prev := v.neighbors.GetUntracked()
+	if filepath.Clean(prev.Dir) == clean {
 		return
 	}
 	v.neighborsGen++
 	gen := v.neighborsGen
 	haveChildren := v.openedDir == clean
 	children := v.openedSubdirs
+	parent, hasParent := folder.Parent(clean)
+	// Navigating between siblings under the same parent can reuse the already
+	// listed sibling slice alongside the opened folder's subdirectories with
+	// zero extra ReadDir round-trips.
+	if haveChildren && (!hasParent || (prev.Parent == parent && len(prev.Siblings) > 0)) {
+		v.neighbors.Set(folder.Neighbors{
+			Dir:      clean,
+			Parent:   parent,
+			Siblings: prev.Siblings,
+			Children: children,
+		})
+		return
+	}
 	go func() {
 		var nb folder.Neighbors
 		if haveChildren {

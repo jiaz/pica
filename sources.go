@@ -14,9 +14,9 @@ import (
 // memory for views; a view retains the bytes it was given after eviction.
 const previewBudget = 192 << 20
 
-// thumbWorkers bounds concurrent background thumbnail fetches so opening a
-// folder on a NAS never saturates SMB or disk seek queues.
-const thumbWorkers = 4
+// thumbWorkers bounds concurrent background thumbnail fetches: enough to hide
+// per-file SMB open/seek latency (~15-20 ms on NAS) without flooding the link.
+const thumbWorkers = 8
 
 // sourceKind distinguishes the main stage image from filmstrip and grid
 // thumbnails so each surface uses the smallest suitable data path.
@@ -28,11 +28,17 @@ const (
 	sourceGrid
 )
 
+type thumbJob struct {
+	key     sourceKey
+	upgrade bool // low-priority pass upgrading an EXIF grid preview to 512px
+}
+
 // sources resolves what each photo view displays: the file itself, a camera
 // RAW's embedded JPEG preview, or a fast disk-cached thumbnail for the
 // filmstrip and folder grid. Background thumbnail work runs on a bounded
-// worker pool that yields to the currently loading hero photo and skips jobs
-// whose views scrolled away before starting.
+// FIFO worker pool (matching core.List's visible-viewport-first mounting),
+// yields to the currently loading hero photo, and skips jobs whose views
+// scrolled away before starting.
 type sources struct {
 	cx     *core.Scope
 	thumbs *thumbcache.Cache
@@ -45,13 +51,14 @@ type sources struct {
 	bytes   int
 
 	// Worker-pool coordination (shared between engine and workers).
-	mu       sync.Mutex
-	cond     *sync.Cond
-	heroBusy bool
-	closed   bool
-	watched  map[sourceKey]int
-	queued   map[sourceKey]bool
-	queue    []sourceKey // LIFO so most recently scrolled-into-view cells run first
+	mu           sync.Mutex
+	cond         *sync.Cond
+	heroBusy     bool
+	closed       bool
+	watched      map[sourceKey]int
+	queued       map[thumbJob]bool
+	fastQueue    []thumbJob // FIFO: visible viewport binds before overscan
+	upgradeQueue []thumbJob // FIFO: low-priority 512px upgrades after fastQueue empties
 }
 
 type sourceKey struct {
@@ -67,7 +74,7 @@ func newSources(cx *core.Scope) *sources {
 		kept:    map[sourceKey]core.ImageSource{},
 		pending: map[sourceKey]bool{},
 		watched: map[sourceKey]int{},
-		queued:  map[sourceKey]bool{},
+		queued:  map[thumbJob]bool{},
 	}
 	s.cond = sync.NewCond(&s.mu)
 	for range thumbWorkers {
@@ -80,7 +87,8 @@ func newSources(cx *core.Scope) *sources {
 func (s *sources) close() {
 	s.mu.Lock()
 	s.closed = true
-	s.queue = nil
+	s.fastQueue = nil
+	s.upgradeQueue = nil
 	s.queued = nil
 	s.cond.Broadcast()
 	s.mu.Unlock()
@@ -181,16 +189,20 @@ func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool)
 	}
 	if !s.pending[k] {
 		s.pending[k] = true
-		s.enqueueThumb(k)
+		s.enqueueJob(thumbJob{key: k})
 	}
 	return core.ImageSource{}, false
 }
 
-func (s *sources) enqueueThumb(k sourceKey) {
+func (s *sources) enqueueJob(job thumbJob) {
 	s.mu.Lock()
-	if !s.closed && !s.queued[k] {
-		s.queued[k] = true
-		s.queue = append(s.queue, k)
+	if !s.closed && !s.queued[job] {
+		s.queued[job] = true
+		if job.upgrade {
+			s.upgradeQueue = append(s.upgradeQueue, job)
+		} else {
+			s.fastQueue = append(s.fastQueue, job)
+		}
 		s.cond.Signal()
 	}
 	s.mu.Unlock()
@@ -198,18 +210,27 @@ func (s *sources) enqueueThumb(k sourceKey) {
 
 func (s *sources) thumbWorker() {
 	for {
-		k, ok := s.nextThumbJob()
+		job, ok := s.nextThumbJob()
 		if !ok {
 			return
 		}
-		tier := thumbcache.TierStrip
-		if k.kind == sourceGrid {
-			tier = thumbcache.TierGrid
+		k := job.key
+		var res thumbcache.Result
+		var err error
+		if job.upgrade {
+			res, err = s.thumbs.UpgradeGrid(k.path)
+		} else {
+			tier := thumbcache.TierStrip
+			if k.kind == sourceGrid {
+				tier = thumbcache.TierGrid
+			}
+			res, err = s.thumbs.GetFast(k.path, tier)
 		}
-		res, err := s.thumbs.Get(k.path, tier)
 		s.cx.Post(func() {
 			if err != nil {
-				s.keep(k, core.Src(fileURL(k.path)))
+				if !job.upgrade {
+					s.keep(k, core.Src(fileURL(k.path)))
+				}
 				return
 			}
 			s.keep(k, core.ImageSource{Data: res.Data})
@@ -219,44 +240,60 @@ func (s *sources) thumbWorker() {
 					s.keep(fk, core.ImageSource{Data: res.FullPreview})
 				}
 			}
+			if res.PreviewOnly && !job.upgrade {
+				s.mu.Lock()
+				stillWanted := !s.closed && s.watched[k] > 0
+				s.mu.Unlock()
+				if stillWanted {
+					s.enqueueJob(thumbJob{key: k, upgrade: true})
+				}
+			}
 		})
 	}
 }
 
-func (s *sources) nextThumbJob() (sourceKey, bool) {
+func (s *sources) nextThumbJob() (thumbJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for {
 		if s.closed {
-			return sourceKey{}, false
+			return thumbJob{}, false
 		}
-		if len(s.queue) == 0 || s.heroBusy {
+		if (len(s.fastQueue) == 0 && len(s.upgradeQueue) == 0) || s.heroBusy {
 			s.cond.Wait()
 			continue
 		}
-		// LIFO: serve the most recently visible cells first when scrolling fast.
-		last := len(s.queue) - 1
-		k := s.queue[last]
-		s.queue = s.queue[:last]
-		delete(s.queued, k)
-		if s.watched[k] <= 0 {
-			// The cell scrolled away before a worker picked it up: clear pending
-			// on the engine goroutine, or re-enqueue if another view started
-			// watching it before this post ran.
-			key := k
-			s.cx.Post(func() {
-				s.mu.Lock()
-				stillWanted := !s.closed && s.watched[key] > 0
-				s.mu.Unlock()
-				if stillWanted {
-					s.enqueueThumb(key)
-				} else {
-					delete(s.pending, key)
-				}
-			})
+		var job thumbJob
+		if len(s.fastQueue) > 0 {
+			job = s.fastQueue[0]
+			s.fastQueue[0] = thumbJob{}
+			s.fastQueue = s.fastQueue[1:]
+		} else {
+			job = s.upgradeQueue[0]
+			s.upgradeQueue[0] = thumbJob{}
+			s.upgradeQueue = s.upgradeQueue[1:]
+		}
+		delete(s.queued, job)
+		if s.watched[job.key] <= 0 {
+			if !job.upgrade {
+				// The cell scrolled away before a worker picked it up: clear pending
+				// on the engine goroutine, or re-enqueue if another view started
+				// watching it before this post ran.
+				j := job
+				s.cx.Post(func() {
+					s.mu.Lock()
+					stillWanted := !s.closed && s.watched[j.key] > 0
+					s.mu.Unlock()
+					if stillWanted {
+						s.enqueueJob(j)
+					} else {
+						delete(s.pending, j.key)
+					}
+				})
+			}
 			continue
 		}
-		return k, true
+		return job, true
 	}
 }
 

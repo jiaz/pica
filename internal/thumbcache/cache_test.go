@@ -195,6 +195,128 @@ func TestGridGenerates512pxThumbOnDarwin(t *testing.T) {
 	}
 }
 
+func TestGridUsesMPFPreviewWithoutFullDecodeAndProgressiveFallback(t *testing.T) {
+	dir := t.TempDir()
+	// 1. Non-MPF JPEG with EXIF thumbnail: GetFast returns PreviewOnly=true
+	// immediately, then UpgradeGrid produces the crisp 512px grid thumbnail.
+	noMPF := filepath.Join(dir, "nompf.jpg")
+	if err := os.WriteFile(noMPF, jpegWithExifThumb(t, 1600, 1000, 160, 120, 6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := New(filepath.Join(dir, "cache"), DefaultMaxBytes)
+	fast, err := c.GetFast(noMPF, TierGrid)
+	if err != nil {
+		t.Fatalf("GetFast(noMPF) err = %v", err)
+	}
+	if !fast.PreviewOnly {
+		t.Fatal("expected PreviewOnly=true for non-MPF JPEG with EXIF thumb")
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(fast.Data))
+	if err != nil || cfg.Width != 160 || cfg.Height != 120 {
+		t.Fatalf("fast preview = %dx%d (err=%v), want 160x120", cfg.Width, cfg.Height, err)
+	}
+	if runtime.GOOS == "darwin" {
+		up, err := c.UpgradeGrid(noMPF)
+		if err != nil || up.PreviewOnly {
+			t.Fatalf("UpgradeGrid err=%v PreviewOnly=%v", err, up.PreviewOnly)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(up.Data))
+		if err != nil || max(cfg.Width, cfg.Height) != GridMaxPixels {
+			t.Fatalf("upgraded grid = %dx%d (err=%v), want long side %d", cfg.Width, cfg.Height, err, GridMaxPixels)
+		}
+	}
+
+	// 2. MPF JPEG carrying an embedded 1000x600 Full HD preview (0x010002):
+	// GetFast extracts the MPF preview directly without PreviewOnly.
+	mpfPath := filepath.Join(dir, "mpf.jpg")
+	if err := os.WriteFile(mpfPath, jpegWithMPFPreview(t, 1600, 1000, 1000, 600, 6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.GetFast(mpfPath, TierGrid)
+	if err != nil {
+		t.Fatalf("GetFast(mpf) err = %v", err)
+	}
+	if res.PreviewOnly {
+		t.Fatal("expected PreviewOnly=false when MPF preview is present")
+	}
+	if _, ok := c.ReadCached(mpfPath, TierGrid); !ok {
+		t.Fatal("expected MPF grid thumbnail to be persisted to grid disk cache")
+	}
+}
+
+// jpegWithMPFPreview builds a JPEG with APP1 Orientation and an APP2 MPF
+// table pointing to an embedded Full HD (0x010002) preview appended at EOF.
+func jpegWithMPFPreview(t *testing.T, mainW, mainH, prevW, prevH int, ori uint16) []byte {
+	t.Helper()
+	mainJPG := makeJPEG(t, mainW, mainH)
+	prevJPG := makeJPEG(t, prevW, prevH)
+
+	// APP1 Exif with IFD0 Orientation only.
+	var exifTiff bytes.Buffer
+	exifTiff.WriteString("II*\x00")
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint32(8))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint16(1))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint16(0x0112))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint16(3))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, ori)
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint16(0))
+	_ = binary.Write(&exifTiff, binary.LittleEndian, uint32(0))
+	app1 := append([]byte("Exif\x00\x00"), exifTiff.Bytes()...)
+
+	// Layout: SOI (2) + APP1 (4 + len(app1)) + APP2 MPF (4 + 4 + mpfTiffLen)
+	// + main scan + padding + prevJPG.
+	// mpfTiff: 8-byte header + IFD (2 + 2*12 + 4 = 30) + 2 MP entries (32) = 70 bytes.
+	const mpfTiffLen = 70
+	mpfBase := 2 + (4 + len(app1)) + 4 + 4 // offset of "II*\x00" inside APP2
+	body := mainJPG[2:]
+	padLen := max(0, smallFileCutoff+1024-(mpfBase+mpfTiffLen+len(body)))
+	prevAbsOff := mpfBase + mpfTiffLen + len(body) + padLen
+	relOff := uint32(prevAbsOff - mpfBase)
+
+	var mpfTiff bytes.Buffer
+	mpfTiff.WriteString("II*\x00")
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(8))
+	// 2 IFD entries: NumberOfImages (0xb001), MPEntry (0xb002)
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint16(2))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint16(0xb001))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint16(4)) // LONG
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(2))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint16(0xb002))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint16(7)) // UNDEFINED
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(32))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(38)) // entries offset
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0))  // next IFD
+	// Entry 0: primary image
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0xa0030000))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(prevAbsOff))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0))
+	// Entry 1: Full HD preview (0x010002)
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0x40010002))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(len(prevJPG)))
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, relOff)
+	_ = binary.Write(&mpfTiff, binary.LittleEndian, uint32(0))
+
+	app2 := append([]byte("MPF\x00"), mpfTiff.Bytes()...)
+
+	var out bytes.Buffer
+	out.Write([]byte{0xff, 0xd8})
+	out.Write([]byte{0xff, 0xe1})
+	_ = binary.Write(&out, binary.BigEndian, uint16(len(app1)+2))
+	out.Write(app1)
+	out.Write([]byte{0xff, 0xe2})
+	_ = binary.Write(&out, binary.BigEndian, uint16(len(app2)+2))
+	out.Write(app2)
+	out.Write(body)
+	if padLen > 0 {
+		out.Write(make([]byte, padLen))
+	}
+	out.Write(prevJPG)
+	return out.Bytes()
+}
+
 func TestPruneRemovesOldestEntriesAboveBudget(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "thumbs")
 	c := New(cacheDir, 1000)
@@ -257,19 +379,26 @@ func TestRealFolderSamples(t *testing.T) {
 		t.Skip("no ARW/JPG files in PICA_THUMB_SAMPLES")
 	}
 	c := New(filepath.Join(t.TempDir(), "thumbs"), DefaultMaxBytes)
-	runBatch := func(label string, tier Tier) {
+	runBatch := func(label string, tier Tier, fast bool) {
 		start := time.Now()
 		jobs := make(chan string, len(sample))
 		for _, p := range sample {
 			jobs <- p
 		}
 		close(jobs)
-		done := make(chan int64, 4)
-		for range 4 {
+		done := make(chan int64, 8)
+		for range 8 {
 			go func() {
 				var total int64
 				for p := range jobs {
-					if res, err := c.Get(p, tier); err == nil {
+					var res Result
+					var err error
+					if fast {
+						res, err = c.GetFast(p, tier)
+					} else {
+						res, err = c.Get(p, tier)
+					}
+					if err == nil {
 						total += int64(len(res.Data))
 					}
 				}
@@ -277,13 +406,13 @@ func TestRealFolderSamples(t *testing.T) {
 			}()
 		}
 		var total int64
-		for range 4 {
+		for range 8 {
 			total += <-done
 		}
 		t.Logf("%s (%d files): %v (total cached payload %.1f KB)", label, len(sample), time.Since(start).Round(time.Millisecond), float64(total)/1024)
 	}
-	runBatch("Strip COLD", TierStrip)
-	runBatch("Strip DISK-HIT", TierStrip)
-	runBatch("Grid COLD (ARW hits disk)", TierGrid)
-	runBatch("Grid DISK-HIT", TierGrid)
+	runBatch("Strip COLD", TierStrip, true)
+	runBatch("Strip DISK-HIT", TierStrip, true)
+	runBatch("Grid COLD (MPF + ARW)", TierGrid, true)
+	runBatch("Grid DISK-HIT", TierGrid, true)
 }

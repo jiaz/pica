@@ -239,6 +239,14 @@ func (v *viewer) openPath(path string, quiet bool) {
 
 // show shows the i-th photo of f, fitted.
 func (v *viewer) show(f *folder.Folder, i int) {
+	// Pause background thumbnail workers synchronously before the reactive
+	// flush mounts new filmstrip cells so the hero photo gets the SMB pipe first.
+	if !v.gridShown.GetUntracked() && f != nil && i >= 0 && i < f.Len() {
+		p := f.Path(i)
+		if !v.loaded[p] && !v.broken[p] {
+			v.src.setHeroBusy(true)
+		}
+	}
 	v.cx.Batch(func() {
 		v.notice.Set(notice{})
 		v.folder.Set(f)
@@ -311,11 +319,18 @@ func (v *viewer) goTo(i int) {
 	if f == nil || f.Len() == 0 {
 		return
 	}
+	next := min(max(i, 0), f.Len()-1)
+	if !v.gridShown.GetUntracked() {
+		p := f.Path(next)
+		if !v.loaded[p] && !v.broken[p] {
+			v.src.setHeroBusy(true)
+		}
+	}
 	if shown := v.shown(); shown != "" {
 		v.previous = shown
 	}
 	v.cx.Batch(func() {
-		v.index.Set(min(max(i, 0), f.Len()-1))
+		v.index.Set(next)
 		v.zoom.Set(viewport.View{})
 	})
 }
