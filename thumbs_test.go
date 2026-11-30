@@ -184,3 +184,59 @@ func TestGridToSingleShowsCachedThumbnailPlaceholderUntilFullResLoads(t *testing
 	shown(t, app, "f.arw")
 	app.WaitForGone("id:stage-placeholder", time.Second)
 }
+
+func TestScrubSettleKeepsThumbnailPlaceholderWithoutFlippingToOldPhoto(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("checks placeholder state during scrub settle before full-res load finishes")
+	}
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 640, 480)), nil); err != nil {
+		t.Fatal(err)
+	}
+	rawBytes := exiftest.TIFFWithJPEG(buf.Bytes(), 1)
+	names := []string{"a.arw", "b.arw", "c.arw", "d.arw", "e.arw", "f.arw"}
+	app := nsgotest.Start(t, Root, nsgotest.Size(760, 500))
+	app.ImageSizes = map[string]core.Size{}
+	for _, name := range names {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, rawBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app.ImageSizes[fileURL(p)] = core.Size{Width: 640, Height: 480}
+	}
+
+	// Open a.arw and turn on the filmstrip so thumbnails cache in memory.
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.arw")))
+	shown(t, app, "a.arw")
+	app.Key("t")
+	app.WaitFor("id:filmstrip >> label:f.arw", time.Second)
+	time.Sleep(150 * time.Millisecond)
+	app.Settle()
+
+	// Sweep rapidly from a.arw to f.arw (5 fast right steps).
+	for range 5 {
+		app.Key("right")
+	}
+	// During scrubbing, f.arw's cached thumbnail shows and old a.arw is dropped.
+	app.WaitFor("id:stage-placeholder", time.Second)
+	if app.Exists("id:photo:a.arw") {
+		t.Fatal("old a.arw should not stay mounted once scrub thumbnail took over")
+	}
+
+	// After the 120ms scrub settle timer fires, f.arw mounts at Opacity 0 while
+	// stage-placeholder stays visible (never flipping back to a.arw).
+	if v := app.WaitFor("id:photo:f.arw", time.Second); v.Style.Opacity != 0 {
+		t.Fatalf("f.arw opacity = %v before load, want 0", v.Style.Opacity)
+	}
+	if !app.Exists("id:stage-placeholder") {
+		t.Fatal("stage-placeholder disappeared before full-res f.arw loaded")
+	}
+	if app.Exists("id:photo:a.arw") {
+		t.Fatal("old a.arw flipped back onto the stage after scrub settle")
+	}
+
+	load(app, "f.arw")
+	shown(t, app, "f.arw")
+	app.WaitForGone("id:stage-placeholder", time.Second)
+}

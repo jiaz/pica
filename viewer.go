@@ -469,6 +469,11 @@ func (v *viewer) armScrubSettle() {
 		v.fastSteps = 0
 		if !v.gridShown.GetUntracked() {
 			if p := v.currentUntracked(); p != "" && !v.loaded[p] && !v.broken[p] {
+				if _, ok := v.src.cachedThumb(p); ok {
+					// Keep the scrubbed photo's thumbnail steady until full-res
+					// loads instead of flipping back to an old pre-scrub photo.
+					v.previous = ""
+				}
 				v.src.setHeroBusy(true)
 			}
 		}
@@ -531,6 +536,9 @@ func (v *viewer) goTo(i int) {
 			// Holding an arrow key across unloaded photos: skip mounting
 			// intermediate full-res downloads that would clog SMB and let
 			// filmstrip thumbnail workers run at full speed until key-up.
+			if _, ok := v.src.cachedThumb(p); ok {
+				v.previous = ""
+			}
 			v.armScrubSettle()
 			v.src.setScrubbing(true)
 			v.src.setHeroBusy(false)
@@ -543,8 +551,10 @@ func (v *viewer) goTo(i int) {
 		}
 	}
 	v.lastStep = now
-	if shown := v.shown(); shown != "" {
-		v.previous = shown
+	if !v.scrubbing.GetUntracked() {
+		if shown := v.shown(); shown != "" {
+			v.previous = shown
+		}
 	}
 	v.cx.Batch(func() {
 		v.index.Set(next)
