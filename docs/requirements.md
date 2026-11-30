@@ -64,13 +64,14 @@ color management for free.
 - The window's title metadata tracks the file's name (or the browsed folder's name when it holds
   no photos) for the Window menu and Mission Control; on macOS the system title bar is hidden so
   content and the sidebar run edge-to-edge under the window controls, and the window opens at its
-  last size. On Windows, a dedicated full-width Windows 11 title bar (`40 pt`, hidden in full
-  screen) sits above the sidebar, stage, and info panel with native full-height caption buttons
-  (`46×40 pt`) flush at the top-right, a system menu button (`☰`, opening the same native dark
-  application menu as Alt/F10), a Fluent sidebar toggle, inline view switcher and folder dropdown,
-  and the current filename (or `Pica` when empty) in the draggable title region. Because the title
-  bar owns the top edge, the Windows sidebar starts directly below it with no blank top header,
-  photos need no top scrim, and the info panel keeps standard top padding.
+  last size. On Windows and Linux, a dedicated full-width Windows 11 style title bar (`40 pt`,
+  hidden in full screen) sits above the sidebar, stage, and info panel with full-height caption
+  buttons (`46×40 pt`, system-drawn on Windows and app-drawn on Linux) flush at the top-right, a
+  system menu button (`☰`, opening the same native dark application menu as Alt/F10), a Fluent
+  sidebar toggle, inline view switcher and folder dropdown, and the current filename (or `Pica` when
+  empty) in the draggable title region. Because the title bar owns the top edge, the sidebar starts
+  directly below it with no blank top header, photos need no top scrim, and the info panel keeps
+  standard top padding.
 
 ### Viewing
 

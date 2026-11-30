@@ -167,6 +167,9 @@ const (
 	textMenuWindow
 	textMenuAppMenu
 	textMenuAppMenuHint
+	textWindowMinimize
+	textWindowMaximize
+	textWindowClose
 	textSidebarTitle
 	textSidebarParent
 	textSidebarPlaces
@@ -289,6 +292,9 @@ var keyOfText = [numTexts]string{
 	"menuWindow",
 	"menuAppMenu",
 	"menuAppMenuHint",
+	"windowMinimize",
+	"windowMaximize",
+	"windowClose",
 	"sidebarTitle",
 	"sidebarParent",
 	"sidebarPlaces",
@@ -409,6 +415,9 @@ var textsEn = i18n.NewTexts(""+
 	"Window"+
 	"Menu"+
 	"Menu  Alt"+
+	"Minimize"+
+	"Maximize"+
+	"Close"+
 	"Folders"+
 	"Parent Folder"+
 	"PLACES"+
@@ -526,6 +535,9 @@ var textsEn = i18n.NewTexts(""+
 		6,
 		4,
 		9,
+		8,
+		8,
+		5,
 		7,
 		13,
 		6,
@@ -1497,6 +1509,27 @@ func MenuAppMenuHint(cx *core.Scope) string { return For(cx).MenuAppMenuHint() }
 
 // MenuAppMenuHint is the package's MenuAppMenuHint in the language of msgs.
 func (msgs Messages) MenuAppMenuHint() string { return msgs.text(textMenuAppMenuHint) }
+
+// WindowMinimize says "Minimize"
+// in the language the app shows under cx.
+func WindowMinimize(cx *core.Scope) string { return For(cx).WindowMinimize() }
+
+// WindowMinimize is the package's WindowMinimize in the language of msgs.
+func (msgs Messages) WindowMinimize() string { return msgs.text(textWindowMinimize) }
+
+// WindowMaximize says "Maximize"
+// in the language the app shows under cx.
+func WindowMaximize(cx *core.Scope) string { return For(cx).WindowMaximize() }
+
+// WindowMaximize is the package's WindowMaximize in the language of msgs.
+func (msgs Messages) WindowMaximize() string { return msgs.text(textWindowMaximize) }
+
+// WindowClose says "Close"
+// in the language the app shows under cx.
+func WindowClose(cx *core.Scope) string { return For(cx).WindowClose() }
+
+// WindowClose is the package's WindowClose in the language of msgs.
+func (msgs Messages) WindowClose() string { return msgs.text(textWindowClose) }
 
 // SidebarTitle says "Folders"
 // in the language the app shows under cx.

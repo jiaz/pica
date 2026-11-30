@@ -352,6 +352,66 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	}
 	win.WaitFor("id:sidebar-header >> id:win-menu", time.Second)
 
+	// Linux: shares the dedicated 40pt Windows-style title bar with app-drawn
+	// full-height caption buttons flush on the right, clickable system menu and
+	// Fluent sidebar toggle, and hides the title bar in full screen.
+	lin := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 640),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+		nsgotest.Environment(core.Environment{
+			OS:       core.OSLinux,
+			Idiom:    core.IdiomDesktop,
+			TitleBar: core.Edges{Top: windowsTitleBarHeight},
+		}),
+	)
+	linTB := lin.WaitFor("id:win-titlebar", time.Second)
+	if linTB.Frame.Origin.Y != 0 || linTB.Frame.Size.Height != windowsTitleBarHeight {
+		t.Fatalf("Linux win-titlebar frame = %+v, want y=0 h=%v", linTB.Frame, windowsTitleBarHeight)
+	}
+	caps := lin.WaitFor("id:win-caption-buttons", time.Second)
+	if caps.Frame.Size.Width != winCaptionButtonsWidth || caps.Frame.Size.Height != windowsTitleBarHeight {
+		t.Fatalf("Linux caption buttons frame = %+v, want %vx%v", caps.Frame, winCaptionButtonsWidth, windowsTitleBarHeight)
+	}
+	if !lin.Exists("id:win-caption-min") || !lin.Exists("id:win-caption-max") || !lin.Exists("id:win-caption-close") {
+		t.Fatal("Linux title bar missing minimize/maximize/close caption buttons")
+	}
+	if lin.Exists("id:sidebar-toggle-bar") || lin.Exists("id:nav-bar") || lin.Exists("id:top-scrim") {
+		t.Fatal("Linux windowed mode should not mount macOS floating top chrome or top-scrim")
+	}
+	lin.Press("id:win-menu")
+	if len(lin.PopupMenu) == 0 {
+		t.Fatal("pressing win-menu on Linux did not open application popup menu")
+	}
+	lin.ChoosePopup("View", "Folders Sidebar")
+	linSidebar := lin.WaitFor("id:sidebar", time.Second)
+	if y := windowY(linSidebar); y != windowsTitleBarHeight {
+		t.Fatalf("Linux sidebar top y=%v, want %v", y, windowsTitleBarHeight)
+	}
+	// Sidebar toggle in title bar collapses and re-expands cleanly.
+	lin.Press("id:sidebar-toggle")
+	lin.WaitForGone("id:sidebar", time.Second)
+	lin.Press("id:sidebar-toggle")
+	lin.WaitFor("id:sidebar", time.Second)
+	linDir := photos(t, lin, image.Pt(800, 600), image.Pt(800, 600))
+	lin.DropFiles("id:stage", fileURL(filepath.Join(linDir, "a.png")))
+	shown(t, lin, "a.png")
+	if y := windowY(lin.Find("id:stage")); y != windowsTitleBarHeight {
+		t.Fatalf("Linux stage top y=%v, want %v", y, windowsTitleBarHeight)
+	}
+	if got := lin.Find("id:win-title").Text; got != "a.png" {
+		t.Fatalf("Linux photo win-title = %q, want a.png", got)
+	}
+	lin.SetEnvironment(core.Environment{
+		OS:         core.OSLinux,
+		Idiom:      core.IdiomDesktop,
+		FullScreen: true,
+	})
+	lin.WaitForGone("id:win-titlebar", time.Second)
+	if y := windowY(lin.Find("id:stage")); y != 0 {
+		t.Fatalf("Linux full-screen stage top y=%v, want 0", y)
+	}
+	lin.WaitFor("id:sidebar-header >> id:win-menu", time.Second)
+
 	// macOS: keeps its unified hidden-title-bar layout completely unchanged
 	// (no win-titlebar, edge-to-edge stage, 52pt sidebar header, 16pt info inset).
 	mac := nsgotest.Start(t, Root,

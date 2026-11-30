@@ -25,14 +25,16 @@ const (
 	winControlRadius core.Points = 6
 )
 
-// windowsChrome reports whether the window uses the Windows-native title bar
-// and sidebar layout. macOS keeps its unified hidden-title-bar layout intact.
+// windowsChrome reports whether the window uses the dedicated Windows-style
+// title bar and sidebar layout (Windows and Linux). macOS keeps its unified
+// hidden-title-bar layout intact.
 func windowsChrome(cx *core.Scope) bool {
-	return effectiveOS(cx) == core.OSWindows
+	os := effectiveOS(cx)
+	return os == core.OSWindows || os == core.OSLinux
 }
 
-// usesWindowsTitleBar reports whether the dedicated Windows title bar is
-// currently mounted (windowed/maximized on Windows; hidden in full screen).
+// usesWindowsTitleBar reports whether the dedicated title bar is currently
+// mounted (windowed/maximized on Windows and Linux; hidden in full screen).
 func (v *viewer) usesWindowsTitleBar(cx *core.Scope) bool {
 	return windowsChrome(cx) && !cx.Env().FullScreen()
 }
@@ -401,7 +403,84 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			leftControls,
 			titleArea,
-			core.Show{When: func() bool { return simulatingWindows(cx) }, Then: v.winSimulatedCaptionButtons},
+			core.Show{When: func() bool { return drawsCaptionButtons(cx) }, Then: v.winCaptionButtons},
+		},
+	}
+}
+
+// winCaptionButtons renders interactive full-height Windows 11 style caption
+// buttons (46×40 pt: Minimize, Maximize, Close) flush at the top-right of the
+// title bar on Linux (where GTK draws no window controls under TitleBarHidden)
+// and when previewing Windows chrome on a non-Windows host.
+func (v *viewer) winCaptionButtons(cx *core.Scope) core.Node {
+	fg := core.RGB(0xd0d0d0)
+	white := core.RGB(0xffffff)
+	barHeight := func() core.Points { return max(windowsTitleBarHeight, desktop.TitleBar(cx).Top) }
+
+	captionBtn := func(testID string, label func() string, closeBtn bool, onPress func(), glyph func(core.Color) core.Node) core.Node {
+		hoverBg := ui.Alpha(white, 0.08)
+		activeBg := ui.Alpha(white, 0.14)
+		if closeBtn {
+			hoverBg = core.RGB(0xe81123)
+			activeBg = core.RGB(0xc42b1c)
+		}
+		return ui.Tooltip{
+			Placement: core.PlaceBottom,
+			TextFunc:  label,
+			Trigger: base.Button{
+				TestID:    testID,
+				LabelFunc: label,
+				OnPress:   func(core.PressEvent) { onPress() },
+				Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:          core.Pt(46),
+						Height:         core.Pt(barHeight()),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Hover:          &core.Style{Background: hoverBg},
+						Active:         &core.Style{Background: activeBg},
+						FocusVisible:   ui.FocusRing(cx, -2),
+					}
+				},
+				Children: []core.Node{glyph(fg)},
+			},
+		}
+	}
+
+	minGlyph := func(c core.Color) core.Node {
+		return core.View{Style: core.Style{Width: core.Pt(10), Height: core.Pt(1), Background: c}}
+	}
+	maxGlyph := func(c core.Color) core.Node {
+		return core.View{Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), BorderWidth: 1, BorderColor: c}}
+	}
+	closeGlyph := func(c core.Color) core.Node {
+		return core.View{
+			Style: core.Style{Width: core.Pt(10), Height: core.Pt(10), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Children: []core.Node{
+				core.View{Style: core.Style{Position: core.Absolute, Width: core.Pt(13), Height: core.Pt(1), Background: c, Transform: core.Transform{Rotate: 45}}},
+				core.View{Style: core.Style{Position: core.Absolute, Width: core.Pt(13), Height: core.Pt(1), Background: c, Transform: core.Transform{Rotate: -45}}},
+			},
+		}
+	}
+
+	return core.View{
+		TestID:  "win-caption-buttons",
+		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Position:  core.Absolute,
+				Top:       core.Pt(0),
+				Right:     core.Pt(0),
+				Width:     core.Pt(winCaptionButtonsWidth),
+				Height:    core.Pt(barHeight()),
+				Direction: core.Row,
+			}
+		},
+		Children: []core.Node{
+			captionBtn("win-caption-min", func() string { return locales.WindowMinimize(cx) }, false, func() { desktop.MinimizeWindow(cx) }, minGlyph),
+			captionBtn("win-caption-max", func() string { return locales.WindowMaximize(cx) }, false, func() { desktop.ToggleMaximize(cx) }, maxGlyph),
+			captionBtn("win-caption-close", func() string { return locales.WindowClose(cx) }, true, func() { desktop.CloseWindow(cx) }, closeGlyph),
 		},
 	}
 }

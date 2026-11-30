@@ -88,7 +88,8 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 // screen it follows the floating HUD auto-hide so the photo stays unobstructed.
 func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "sidebar-toggle-bar",
+		TestID:  "sidebar-toggle-bar",
+		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		StyleFunc: func() core.Style {
 			top := (titleBarTop(cx) - sidebarToggleSize) / 2
 			visible := !cx.Env().FullScreen() || v.navVisible()
@@ -101,7 +102,7 @@ func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
 			if visible {
 				s.Opacity = core.Alpha(1)
 				s.Transform = core.Transform{TranslateY: 0}
-				s.PointerEvents = core.PointerEventsBoxNone
+				s.PointerEvents = core.PointerEventsOn
 			} else {
 				s.Opacity = core.Alpha(0)
 				s.Transform = core.Transform{TranslateY: -6}
