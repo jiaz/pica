@@ -377,6 +377,146 @@ func TestClearRemovesCachedThumbnailsImmediately(t *testing.T) {
 	}
 }
 
+func makeISOBMFFBox(typ string, payload []byte) []byte {
+	b := make([]byte, 8+len(payload))
+	binary.BigEndian.PutUint32(b[0:4], uint32(len(b)))
+	copy(b[4:8], typ)
+	copy(b[8:], payload)
+	return b
+}
+
+func makeSyntheticCR3(t *testing.T, thmbJPEG, prvwJPEG []byte, orientation uint16) []byte {
+	t.Helper()
+	// ftyp: major brand "crx "
+	ftyp := makeISOBMFFBox("ftyp", []byte("crx \x00\x00\x00\x01crx isom"))
+
+	// CMT1: minimal little-endian TIFF with IFD0 Orientation tag
+	cmt1Payload := make([]byte, 26)
+	copy(cmt1Payload[0:4], []byte{'I', 'I', 0x2a, 0x00})
+	binary.LittleEndian.PutUint32(cmt1Payload[4:8], 8)
+	binary.LittleEndian.PutUint16(cmt1Payload[8:10], 1)
+	binary.LittleEndian.PutUint16(cmt1Payload[10:12], 0x0112)
+	binary.LittleEndian.PutUint16(cmt1Payload[12:14], 3)
+	binary.LittleEndian.PutUint32(cmt1Payload[14:18], 1)
+	binary.LittleEndian.PutUint16(cmt1Payload[18:20], orientation)
+	cmt1 := makeISOBMFFBox("CMT1", cmt1Payload)
+
+	// THMB: 16B header + JPEG
+	thmbPayload := make([]byte, 16+len(thmbJPEG))
+	binary.BigEndian.PutUint16(thmbPayload[4:6], 160)
+	binary.BigEndian.PutUint16(thmbPayload[6:8], 120)
+	binary.BigEndian.PutUint32(thmbPayload[8:12], uint32(len(thmbJPEG)))
+	copy(thmbPayload[16:], thmbJPEG)
+	thmb := makeISOBMFFBox("THMB", thmbPayload)
+
+	// Build preview uuid box to know its exact size.
+	prvwPayload := make([]byte, 16+len(prvwJPEG))
+	binary.BigEndian.PutUint16(prvwPayload[6:8], 800)
+	binary.BigEndian.PutUint16(prvwPayload[8:10], 600)
+	binary.BigEndian.PutUint32(prvwPayload[12:16], uint32(len(prvwJPEG)))
+	copy(prvwPayload[16:], prvwJPEG)
+	prvwBox := makeISOBMFFBox("PRVW", prvwPayload)
+
+	prvwUUIDPayload := make([]byte, 24+len(prvwBox))
+	copy(prvwUUIDPayload[0:16], cr3PreviewUUID[:])
+	copy(prvwUUIDPayload[24:], prvwBox)
+	prvwUUID := makeISOBMFFBox("uuid", prvwUUIDPayload)
+
+	// CTBO with 1 entry (index 2 -> preview uuid offset right after ftyp+moov).
+	ctboSize := 8 + 4 + 20
+	metaUUIDSize := 8 + 16 + len(cmt1) + ctboSize + len(thmb)
+	moovSize := 8 + metaUUIDSize
+	prvwOff := uint64(len(ftyp) + moovSize)
+
+	ctboPayload := make([]byte, 4+20)
+	binary.BigEndian.PutUint32(ctboPayload[0:4], 1)
+	binary.BigEndian.PutUint32(ctboPayload[4:8], 2)
+	binary.BigEndian.PutUint64(ctboPayload[8:16], prvwOff)
+	binary.BigEndian.PutUint64(ctboPayload[16:24], uint64(len(prvwUUID)))
+	ctbo := makeISOBMFFBox("CTBO", ctboPayload)
+
+	var metaPayload []byte
+	metaPayload = append(metaPayload, cr3MetaUUID[:]...)
+	metaPayload = append(metaPayload, cmt1...)
+	metaPayload = append(metaPayload, ctbo...)
+	metaPayload = append(metaPayload, thmb...)
+	metaUUID := makeISOBMFFBox("uuid", metaPayload)
+	moov := makeISOBMFFBox("moov", metaUUID)
+
+	var out []byte
+	out = append(out, ftyp...)
+	out = append(out, moov...)
+	out = append(out, prvwUUID...)
+	// Trailing fake RAW mdat (unparseable if anything tried full decode).
+	out = append(out, make([]byte, 300<<10)...)
+	return out
+}
+
+func TestCR3StripAndGridExtractTHMBAndPRVWWithOrientation(t *testing.T) {
+	dir := t.TempDir()
+	thmbJPEG := makeJPEG(t, 160, 120)
+	prvwJPEG := makeJPEG(t, 800, 600)
+	cr3 := filepath.Join(dir, "sample.CR3")
+	if err := os.WriteFile(cr3, makeSyntheticCR3(t, thmbJPEG, prvwJPEG, 6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := New(filepath.Join(dir, "cache"), DefaultMaxBytes)
+
+	// TierStrip reads only the 128 KiB header and returns the upright THMB JPEG.
+	stripRes, err := c.GetFast(cr3, TierStrip)
+	if err != nil {
+		t.Fatalf("CR3 TierStrip: %v", err)
+	}
+	if stripRes.PreviewOnly {
+		t.Fatal("CR3 TierStrip should not set PreviewOnly")
+	}
+	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(stripRes.Data)); err != nil || cfg.Width != 160 || cfg.Height != 120 {
+		t.Fatalf("CR3 strip decoded = %+v, err=%v; want 160x120 JPEG", cfg, err)
+	}
+
+	// TierGrid (non-preview) seeks directly via CTBO[2] to PRVW without reading mdat.
+	gridRes, err := c.Get(cr3, TierGrid)
+	if err != nil {
+		t.Fatalf("CR3 TierGrid: %v", err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(gridRes.Data))
+	if err != nil {
+		t.Fatalf("decode CR3 grid JPEG: %v", err)
+	}
+	if runtime.GOOS == "darwin" {
+		// Orientation 6 rotates 800x600 into portrait 384x512.
+		if max(cfg.Width, cfg.Height) != GridMaxPixels || cfg.Height <= cfg.Width {
+			t.Fatalf("CR3 grid on darwin = %dx%d, want portrait with long side %d", cfg.Width, cfg.Height, GridMaxPixels)
+		}
+	} else if max(cfg.Width, cfg.Height) < GridMaxPixels {
+		t.Fatalf("CR3 grid on non-darwin = %dx%d, want >= %d", cfg.Width, cfg.Height, GridMaxPixels)
+	}
+}
+
+func TestSaveFromBytesPersistsGridCacheAndDeduplicates(t *testing.T) {
+	dir := t.TempDir()
+	photo := filepath.Join(dir, "shot.arw")
+	if err := os.WriteFile(photo, make([]byte, 1024), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	preview := makeJPEG(t, 1200, 800)
+	c := New(filepath.Join(dir, "cache"), DefaultMaxBytes)
+
+	if !c.SaveFromBytes(photo, preview) {
+		t.Fatal("first SaveFromBytes = false, want true")
+	}
+	if c.SaveFromBytes(photo, preview) {
+		t.Fatal("second SaveFromBytes = true, want false (already cached)")
+	}
+	for _, tier := range []Tier{TierGrid, TierStrip} {
+		data, ok := c.ReadCached(photo, tier)
+		if !ok || len(data) == 0 {
+			t.Fatalf("ReadCached(tier=%d) missed after SaveFromBytes", tier)
+		}
+	}
+}
+
 // TestRealFolderSamples benchmarks cold vs disk-cached strip and grid
 // thumbnails on a real folder when PICA_THUMB_SAMPLES is set.
 func TestRealFolderSamples(t *testing.T) {

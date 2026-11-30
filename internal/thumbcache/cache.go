@@ -160,6 +160,32 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 
 	// 2. Cache miss: extract or generate thumbnail with minimal NAS I/O.
 	if isRAW {
+		// For Canon CR3 (ISOBMFF/CRX): read only the first 128 KiB to grab the
+		// ~16 KB THMB JPEG for strip cells, or seek directly via CTBO to the
+		// ~200-350 KB PRVW JPEG for crisp 512px grid thumbnails instead of
+		// downloading and demosaicing the 25-45 MB RAW file.
+		if ext == "cr3" {
+			if tier == TierStrip {
+				if thumb, ok := extractCR3StripThumb(abs, StripMinPixels); ok {
+					c.writeDisk(stripKey, thumb)
+					return Result{Data: thumb}, nil
+				}
+			} else {
+				prvw, thmb := extractCR3GridFast(abs, size, GridMaxPixels, StripMinPixels)
+				if len(prvw) > 0 {
+					thumb := prvw
+					if encoded, err := encodeThumbFromBytes(prvw, GridMaxPixels); err == nil && len(encoded) > 0 {
+						thumb = encoded
+					}
+					c.writeDisk(gridKey, thumb)
+					return Result{Data: thumb}, nil
+				}
+				if allowPreview && len(thmb) > 0 {
+					c.writeDisk(stripKey, thmb)
+					return Result{Data: thmb, PreviewOnly: true}, nil
+				}
+			}
+		}
 		// For Fujifilm RAF, its embedded full-res JPEG is ~4-8 MB; grab the
 		// tiny 160x120 EXIF thumbnail from the first 128 KiB for filmstrip
 		// cells and instant progressive grid previews.
@@ -192,6 +218,20 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 			return Result{Data: thumb, FullPreview: full}, nil
 		}
 		// RAW without an embedded preview (e.g. ORF/RW2): fall back to ImageIO.
+	}
+
+	isHEIF := ext == "heic" || ext == "heif" || ext == "hif" || ext == "avif"
+	if isHEIF && (tier == TierStrip || allowPreview) {
+		// Try the container's embedded thmb item via URL without falling back
+		// to decoding the multi-megabyte main image.
+		if data, side, err := encodeEmbeddedThumbFromFile(abs, GridMaxPixels); err == nil && len(data) > 0 && side >= StripMinPixels {
+			if side >= 400 {
+				c.writeDisk(gridKey, data)
+				return Result{Data: data}, nil
+			}
+			c.writeDisk(stripKey, data)
+			return Result{Data: data, PreviewOnly: tier == TierGrid}, nil
+		}
 	}
 
 	isJPG := ext == "jpg" || ext == "jpeg" || ext == "jpe"
@@ -267,6 +307,30 @@ func (c *Cache) ReadCached(path string, tier Tier) ([]byte, bool) {
 		}
 	}
 	return nil, false
+}
+
+// SaveFromBytes encodes an already-in-memory preview (such as a RAW file's
+// full preview loaded for the stage) to a 512px grid thumbnail and persists it
+// to local disk if not already cached, avoiding any re-read of the source file.
+func (c *Cache) SaveFromBytes(path string, preview []byte) bool {
+	if c == nil || c.dir == "" || path == "" || len(preview) == 0 {
+		return false
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	abs := filepath.Clean(path)
+	gridKey := cacheKey("g", abs, st.Size(), st.ModTime().UnixNano())
+	if _, err := os.Stat(c.filePath(gridKey)); err == nil {
+		return false
+	}
+	thumb := preview
+	if encoded, err := encodeThumbFromBytes(preview, GridMaxPixels); err == nil && len(encoded) > 0 {
+		thumb = encoded
+	}
+	c.writeDisk(gridKey, thumb)
+	return true
 }
 
 func cacheKey(tier, abs string, size, modNano int64) string {
