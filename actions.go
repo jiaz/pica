@@ -152,6 +152,7 @@ func (v *viewer) copyPhoto() {
 // folder cold when one is open.
 func (v *viewer) clearCache() {
 	v.src.clear()
+	v.clearRaw()
 	v.cacheStatsGen++
 	v.cacheStats.Set(thumbcache.Stats{})
 	v.cacheStatsLoaded.Set(true)

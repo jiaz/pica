@@ -1,0 +1,16 @@
+version: 2
+# Prebuilt libpica_raw shared libraries are built by .github/workflows/raw-ffi.yml
+# (triggered on raw-ffi-v* tags or workflow_dispatch). Once published to a GitHub
+# Release, populate each target below with the workflow's generated URL and SHA-256
+# entries so `nsgo build` and `nsgo dev` bundle them automatically without Rust.
+libraries:
+  macos_arm64: []
+  macos_x64: []
+  windows_arm64: []
+  windows_x64: []
+  linux_arm64: []
+  linux_x64: []
+  ios: []
+  ios_simulator: []
+  tvos: []
+  tvos_simulator: []
