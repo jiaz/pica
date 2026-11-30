@@ -3,11 +3,31 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/rawengine"
 )
+
+// TestRawLibraryBundledOnMac verifies that macOS builds bundle libpica_raw.dylib
+// inside Contents/Frameworks and load it with a matching ABI.
+func TestRawLibraryBundledOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("verifies bundled macOS library: nsgo test -target macos")
+	}
+	e := rawengine.NewNative()
+	defer e.Close()
+	if !e.Available() {
+		t.Fatalf("libpica_raw.dylib is not available in macOS build (err=%v)", rawengine.LoadError())
+	}
+	p := rawengine.LibraryPath()
+	if !strings.HasSuffix(p, filepath.Join("Contents", "Frameworks", "libpica_raw.dylib")) {
+		t.Fatalf("libpica_raw loaded from %q, want bundled Contents/Frameworks/libpica_raw.dylib", p)
+	}
+}
 
 // wallpapers is macOS's own folder of HEIC photos: 6016 pixels square, in
 // Display P3, on every Mac, the CI runners included.

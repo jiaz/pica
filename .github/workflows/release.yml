@@ -103,6 +103,15 @@ jobs:
           if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
           go tool nsgo build "${args[@]}"
           ls -l dist/releases
+          for lib in \
+            dist/*-macos_arm64/Pica.app/Contents/Frameworks/libpica_raw.dylib \
+            dist/*-windows_x64/pica_raw.dll \
+            dist/*-linux_x64/libpica_raw.so; do
+            if [ ! -f "$lib" ]; then
+              echo "::error::Missing bundled RAW library: $lib"
+              exit 1
+            fi
+          done
           if [ -n "$NSGO_UPDATES_KEY" ]; then
             ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml dist/releases/appcast-linux_x64.xml
           fi

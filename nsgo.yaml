@@ -26,6 +26,11 @@ build:
   open: false
   targets: [macos_arm64, windows_x64, linux_x64]
 
+# Exempt Pica's own reviewed Adobe DNG SDK notice bundled with libpica_raw
+# while keeping strict license checks for all third-party dependencies.
+licenses:
+  allow: [github.com/jiaz/pica]
+
 # Pica updates itself from its GitHub releases: Sparkle on macOS and WinSparkle on Windows read the
 # latest release's appcast daily and install what this key's secret half signed. The release
 # workflow signs with it (NSGO_UPDATES_KEY, docs/releasing.md); a build without it writes no
