@@ -44,25 +44,26 @@ func For(cx *core.Scope) Messages {
 // its method, for the TSX declarations of the messages
 // (tsx.RegisterMessages).
 var Parameters = map[string][]string{
-	"CannotShow":           {"name"},
-	"CannotOpen":           {"name"},
-	"NoPictures":           {"name"},
-	"CannotTrash":          {"name"},
-	"GridCount":            {"count"},
-	"ToolbarPosition":      {"current", "total"},
-	"ToolbarPercent":       {"percent"},
-	"ToolbarShortcut":      {"label", "key"},
-	"InfoPixels":           {"w", "h", "mp"},
-	"InfoPreviewPixels":    {"w", "h"},
-	"InfoMillimeters":      {"mm"},
-	"InfoFocal35":          {"mm", "mm35"},
-	"InfoSeconds":          {"s_"},
-	"InfoEV":               {"ev"},
-	"SidebarParentName":    {"name"},
-	"SettingsCacheSummary": {"size", "count"},
-	"SettingsCacheSizeMB":  {"mb"},
-	"SettingsCacheSizeGB":  {"gb"},
-	"ReleaseNotesVersion":  {"version"},
+	"CannotShow":            {"name"},
+	"CannotOpen":            {"name"},
+	"NoPictures":            {"name"},
+	"CannotTrash":           {"name"},
+	"MenuSwitchToProcessed": {"format"},
+	"GridCount":             {"count"},
+	"ToolbarPosition":       {"current", "total"},
+	"ToolbarPercent":        {"percent"},
+	"ToolbarShortcut":       {"label", "key"},
+	"InfoPixels":            {"w", "h", "mp"},
+	"InfoPreviewPixels":     {"w", "h"},
+	"InfoMillimeters":       {"mm"},
+	"InfoFocal35":           {"mm", "mm35"},
+	"InfoSeconds":           {"s_"},
+	"InfoEV":                {"ev"},
+	"SidebarParentName":     {"name"},
+	"SettingsCacheSummary":  {"size", "count"},
+	"SettingsCacheSizeMB":   {"mb"},
+	"SettingsCacheSizeGB":   {"gb"},
+	"ReleaseNotesVersion":   {"version"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -70,26 +71,27 @@ var Parameters = map[string][]string{
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts                map[string]string
-	CannotShow           func(name string) string
-	CannotOpen           func(name string) string
-	NoPictures           func(name string) string
-	CannotTrash          func(name string) string
-	GridCount            func(count int) string
-	ToolbarPosition      func(current string, total string) string
-	ToolbarPercent       func(percent string) string
-	ToolbarShortcut      func(label string, key string) string
-	InfoPixels           func(w string, h string, mp string) string
-	InfoPreviewPixels    func(w string, h string) string
-	InfoMillimeters      func(mm string) string
-	InfoFocal35          func(mm string, mm35 string) string
-	InfoSeconds          func(s_ string) string
-	InfoEV               func(ev string) string
-	SidebarParentName    func(name string) string
-	SettingsCacheSummary func(size string, count int) string
-	SettingsCacheSizeMB  func(mb string) string
-	SettingsCacheSizeGB  func(gb string) string
-	ReleaseNotesVersion  func(version string) string
+	Texts                 map[string]string
+	CannotShow            func(name string) string
+	CannotOpen            func(name string) string
+	NoPictures            func(name string) string
+	CannotTrash           func(name string) string
+	MenuSwitchToProcessed func(format string) string
+	GridCount             func(count int) string
+	ToolbarPosition       func(current string, total string) string
+	ToolbarPercent        func(percent string) string
+	ToolbarShortcut       func(label string, key string) string
+	InfoPixels            func(w string, h string, mp string) string
+	InfoPreviewPixels     func(w string, h string) string
+	InfoMillimeters       func(mm string) string
+	InfoFocal35           func(mm string, mm35 string) string
+	InfoSeconds           func(s_ string) string
+	InfoEV                func(ev string) string
+	SidebarParentName     func(name string) string
+	SettingsCacheSummary  func(size string, count int) string
+	SettingsCacheSizeMB   func(mb string) string
+	SettingsCacheSizeGB   func(gb string) string
+	ReleaseNotesVersion   func(version string) string
 }
 
 var supplied = map[string]Translation{}
@@ -117,6 +119,7 @@ const (
 	textMenuRotateLeft
 	textMenuRotateRight
 	textMenuRawProfile
+	textMenuSwitchToRaw
 	textMenuShowInFinder
 	textMenuShowInExplorer
 	textMenuShowInFolder
@@ -127,13 +130,19 @@ const (
 	textMenuFilmstrip
 	textMenuKeepToolbar
 	textMenuGroupPairs
+	textMenuPairPrefer
 	textMenuFullScreen
 	textMenuExitFullScreen
 	textMenuCopy
+	textPairFormatRaw
+	textPairFormatJpeg
+	textPairFormatHeic
+	textPairFormatHeif
 	textGridLabel
 	textNavLabel
 	textToolbarLabel
 	textToolbarMore
+	textToolbarPair
 	textToolbarProfile
 	textToolbarFit
 	textInfoFile
@@ -210,6 +219,10 @@ const (
 	textSettingsInterfaceInfoDetail
 	textSettingsInterfaceGroupPairs
 	textSettingsInterfaceGroupPairsDetail
+	textSettingsInterfacePairPrefer
+	textSettingsInterfacePairPreferDetail
+	textSettingsInterfacePairPreferJpeg
+	textSettingsInterfacePairPreferRaw
 	textSettingsCacheSection
 	textSettingsCacheFooter
 	textSettingsCacheUsage
@@ -250,6 +263,7 @@ var keyOfText = [numTexts]string{
 	"menuRotateLeft",
 	"menuRotateRight",
 	"menuRawProfile",
+	"menuSwitchToRaw",
 	"menuShowInFinder",
 	"menuShowInExplorer",
 	"menuShowInFolder",
@@ -260,13 +274,19 @@ var keyOfText = [numTexts]string{
 	"menuFilmstrip",
 	"menuKeepToolbar",
 	"menuGroupPairs",
+	"menuPairPrefer",
 	"menuFullScreen",
 	"menuExitFullScreen",
 	"menuCopy",
+	"pairFormatRaw",
+	"pairFormatJpeg",
+	"pairFormatHeic",
+	"pairFormatHeif",
 	"gridLabel",
 	"navLabel",
 	"toolbarLabel",
 	"toolbarMore",
+	"toolbarPair",
 	"toolbarProfile",
 	"toolbarFit",
 	"infoFile",
@@ -343,6 +363,10 @@ var keyOfText = [numTexts]string{
 	"settingsInterfaceInfoDetail",
 	"settingsInterfaceGroupPairs",
 	"settingsInterfaceGroupPairsDetail",
+	"settingsInterfacePairPrefer",
+	"settingsInterfacePairPreferDetail",
+	"settingsInterfacePairPreferJpeg",
+	"settingsInterfacePairPreferRaw",
 	"settingsCacheSection",
 	"settingsCacheFooter",
 	"settingsCacheUsage",
@@ -381,6 +405,7 @@ var textsEn = i18n.NewTexts(""+
 	"Rotate Left"+
 	"Rotate Right"+
 	"RAW Profile"+
+	"Switch to RAW"+
 	"Show in Finder"+
 	"Show in Explorer"+
 	"Show in Folder"+
@@ -391,13 +416,19 @@ var textsEn = i18n.NewTexts(""+
 	"Filmstrip"+
 	"Keep Toolbar Visible"+
 	"Group RAW + JPEG"+
+	"Default in Pair"+
 	"Full Screen"+
 	"Exit Full Screen"+
 	"Copy"+
+	"RAW"+
+	"JPEG"+
+	"HEIC"+
+	"HEIF"+
 	"Photos in this folder"+
 	"Navigation and view"+
 	"Photo controls"+
 	"Photo Actions"+
+	"Switch RAW / JPEG"+
 	"RAW Profile"+
 	"Fit"+
 	"FILE"+
@@ -474,6 +505,10 @@ var textsEn = i18n.NewTexts(""+
 	"Show photo details panel on the right"+
 	"Group RAW + JPEG"+
 	"Show matching RAW and JPEG/HEIF pairs as one photo"+
+	"Default in pair"+
+	"Choose whether grouped pairs open as JPEG/HEIF or RAW"+
+	"JPEG"+
+	"RAW"+
 	"Thumbnail cache"+
 	"Thumbnails are stored locally to speed up browsing large or network folders."+
 	"Disk usage"+
@@ -509,6 +544,7 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		12,
 		11,
+		13,
 		14,
 		16,
 		14,
@@ -519,13 +555,19 @@ var textsEn = i18n.NewTexts(""+
 		9,
 		20,
 		16,
+		15,
 		11,
 		16,
+		4,
+		3,
+		4,
+		4,
 		4,
 		21,
 		19,
 		14,
 		13,
+		17,
 		11,
 		3,
 		4,
@@ -602,6 +644,10 @@ var textsEn = i18n.NewTexts(""+
 		37,
 		16,
 		50,
+		15,
+		53,
+		4,
+		3,
 		15,
 		76,
 		10,
@@ -680,6 +726,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.CannotTrash != nil {
 		s.CannotTrash = t.CannotTrash
+	}
+	if t.MenuSwitchToProcessed != nil {
+		s.MenuSwitchToProcessed = t.MenuSwitchToProcessed
 	}
 	if t.GridCount != nil {
 		s.GridCount = t.GridCount
@@ -966,6 +1015,35 @@ func MenuRawProfile(cx *core.Scope) string { return For(cx).MenuRawProfile() }
 // MenuRawProfile is the package's MenuRawProfile in the language of msgs.
 func (msgs Messages) MenuRawProfile() string { return msgs.text(textMenuRawProfile) }
 
+// MenuSwitchToRaw says "Switch to RAW"
+// in the language the app shows under cx.
+func MenuSwitchToRaw(cx *core.Scope) string { return For(cx).MenuSwitchToRaw() }
+
+// MenuSwitchToRaw is the package's MenuSwitchToRaw in the language of msgs.
+func (msgs Messages) MenuSwitchToRaw() string { return msgs.text(textMenuSwitchToRaw) }
+
+// MenuSwitchToProcessed says "Switch to {format}"
+// in the language the app shows under cx.
+func MenuSwitchToProcessed(cx *core.Scope, format string) string {
+	return For(cx).MenuSwitchToProcessed(format)
+}
+
+// MenuSwitchToProcessed is the package's MenuSwitchToProcessed in the language of msgs.
+func (msgs Messages) MenuSwitchToProcessed(format string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.MenuSwitchToProcessed(format))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].MenuSwitchToProcessed; f != nil {
+			return f(format)
+		}
+		switch lang {
+		case "", "en":
+			return "Switch to " + msgs.arg(format)
+		}
+	}
+}
+
 // MenuShowInFinder says "Show in Finder"
 // in the language the app shows under cx.
 func MenuShowInFinder(cx *core.Scope) string { return For(cx).MenuShowInFinder() }
@@ -1036,6 +1114,13 @@ func MenuGroupPairs(cx *core.Scope) string { return For(cx).MenuGroupPairs() }
 // MenuGroupPairs is the package's MenuGroupPairs in the language of msgs.
 func (msgs Messages) MenuGroupPairs() string { return msgs.text(textMenuGroupPairs) }
 
+// MenuPairPrefer says "Default in Pair"
+// in the language the app shows under cx.
+func MenuPairPrefer(cx *core.Scope) string { return For(cx).MenuPairPrefer() }
+
+// MenuPairPrefer is the package's MenuPairPrefer in the language of msgs.
+func (msgs Messages) MenuPairPrefer() string { return msgs.text(textMenuPairPrefer) }
+
 // MenuFullScreen says "Full Screen"
 // in the language the app shows under cx.
 func MenuFullScreen(cx *core.Scope) string { return For(cx).MenuFullScreen() }
@@ -1056,6 +1141,34 @@ func MenuCopy(cx *core.Scope) string { return For(cx).MenuCopy() }
 
 // MenuCopy is the package's MenuCopy in the language of msgs.
 func (msgs Messages) MenuCopy() string { return msgs.text(textMenuCopy) }
+
+// PairFormatRaw says "RAW"
+// in the language the app shows under cx.
+func PairFormatRaw(cx *core.Scope) string { return For(cx).PairFormatRaw() }
+
+// PairFormatRaw is the package's PairFormatRaw in the language of msgs.
+func (msgs Messages) PairFormatRaw() string { return msgs.text(textPairFormatRaw) }
+
+// PairFormatJpeg says "JPEG"
+// in the language the app shows under cx.
+func PairFormatJpeg(cx *core.Scope) string { return For(cx).PairFormatJpeg() }
+
+// PairFormatJpeg is the package's PairFormatJpeg in the language of msgs.
+func (msgs Messages) PairFormatJpeg() string { return msgs.text(textPairFormatJpeg) }
+
+// PairFormatHeic says "HEIC"
+// in the language the app shows under cx.
+func PairFormatHeic(cx *core.Scope) string { return For(cx).PairFormatHeic() }
+
+// PairFormatHeic is the package's PairFormatHeic in the language of msgs.
+func (msgs Messages) PairFormatHeic() string { return msgs.text(textPairFormatHeic) }
+
+// PairFormatHeif says "HEIF"
+// in the language the app shows under cx.
+func PairFormatHeif(cx *core.Scope) string { return For(cx).PairFormatHeif() }
+
+// PairFormatHeif is the package's PairFormatHeif in the language of msgs.
+func (msgs Messages) PairFormatHeif() string { return msgs.text(textPairFormatHeif) }
 
 // GridLabel says "Photos in this folder"
 // in the language the app shows under cx.
@@ -1113,6 +1226,13 @@ func ToolbarMore(cx *core.Scope) string { return For(cx).ToolbarMore() }
 
 // ToolbarMore is the package's ToolbarMore in the language of msgs.
 func (msgs Messages) ToolbarMore() string { return msgs.text(textToolbarMore) }
+
+// ToolbarPair says "Switch RAW / JPEG"
+// in the language the app shows under cx.
+func ToolbarPair(cx *core.Scope) string { return For(cx).ToolbarPair() }
+
+// ToolbarPair is the package's ToolbarPair in the language of msgs.
+func (msgs Messages) ToolbarPair() string { return msgs.text(textToolbarPair) }
 
 // ToolbarProfile says "RAW Profile"
 // in the language the app shows under cx.
@@ -1890,6 +2010,48 @@ func SettingsInterfaceGroupPairsDetail(cx *core.Scope) string {
 // SettingsInterfaceGroupPairsDetail is the package's SettingsInterfaceGroupPairsDetail in the language of msgs.
 func (msgs Messages) SettingsInterfaceGroupPairsDetail() string {
 	return msgs.text(textSettingsInterfaceGroupPairsDetail)
+}
+
+// SettingsInterfacePairPrefer says "Default in pair"
+// in the language the app shows under cx.
+func SettingsInterfacePairPrefer(cx *core.Scope) string { return For(cx).SettingsInterfacePairPrefer() }
+
+// SettingsInterfacePairPrefer is the package's SettingsInterfacePairPrefer in the language of msgs.
+func (msgs Messages) SettingsInterfacePairPrefer() string {
+	return msgs.text(textSettingsInterfacePairPrefer)
+}
+
+// SettingsInterfacePairPreferDetail says "Choose whether grouped pairs open as JPEG/HEIF or RAW"
+// in the language the app shows under cx.
+func SettingsInterfacePairPreferDetail(cx *core.Scope) string {
+	return For(cx).SettingsInterfacePairPreferDetail()
+}
+
+// SettingsInterfacePairPreferDetail is the package's SettingsInterfacePairPreferDetail in the language of msgs.
+func (msgs Messages) SettingsInterfacePairPreferDetail() string {
+	return msgs.text(textSettingsInterfacePairPreferDetail)
+}
+
+// SettingsInterfacePairPreferJpeg says "JPEG"
+// in the language the app shows under cx.
+func SettingsInterfacePairPreferJpeg(cx *core.Scope) string {
+	return For(cx).SettingsInterfacePairPreferJpeg()
+}
+
+// SettingsInterfacePairPreferJpeg is the package's SettingsInterfacePairPreferJpeg in the language of msgs.
+func (msgs Messages) SettingsInterfacePairPreferJpeg() string {
+	return msgs.text(textSettingsInterfacePairPreferJpeg)
+}
+
+// SettingsInterfacePairPreferRaw says "RAW"
+// in the language the app shows under cx.
+func SettingsInterfacePairPreferRaw(cx *core.Scope) string {
+	return For(cx).SettingsInterfacePairPreferRaw()
+}
+
+// SettingsInterfacePairPreferRaw is the package's SettingsInterfacePairPreferRaw in the language of msgs.
+func (msgs Messages) SettingsInterfacePairPreferRaw() string {
+	return msgs.text(textSettingsInterfacePairPreferRaw)
 }
 
 // SettingsCacheSection says "Thumbnail cache"

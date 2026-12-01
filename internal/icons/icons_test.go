@@ -32,6 +32,7 @@ func TestAllIconsParseAndMeasure(t *testing.T) {
 		{"ImageOff", ImageOff},
 		{"Info", Info},
 		{"InfoFill", InfoFill},
+		{"Layers", Layers},
 		{"LayoutGrid", LayoutGrid},
 		{"Maximize2", Maximize2},
 		{"Menu", Menu},

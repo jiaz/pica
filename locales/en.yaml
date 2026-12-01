@@ -26,6 +26,8 @@ menuPhoto: Photo
 menuRotateLeft: Rotate Left
 menuRotateRight: Rotate Right
 menuRawProfile: RAW Profile
+menuSwitchToRaw: Switch to RAW
+menuSwitchToProcessed: "Switch to {format}"
 menuShowInFinder: Show in Finder
 menuShowInExplorer: Show in Explorer
 menuShowInFolder: Show in Folder
@@ -36,14 +38,20 @@ menuGrid: All Photos
 menuFilmstrip: Filmstrip
 menuKeepToolbar: Keep Toolbar Visible
 menuGroupPairs: Group RAW + JPEG
+menuPairPrefer: Default in Pair
 menuFullScreen: Full Screen
 menuExitFullScreen: Exit Full Screen
 menuCopy: Copy
+pairFormatRaw: RAW
+pairFormatJpeg: JPEG
+pairFormatHeic: HEIC
+pairFormatHeif: HEIF
 gridLabel: Photos in this folder
 gridCount: "{count, plural, one {# photo} other {# photos}}"
 navLabel: Navigation and view
 toolbarLabel: Photo controls
 toolbarMore: Photo Actions
+toolbarPair: Switch RAW / JPEG
 toolbarProfile: RAW Profile
 toolbarPosition: "{current} / {total}"
 toolbarFit: Fit
@@ -133,6 +141,10 @@ settingsInterfaceInfo: Info panel
 settingsInterfaceInfoDetail: Show photo details panel on the right
 settingsInterfaceGroupPairs: Group RAW + JPEG
 settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
+settingsInterfacePairPrefer: Default in pair
+settingsInterfacePairPreferDetail: Choose whether grouped pairs open as JPEG/HEIF or RAW
+settingsInterfacePairPreferJpeg: JPEG
+settingsInterfacePairPreferRaw: RAW
 settingsCacheSection: Thumbnail cache
 settingsCacheFooter: Thumbnails are stored locally to speed up browsing large or network folders.
 settingsCacheUsage: Disk usage

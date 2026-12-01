@@ -175,6 +175,13 @@ func LayoutGrid() *core.SVG {
 
 var cacheLayoutGrid lazyIcon
 
+// Layers returns the Pierre-matched 16px stacked layers (1.25px stroke) icon.
+func Layers() *core.SVG {
+	return cacheLayers.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M8 1.75L14.25 5L8 8.25L1.75 5L8 1.75Z\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M1.75 8L8 11.25L14.25 8\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M1.75 11L8 14.25L14.25 11\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+}
+
+var cacheLayers lazyIcon
+
 // Maximize2 returns the Pierre v1 IconFullscreen (16px) icon.
 func Maximize2() *core.SVG {
 	return cacheMaximize2.get("<svg width=\"18\" height=\"16\" viewBox=\"0 0 18 16\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M6.96973 7.96973C7.26262 7.67683 7.73738 7.67683 8.03027 7.96973C8.32317 8.26262 8.32317 8.73738 8.03027 9.03027L5.56055 11.5H7.25C7.66421 11.5 8 11.8358 8 12.25C8 12.6642 7.66421 13 7.25 13H3.75C3.33579 13 3 12.6642 3 12.25V8.75C3 8.33579 3.33579 8 3.75 8C4.16421 8 4.5 8.33579 4.5 8.75V10.4395L6.96973 7.96973Z\" fill=\"currentColor\"/><path d=\"M14.25 3C14.6642 3 15 3.33579 15 3.75V7.25C15 7.66421 14.6642 8 14.25 8C13.8358 8 13.5 7.66421 13.5 7.25V5.56055L11.0303 8.03027C10.7374 8.32317 10.2626 8.32317 9.96973 8.03027C9.67683 7.73738 9.67683 7.26262 9.96973 6.96973L12.4395 4.5H10.75C10.3358 4.5 10 4.16421 10 3.75C10 3.33579 10.3358 3 10.75 3H14.25Z\" fill=\"currentColor\"/><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M15.25 0C16.7688 3.22133e-08 18 1.23122 18 2.75V13.25C18 14.7688 16.7688 16 15.25 16H2.75C1.23122 16 0 14.7688 0 13.25V2.75C1.12747e-07 1.23122 1.23122 3.22128e-08 2.75 0H15.25ZM2.75 1.5C2.05964 1.5 1.5 2.05964 1.5 2.75V13.25C1.5 13.9404 2.05964 14.5 2.75 14.5H15.25C15.9404 14.5 16.5 13.9404 16.5 13.25V2.75C16.5 2.05964 15.9404 1.5 15.25 1.5H2.75Z\" fill=\"currentColor\"/></svg>")

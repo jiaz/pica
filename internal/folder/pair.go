@@ -1,8 +1,21 @@
 package folder
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
+)
+
+// PairPrefer selects which file of a grouped RAW + JPEG/HEIF pair is shown by
+// default.
+type PairPrefer uint8
+
+const (
+	// PreferProcessed shows the JPEG/HEIF file and hides its companion RAW.
+	PreferProcessed PairPrefer = iota
+	// PreferRAW shows the RAW file and hides its companion JPEG/HEIF.
+	PreferRAW
 )
 
 // rawExtensions are camera RAW file extensions across the formats Pica opens.
@@ -29,13 +42,15 @@ func IsProcessed(name string) bool {
 	return processedExtensions[strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))]
 }
 
-func pairStem(name string) string {
+// PairStem returns the case-folded filename stem used to match RAW + JPEG/HEIF
+// pairs.
+func PairStem(name string) string {
 	ext := filepath.Ext(name)
 	return strings.ToLower(strings.TrimSuffix(name, ext))
 }
 
-// Companion returns the paired RAW filename for the displayed photo name, or
-// "" when name is not paired.
+// Companion returns the paired companion filename (RAW or JPEG/HEIF) for the
+// displayed photo name, or "" when name is not paired.
 func (f Folder) Companion(name string) string {
 	if f.Pairs == nil {
 		return ""
@@ -43,21 +58,47 @@ func (f Folder) Companion(name string) string {
 	return f.Pairs[name]
 }
 
+// SwapPair replaces the i-th photo in place with its paired companion,
+// updating Pairs so the previous file becomes the companion. It returns the
+// updated Folder, the newly active filename, and true when the i-th photo had
+// a companion.
+func (f Folder) SwapPair(i int) (Folder, string, bool) {
+	if i < 0 || i >= len(f.Names) {
+		return f, "", false
+	}
+	cur := f.Names[i]
+	comp := f.Companion(cur)
+	if comp == "" {
+		return f, "", false
+	}
+	names := slices.Clone(f.Names)
+	names[i] = comp
+	pairs := maps.Clone(f.Pairs)
+	delete(pairs, cur)
+	pairs[comp] = cur
+	return Folder{
+		Dir:     f.Dir,
+		Names:   names,
+		Subdirs: f.Subdirs,
+		Pairs:   pairs,
+	}, comp, true
+}
+
 // GroupPairs returns a copy of f with same-stem RAW + JPEG/HEIF pairs
-// collapsed into a single entry showing the JPEG/HEIF primary, with its
-// companion RAW recorded in Pairs. It also returns the index of selected in
-// the grouped folder (mapping a hidden paired RAW to its primary, or 0 when
-// selected is empty or not found).
-func (f Folder) GroupPairs(selected string) (Folder, int) {
+// collapsed into a single entry showing the preferred primary (JPEG/HEIF or
+// RAW, flipped for any stem in swapped), with its companion recorded in Pairs.
+// It also returns the index of selected in the grouped folder (mapping a
+// hidden companion to its primary, or 0 when selected is empty or not found).
+func (f Folder) GroupPairs(selected string, prefer PairPrefer, swapped map[string]bool) (Folder, int) {
 	if len(f.Names) == 0 {
 		return Folder{Dir: f.Dir, Subdirs: f.Subdirs}, 0
 	}
 
-	// First pass: find the first processed primary and first RAW for each
+	// First pass: find the first processed file and first RAW for each
 	// case-insensitive filename stem.
 	type slot struct {
-		primary string
-		raw     string
+		processed string
+		raw       string
 	}
 	byStem := make(map[string]*slot, len(f.Names))
 	for _, name := range f.Names {
@@ -66,7 +107,7 @@ func (f Folder) GroupPairs(selected string) (Folder, int) {
 		if !isProc && !isRaw {
 			continue
 		}
-		stem := pairStem(name)
+		stem := PairStem(name)
 		if stem == "" {
 			continue
 		}
@@ -75,8 +116,8 @@ func (f Folder) GroupPairs(selected string) (Folder, int) {
 			s = &slot{}
 			byStem[stem] = s
 		}
-		if isProc && s.primary == "" {
-			s.primary = name
+		if isProc && s.processed == "" {
+			s.processed = name
 		} else if isRaw && s.raw == "" {
 			s.raw = name
 		}
@@ -84,14 +125,22 @@ func (f Folder) GroupPairs(selected string) (Folder, int) {
 
 	var pairs map[string]string
 	var hiddenToPrimary map[string]string
-	for _, s := range byStem {
-		if s.primary != "" && s.raw != "" {
+	for stem, s := range byStem {
+		if s.processed != "" && s.raw != "" {
 			if pairs == nil {
 				pairs = make(map[string]string)
 				hiddenToPrimary = make(map[string]string)
 			}
-			pairs[s.primary] = s.raw
-			hiddenToPrimary[s.raw] = s.primary
+			showRAW := prefer == PreferRAW
+			if swapped[stem] {
+				showRAW = !showRAW
+			}
+			primary, companion := s.processed, s.raw
+			if showRAW {
+				primary, companion = s.raw, s.processed
+			}
+			pairs[primary] = companion
+			hiddenToPrimary[companion] = primary
 		}
 	}
 

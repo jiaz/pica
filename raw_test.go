@@ -18,16 +18,17 @@ import (
 )
 
 type fakeRawEngine struct {
-	mu       sync.Mutex
-	requests []rawengine.Request
-	canceled []string
-	evicted  []string
-	block    chan struct{}
-	blockOn  string // when non-empty, only block Render for this basename
-	fullW    int
-	fullH    int
-	camera   string
-	profiles []rawengine.ProfileOption
+	mu        sync.Mutex
+	requests  []rawengine.Request
+	canceled  []string
+	evicted   []string
+	block     chan struct{}
+	blockOn   string // when non-empty, only block Render for this basename
+	fullW     int
+	fullH     int
+	camera    string
+	profiles  []rawengine.ProfileOption
+	renderImg func(w, h int) *image.RGBA
 }
 
 func (f *fakeRawEngine) Available() bool { return true }
@@ -76,8 +77,13 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 			h = req.MaxEdge
 		}
 	}
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	img.SetRGBA(0, 0, color.RGBA{R: 180, G: 120, B: 60, A: 255})
+	var img *image.RGBA
+	if f.renderImg != nil {
+		img = f.renderImg(w, h)
+	} else {
+		img = image.NewRGBA(image.Rect(0, 0, w, h))
+		img.SetRGBA(0, 0, color.RGBA{R: 180, G: 120, B: 60, A: 255})
+	}
 	activeProfile := req.Profile
 	if activeProfile == "" {
 		if len(profs) > 0 {
@@ -432,6 +438,93 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	shown(t, app, "c.png")
 	app.WaitUntil(2*time.Second, func() bool {
 		return !app.Exists("id:toolbar-profile")
+	})
+}
+
+func TestPairSwitchToRawShowsRawProfilePickerAndInfo(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless RAW+JPEG pair switch + profile test")
+	}
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "RAWmakase Color", Group: rawengine.ProfileBuiltin},
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := t.TempDir()
+	jpgPath := filepath.Join(dir, "DSC0001.JPG")
+	arwPath := filepath.Join(dir, "DSC0001.ARW")
+	for _, p := range []string{jpgPath, arwPath} {
+		if err := os.WriteFile(p, []byte("fake"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1100, 740),
+		nsgotest.Idiom(core.IdiomDesktop),
+		nsgotest.Storage(map[string]string{
+			"toolbar.pinned":    persistedJSON(t, true),
+			"info.shown":        persistedJSON(t, true),
+			"view.groupRawJpeg": persistedJSON(t, true),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(jpgPath): {Width: 4608, Height: 3072},
+		fileURL(arwPath): {Width: 1616, Height: 1080},
+	}
+	app.DropFiles("id:stage", fileURL(jpgPath))
+	shown(t, app, "DSC0001.JPG")
+	app.WaitFor("id:toolbar-pair", 2*time.Second)
+	if app.Exists("id:toolbar-profile") {
+		t.Fatal("toolbar-profile should not show while viewing paired JPEG")
+	}
+
+	// Switch to RAW via floating pair menu: Stage 1 RAW develops and RAW Profile picker appears alongside pair menu.
+	app.Press("id:toolbar-pair")
+	app.WaitFor("id:pair-option-raw", time.Second)
+	app.Press("id:pair-option-raw")
+	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
+			app.Find("id:toolbar-profile-text").Text == "RAWmakase Color" &&
+			strings.Contains(strings.Join(app.Texts(), "\n"), "RAW profile")
+	})
+
+	// Switch RAW profile via toolbar picker.
+	app.Press("id:toolbar-profile")
+	app.WaitFor("id:profile:Camera FL", time.Second)
+	app.Press("id:profile:Camera FL")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:toolbar-profile-text").Text == "Camera FL"
+	})
+
+	// Press R to switch back to JPEG: RAW profile picker hides.
+	app.Key("r")
+	shown(t, app, "DSC0001.JPG")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "JPEG" && !app.Exists("id:toolbar-profile")
+	})
+
+	// Press R again to return to RAW (from LRU): RAW profile picker reappears immediately with Camera FL.
+	app.Key("r")
+	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
+			app.Find("id:toolbar-profile-text").Text == "Camera FL"
 	})
 }
 

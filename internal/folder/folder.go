@@ -13,8 +13,8 @@ import (
 
 // Folder is the pictures in a directory, by name, sorted with Less, along
 // with its immediate non-hidden subdirectories read in the same pass.
-// Pairs, when non-nil, maps a displayed primary filename (e.g. a JPEG) to its
-// grouped companion RAW filename.
+// Pairs, when non-nil, maps a displayed primary filename (e.g. a JPEG or RAW)
+// to its grouped companion filename.
 type Folder struct {
 	Dir     string
 	Names   []string
@@ -30,11 +30,13 @@ func (f Folder) Path(i int) string { return filepath.Join(f.Dir, f.Names[i]) }
 
 // Index returns the index of the picture named name, or -1.
 func (f Folder) Index(name string) int {
-	i, ok := slices.BinarySearchFunc(f.Names, name, compare)
-	if !ok {
-		return -1
+	if i, ok := slices.BinarySearchFunc(f.Names, name, compare); ok {
+		return i
 	}
-	return i
+	if f.Pairs != nil {
+		return slices.Index(f.Names, name)
+	}
+	return -1
 }
 
 // Without returns f without the picture named name, as after it is

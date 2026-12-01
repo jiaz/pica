@@ -41,6 +41,7 @@ func (v *viewer) hudVisible() bool {
 		v.toolbarHover.Get() ||
 		v.navHover.Get() ||
 		v.toolbarMenuOpen.Get() ||
+		v.pairMenuOpen.Get() ||
 		v.profileMenuOpen.Get() ||
 		(!v.usesWindowsTitleBar(v.cx) && v.navMenuOpen.Get()) ||
 		v.toolbarFocused.Get() ||
@@ -62,6 +63,7 @@ func (v *viewer) toolbarHeld() bool {
 		v.toolbarHover.GetUntracked() ||
 		v.navHover.GetUntracked() ||
 		v.toolbarMenuOpen.GetUntracked() ||
+		v.pairMenuOpen.GetUntracked() ||
 		v.profileMenuOpen.GetUntracked() ||
 		(!core.Untracked(v.cx, func() bool { return v.usesWindowsTitleBar(v.cx) }) && v.navMenuOpen.GetUntracked()) ||
 		v.toolbarFocused.GetUntracked() ||
@@ -121,6 +123,7 @@ func (v *viewer) setHoldSignal(sig *core.Signal[bool], on bool) {
 func (v *viewer) setToolbarHover(on bool)    { v.setHoldSignal(v.toolbarHover, on) }
 func (v *viewer) setNavHover(on bool)        { v.setHoldSignal(v.navHover, on) }
 func (v *viewer) setToolbarMenuOpen(on bool) { v.setHoldSignal(v.toolbarMenuOpen, on) }
+func (v *viewer) setPairMenuOpen(on bool)    { v.setHoldSignal(v.pairMenuOpen, on) }
 func (v *viewer) setProfileMenuOpen(on bool) { v.setHoldSignal(v.profileMenuOpen, on) }
 func (v *viewer) setNavMenuOpen(on bool)     { v.setHoldSignal(v.navMenuOpen, on) }
 func (v *viewer) setToolbarFocused(on bool)  { v.setHoldSignal(v.toolbarFocused, on) }
@@ -144,6 +147,10 @@ func (v *viewer) closeMenus() bool {
 	closed := false
 	if v.toolbarMenuOpen.GetUntracked() {
 		v.setToolbarMenuOpen(false)
+		closed = true
+	}
+	if v.pairMenuOpen.GetUntracked() {
+		v.setPairMenuOpen(false)
 		closed = true
 	}
 	if v.profileMenuOpen.GetUntracked() {
@@ -683,6 +690,30 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 		},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
 		ui.MenuItem{TestID: "nav-group-pairs", TextFunc: func() string { return locales.MenuGroupPairs(cx) }, Checked: v.groupPairs.Get, OnSelect: v.toggleGroupPairs},
+		core.Show{
+			When: v.groupPairs.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return ui.Submenu{
+					TestID: "nav-pair-prefer-submenu",
+					Text:   locales.MenuPairPrefer(cx),
+					Back:   locales.SidebarBack(cx),
+					Children: []core.Node{
+						ui.MenuItem{
+							TestID:   "nav-pair-prefer-jpeg",
+							TextFunc: func() string { return locales.SettingsInterfacePairPreferJpeg(cx) },
+							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferJPEG },
+							OnSelect: func() { v.setPairPrefer(pairPreferJPEG) },
+						},
+						ui.MenuItem{
+							TestID:   "nav-pair-prefer-raw",
+							TextFunc: func() string { return locales.SettingsInterfacePairPreferRaw(cx) },
+							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferRAW },
+							OnSelect: func() { v.setPairPrefer(pairPreferRAW) },
+						},
+					},
+				}
+			},
+		},
 		ui.MenuSeparator{},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuFirst(cx) }, Icon: icons.ChevronFirst, Shortcut: "home", Disabled: noFolder, OnSelect: v.first},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuLast(cx) }, Icon: icons.ChevronLast, Shortcut: "end", Disabled: noFolder, OnSelect: v.last},
@@ -780,6 +811,148 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					Children: []core.Node{
 						toolbarAction(cx, "toolbar-rotate-left", icons.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
 						toolbarAction(cx, "toolbar-rotate-right", icons.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
+					},
+				},
+			}
+		},
+	}
+
+	// RAW + JPEG pair switcher: shown only when Group RAW + JPEG is enabled
+	// and the current photo has a paired companion file.
+	pairGroup := core.Show{
+		When: func() bool { return v.canSwitchPair(v.current()) },
+		Then: func(cx *core.Scope) core.Node {
+			cx.Cleanup(func() {
+				if v.pairMenuOpen.GetUntracked() {
+					v.setPairMenuOpen(false)
+				}
+			})
+			return core.Group{
+				toolbarDivider(cx),
+				ui.Tooltip{
+					Placement: core.PlaceTop,
+					TextFunc:  func() string { return shortcutHint(cx, locales.ToolbarPair(cx), "r") },
+					Trigger: ui.Menu{
+						TestID: "toolbar-pair",
+						Open:   v.pairMenuOpen.Get,
+						OnOpenChange: func(open bool, _ base.Reason) {
+							v.setPairMenuOpen(open)
+							if !open {
+								v.cx.Post(func() {
+									if ref := core.FocusedRef(v.cx); ref != nil {
+										ref.Blur()
+									}
+								})
+							}
+						},
+						Placement: core.PlaceTop,
+						Align:     core.AlignCenter,
+						LabelFunc: func() string { return locales.ToolbarPair(cx) },
+						Trigger:   ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+						Face: core.View{
+							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+							Style: core.Style{
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								Gap:            5,
+								Height:         core.Pt(toolbarButtonSize),
+								Padding:        core.Symmetric(0, 8),
+								CornerRadius:   toolbarButtonSize / 2,
+								JustifyContent: core.JustifyCenter,
+							},
+							StyleFunc: func() core.Style {
+								if v.pairMenuOpen.Get() {
+									return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+								}
+								return core.Style{
+									GroupStyle: &core.GroupStyle{
+										Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+										Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+									},
+								}
+							},
+							Children: []core.Node{
+								core.Show{
+									When: func() bool { return !v.toolbarCompact() },
+									Then: func(cx *core.Scope) core.Node {
+										return ui.Icon(icons.Layers, 15, colors.Text)
+									},
+								},
+								core.Text{
+									TestID: "toolbar-pair-text",
+									ContentFunc: func() string {
+										return pairFormatLabelMsg(locales.For(cx), filepath.Base(v.current()))
+									},
+									MaxLines: 1,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											FontSize:   12,
+											FontWeight: core.FontWeightMedium,
+											Color:      colors.Text(),
+										}
+									},
+								},
+								ui.Icon(icons.ChevronDown, 12, colors.Muted),
+							},
+						},
+						Children: []core.Node{
+							ui.MenuItem{
+								TestID: "pair-option-processed",
+								TextFunc: func() string {
+									proc, _, _, ok := v.pairFiles(v.current())
+									if !ok {
+										return locales.PairFormatJpeg(cx)
+									}
+									return pairFormatLabelMsg(locales.For(cx), proc)
+								},
+								Trailing: core.Text{
+									ContentFunc: func() string {
+										proc, _, _, _ := v.pairFiles(v.current())
+										return validUTF8(proc)
+									},
+									MaxLines:      1,
+									EllipsizeMode: core.EllipsizeTail,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											MaxWidth: core.Pt(180),
+											Margin:   core.Edges{Left: 14},
+											FontSize: 11.5,
+											Color:    colors.Muted(),
+										}
+									},
+								},
+								Checked: func() bool {
+									_, _, isRAW, ok := v.pairFiles(v.current())
+									return ok && !isRAW
+								},
+								OnSelect: func() { v.selectPairRAW(false) },
+							},
+							ui.MenuItem{
+								TestID:   "pair-option-raw",
+								TextFunc: func() string { return locales.PairFormatRaw(cx) },
+								Trailing: core.Text{
+									ContentFunc: func() string {
+										_, raw, _, _ := v.pairFiles(v.current())
+										return validUTF8(raw)
+									},
+									MaxLines:      1,
+									EllipsizeMode: core.EllipsizeTail,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											MaxWidth: core.Pt(180),
+											Margin:   core.Edges{Left: 14},
+											FontSize: 11.5,
+											Color:    colors.Muted(),
+										}
+									},
+								},
+								Checked: func() bool {
+									_, _, isRAW, ok := v.pairFiles(v.current())
+									return ok && isRAW
+								},
+								OnSelect: func() { v.selectPairRAW(true) },
+							},
+						},
 					},
 				},
 			}
@@ -971,6 +1144,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					},
 					// Rotate (folds into overflow menu when narrow)
 					rotateGroup,
+					// RAW + JPEG pair switcher (shown only on grouped pairs)
+					pairGroup,
 					// RAW camera profile picker (shown only on RAW photos with multiple profiles)
 					profileGroup,
 					toolbarDivider(cx),
@@ -1090,6 +1265,21 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+						core.Show{
+							When: func() bool { return v.canSwitchPair(v.current()) },
+							Then: func(cx *core.Scope) core.Node {
+								return core.Group{
+									ui.MenuSeparator{},
+									ui.MenuItem{
+										TestID:   "stage-switch-pair",
+										TextFunc: func() string { return v.pairSwitchLabelMsg(locales.For(cx), v.current()) },
+										Icon:     icons.Layers,
+										Shortcut: "r",
+										OnSelect: func() { v.togglePairFile() },
+									},
+								}
+							},
+						},
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuGrid(cx) }, Shortcut: "g", Checked: v.gridShown.Get, Disabled: noFolder, OnSelect: v.toggleGrid},
