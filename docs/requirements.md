@@ -192,9 +192,15 @@ only as they scroll into view.
 ### Updates
 
 - A released Pica keeps itself up to date from its GitHub releases, starting with the first one:
-  Sparkle on macOS and WinSparkle on Windows check daily, offer a newer version, and install it once
-  its signature matches the key in `nsgo.yaml` ([releasing.md](releasing.md)).
+  Sparkle on macOS and WinSparkle on Windows check daily, offer a newer version with that release's
+  notes from `CHANGELOG.md` (embedded into the appcasts via `nsgo build -release-notes`), and
+  install it once its signature matches the key in `nsgo.yaml` ([releasing.md](releasing.md)).
 - Pica > Check for Updates… checks at once. Development builds update nothing and leave the item out.
+- **Release Notes** (`Pica > Release Notes…` in the application menu and `Release Notes…` in the
+  navigation menu) opens a standalone Release Notes window (falling back to a modal dialog where
+  secondary windows are unavailable) displaying the embedded `CHANGELOG.md` history with per-version
+  filtering and a link to the web changelog (`pica.flintwright.com/changelog`). It is menu-only and
+  never pops up automatically on launch.
 
 ### Floating toolbar and menus
 

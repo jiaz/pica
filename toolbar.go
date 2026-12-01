@@ -681,6 +681,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 		ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: lucide.Folder, Shortcut: "mod+shift+o", OnSelect: func() { v.gridShown.Set(false); v.pickFolder() }},
 		ui.MenuSeparator{},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+		ui.MenuItem{TestID: "nav-release-notes", TextFunc: func() string { return locales.MenuReleaseNotes(cx) }, Icon: lucide.ScrollText, OnSelect: v.openReleaseNotes},
 	}
 }
 

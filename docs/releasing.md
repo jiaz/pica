@@ -6,16 +6,23 @@ publishes the GitHub release; nothing is built or uploaded by hand.
 
 ## Cut a release
 
-1. In a PR, set `version` in `nsgo.yaml` to the new version and merge it.
+1. In a PR, set `version` in `nsgo.yaml` to the new version, move any `## [Unreleased]` notes into a
+   new `## [<version>] - YYYY-MM-DD` section in [`CHANGELOG.md`](../CHANGELOG.md), and merge it.
+   (Tests verify that `CHANGELOG.md` has a non-empty entry matching `nsgo.yaml`'s version, and
+   merging to `main` automatically rebuilds and deploys `/changelog` and `/changelog/v<version>` on
+   `pica.flintwright.com`.)
 2. Tag the merged commit and push the tag:
 
    ```sh
    git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0
    ```
 
-3. The workflow checks that the tag matches `nsgo.yaml`'s version, vets and tests every package,
-   builds, has Apple notarize the Mac's disk image, and publishes the release with notes generated
-   from the merged PRs. It takes about 10 minutes; follow it with `gh run watch`.
+3. The workflow checks that the tag matches `nsgo.yaml`'s version, extracts that version's section
+   from `CHANGELOG.md` (`go run ./cmd/changelog extract`), vets and tests every package, builds with
+   `-release-notes` (embedding the notes into all three platform appcasts for Sparkle, WinSparkle,
+   and Linux update prompts), has Apple notarize the Mac's disk image, and publishes the GitHub
+   release with the curated release notes and install instructions. It takes about 7–10 minutes;
+   follow it with `gh run watch`.
 
 A failed run publishes nothing. Fix the cause on `main`, delete the tag (`git push origin :v0.2.0`
 and `git tag -d v0.2.0`) and tag again.
