@@ -7,10 +7,10 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -77,7 +77,12 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 					FocusVisible:     ui.FocusRing(cx, -2),
 				})
 			},
-			Children: []core.Node{ui.Icon(lucide.PanelLeft, 16, colors.Text)},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.sidebarShown.Get() {
+					return icons.PanelLeftFill()
+				}
+				return icons.PanelLeft()
+			}, 16, colors.Text)},
 		},
 	}
 }
@@ -314,9 +319,9 @@ func (v *viewer) userPlaces(cx *core.Scope) []place {
 		name func(*core.Scope) string
 		icon func() *core.SVG
 	}{
-		{"pictures", desktop.PicturesDir, locales.SidebarPlacePictures, lucide.Image},
-		{"desktop", desktop.DesktopDir, locales.SidebarPlaceDesktop, lucide.HardDrive},
-		{"downloads", desktop.DownloadsDir, locales.SidebarPlaceDownloads, lucide.FolderDown},
+		{"pictures", desktop.PicturesDir, locales.SidebarPlacePictures, icons.Image},
+		{"desktop", desktop.DesktopDir, locales.SidebarPlaceDesktop, icons.Desktop},
+		{"downloads", desktop.DownloadsDir, locales.SidebarPlaceDownloads, icons.FolderDown},
 	}
 	var out []place
 	for _, s := range specs {
@@ -372,7 +377,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.FolderOpen, 14, colors.Muted)},
+			Children: []core.Node{ui.Icon(icons.FolderOpen, 14, colors.Muted)},
 		},
 	}
 
@@ -536,7 +541,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{
-							ui.Icon(lucide.FolderUp, 14, colors.Muted),
+							ui.Icon(icons.FolderUp, 14, colors.Muted),
 							core.Text{
 								TestID: "sidebar-parent-name",
 								ContentFunc: func() string {
@@ -584,7 +589,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 2},
 								Children: []core.Node{
-									v.sidebarRow(cx, "sidebar-dir:"+entry.Name, entry.Name, entry.Path, 14, lucide.Folder, isCurrent),
+									v.sidebarRow(cx, "sidebar-dir:"+entry.Name, entry.Name, entry.Path, 14, icons.Folder, isCurrent),
 									core.Show{
 										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
@@ -593,7 +598,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
-													return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 28, lucide.Folder, func() bool { return false })
+													return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 28, icons.Folder, func() bool { return false })
 												},
 											)
 										},
@@ -610,7 +615,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()
-							return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 14, lucide.Folder, func() bool { return false })
+							return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 14, icons.Folder, func() bool { return false })
 						},
 					)
 				},

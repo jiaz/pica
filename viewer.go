@@ -13,11 +13,11 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
@@ -1052,7 +1052,7 @@ func (v *viewer) message(cx *core.Scope) core.Node {
 						JustifyContent: core.JustifyCenter,
 					}
 				},
-				Children: []core.Node{ui.Icon(lucide.ImageOff, 24, colors.Muted)},
+				Children: []core.Node{ui.Icon(icons.ImageOff, 24, colors.Muted)},
 			},
 			core.Text{
 				TestID: "message",

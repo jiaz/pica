@@ -8,10 +8,10 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/changelog"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -245,7 +245,7 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 				ui.Button{
 					TestID:   "release-notes-web",
 					TextFunc: func() string { return locales.ReleaseNotesOpenWeb(cx) },
-					Icon:     lucide.ExternalLink,
+					Icon:     icons.ExternalLink,
 					Variant:  ui.ButtonSecondary,
 					Size:     ui.SizeSmall,
 					OnPress:  func() { cx.OpenURL(webURL(), nil) },
