@@ -3,8 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -188,6 +191,338 @@ type place struct {
 	icon func() *core.SVG
 }
 
+// sidebarFolderDrag is the payload carried by in-app drags from sidebar folder
+// rows into Places (to pin) or between pinned rows (to reorder).
+type sidebarFolderDrag struct {
+	path   string
+	name   string
+	pinned bool
+}
+
+// normalizeFolderPath returns a cleaned, absolute folder path when possible.
+func normalizeFolderPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		return filepath.Clean(abs)
+	}
+	return filepath.Clean(path)
+}
+
+// folderDisplayName returns the human-readable basename of a folder path.
+func folderDisplayName(path string) string {
+	name := filepath.Base(path)
+	if name == "" || name == string(filepath.Separator) {
+		return validUTF8(path)
+	}
+	return validUTF8(name)
+}
+
+// pinnedRowKey returns a stable TestID suffix for a pinned folder path: its
+// basename when unique among pinned folders, or "parent/basename" when another
+// pinned folder shares the same basename.
+func pinnedRowKey(all []string, path string) string {
+	base := folderDisplayName(path)
+	dups := 0
+	for _, p := range all {
+		if folderDisplayName(p) == base {
+			dups++
+		}
+	}
+	if dups <= 1 {
+		return base
+	}
+	parent := filepath.Base(filepath.Dir(path))
+	if parent == "" || parent == string(filepath.Separator) || parent == "." {
+		return base
+	}
+	return validUTF8(parent) + "/" + base
+}
+
+// pinnedRowDisplay returns the label shown for a pinned folder in Places,
+// appending the parent folder name only when two pinned folders share a name.
+func pinnedRowDisplay(all []string, path string) string {
+	base := folderDisplayName(path)
+	dups := 0
+	for _, p := range all {
+		if folderDisplayName(p) == base {
+			dups++
+		}
+	}
+	if dups <= 1 {
+		return base
+	}
+	parent := filepath.Base(filepath.Dir(path))
+	if parent == "" || parent == string(filepath.Separator) || parent == "." {
+		return base
+	}
+	return base + " — " + validUTF8(parent)
+}
+
+// loadStandardPlaces populates standardPlaces once off the engine goroutine.
+func (v *viewer) loadStandardPlaces(cx *core.Scope) {
+	if v.standardPlacesLoaded {
+		return
+	}
+	v.standardPlacesLoaded = true
+	go func() {
+		found := v.userPlaces(cx)
+		v.cx.Post(func() { v.standardPlaces.Set(found) })
+	}()
+}
+
+// isStandardPlace reports whether path matches a built-in Places folder.
+func (v *viewer) isStandardPlace(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" {
+		return false
+	}
+	for _, p := range v.standardPlaces.Get() {
+		if normalizeFolderPath(p.path) == clean {
+			return true
+		}
+	}
+	return false
+}
+
+// isStandardPlaceUntracked reports whether path matches a built-in Places
+// folder without subscribing the current reactive scope.
+func (v *viewer) isStandardPlaceUntracked(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" {
+		return false
+	}
+	for _, p := range v.standardPlaces.GetUntracked() {
+		if normalizeFolderPath(p.path) == clean {
+			return true
+		}
+	}
+	return false
+}
+
+// isPinnedFolder reports whether path is pinned in Places.
+func (v *viewer) isPinnedFolder(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" {
+		return false
+	}
+	for _, p := range v.pinnedFolders.Get() {
+		if normalizeFolderPath(p) == clean {
+			return true
+		}
+	}
+	return false
+}
+
+// isPinnedFolderUntracked reports whether path is pinned without subscribing.
+func (v *viewer) isPinnedFolderUntracked(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" {
+		return false
+	}
+	for _, p := range core.Untracked(v.cx, v.pinnedFolders.Get) {
+		if normalizeFolderPath(p) == clean {
+			return true
+		}
+	}
+	return false
+}
+
+// pinFolder adds path to the persisted pinned Places list unless it is empty,
+// already pinned, or already a built-in standard Place.
+func (v *viewer) pinFolder(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" || v.isStandardPlaceUntracked(clean) || v.isPinnedFolderUntracked(clean) {
+		return false
+	}
+	cur := core.Untracked(v.cx, v.pinnedFolders.Get)
+	next := append(slices.Clone(cur), clean)
+	_ = v.pinnedFolders.Set(next)
+	return true
+}
+
+// dropEdge identifies where an insertion indicator appears relative to a
+// hovered pinned row during drag-and-drop.
+type dropEdge uint8
+
+const (
+	dropEdgeNone dropEdge = iota
+	dropEdgeBefore
+	dropEdgeAfter
+)
+
+// pinFolderRelative pins path immediately before or after anchorPath in Places
+// (or appends when anchorPath is not found).
+func (v *viewer) pinFolderRelative(path, anchorPath string, after bool) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" || v.isStandardPlaceUntracked(clean) {
+		return false
+	}
+	if v.isPinnedFolderUntracked(clean) {
+		v.movePinnedFolderRelative(clean, anchorPath, after)
+		return true
+	}
+	cur := slices.Clone(core.Untracked(v.cx, v.pinnedFolders.Get))
+	target := normalizeFolderPath(anchorPath)
+	idx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == target })
+	if idx < 0 {
+		cur = append(cur, clean)
+	} else {
+		if after {
+			idx++
+		}
+		cur = slices.Insert(cur, idx, clean)
+	}
+	_ = v.pinnedFolders.Set(cur)
+	return true
+}
+
+// unpinFolder removes path from the persisted pinned Places list.
+func (v *viewer) unpinFolder(path string) bool {
+	clean := normalizeFolderPath(path)
+	if clean == "" {
+		return false
+	}
+	cur := core.Untracked(v.cx, v.pinnedFolders.Get)
+	idx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == clean })
+	if idx < 0 {
+		return false
+	}
+	next := slices.Delete(slices.Clone(cur), idx, idx+1)
+	_ = v.pinnedFolders.Set(next)
+	return true
+}
+
+// togglePinFolder pins or unpins path in Places.
+func (v *viewer) togglePinFolder(path string) {
+	if v.isPinnedFolderUntracked(path) {
+		v.unpinFolder(path)
+		return
+	}
+	v.pinFolder(path)
+}
+
+// isNoOpPinnedDrop reports whether dropping an already-pinned folder at the
+// given edge of anchorPath would leave the pinned order unchanged.
+func (v *viewer) isNoOpPinnedDrop(fromPath, anchorPath string, after bool) bool {
+	from := normalizeFolderPath(fromPath)
+	anchor := normalizeFolderPath(anchorPath)
+	if from == "" || anchor == "" || from == anchor {
+		return true
+	}
+	cur := core.Untracked(v.cx, v.pinnedFolders.Get)
+	fromIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == from })
+	anchorIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == anchor })
+	if fromIdx < 0 || anchorIdx < 0 {
+		return false
+	}
+	if !after && fromIdx == anchorIdx-1 {
+		return true
+	}
+	if after && fromIdx == anchorIdx+1 {
+		return true
+	}
+	return false
+}
+
+// movePinnedFolderRelative reorders fromPath to appear before or after
+// anchorPath in Places.
+func (v *viewer) movePinnedFolderRelative(fromPath, anchorPath string, after bool) {
+	from := normalizeFolderPath(fromPath)
+	anchor := normalizeFolderPath(anchorPath)
+	if from == "" || anchor == "" || from == anchor {
+		return
+	}
+	cur := slices.Clone(core.Untracked(v.cx, v.pinnedFolders.Get))
+	fromIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == from })
+	if fromIdx < 0 {
+		return
+	}
+	item := cur[fromIdx]
+	cur = slices.Delete(cur, fromIdx, fromIdx+1)
+	toIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == anchor })
+	if toIdx < 0 {
+		cur = append(cur, item)
+	} else {
+		if after {
+			toIdx++
+		}
+		cur = slices.Insert(cur, toIdx, item)
+	}
+	_ = v.pinnedFolders.Set(cur)
+}
+
+// movePinnedFolderToStart moves an already-pinned folder to the start of Places.
+func (v *viewer) movePinnedFolderToStart(fromPath string) {
+	from := normalizeFolderPath(fromPath)
+	if from == "" {
+		return
+	}
+	cur := slices.Clone(core.Untracked(v.cx, v.pinnedFolders.Get))
+	fromIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == from })
+	if fromIdx <= 0 {
+		return
+	}
+	item := cur[fromIdx]
+	cur = slices.Insert(slices.Delete(cur, fromIdx, fromIdx+1), 0, item)
+	_ = v.pinnedFolders.Set(cur)
+}
+
+// movePinnedFolderToEnd moves an already-pinned folder to the end of Places.
+func (v *viewer) movePinnedFolderToEnd(fromPath string) {
+	from := normalizeFolderPath(fromPath)
+	if from == "" {
+		return
+	}
+	cur := slices.Clone(core.Untracked(v.cx, v.pinnedFolders.Get))
+	fromIdx := slices.IndexFunc(cur, func(p string) bool { return normalizeFolderPath(p) == from })
+	if fromIdx < 0 || fromIdx == len(cur)-1 {
+		return
+	}
+	item := cur[fromIdx]
+	cur = append(slices.Delete(cur, fromIdx, fromIdx+1), item)
+	_ = v.pinnedFolders.Set(cur)
+}
+
+// handlePlacesFileDrop pins any local directories dropped onto Places from
+// Finder or another file manager, ignoring non-directory files.
+func (v *viewer) handlePlacesFileDrop(uris []string) {
+	v.placesFileDropOver.Set(false)
+	for _, raw := range uris {
+		p := pathOf(raw)
+		if p != "" && isExistingDir(p) {
+			v.pinFolder(p)
+		}
+	}
+}
+
+// pickPinFolder asks the user to choose a folder to pin to Places.
+func (v *viewer) pickPinFolder() {
+	v.cx.PickDirectories(core.PickDirectoriesOptions{
+		Title: locales.SidebarPinPickerTitle(v.cx),
+	}, func(dirs []core.Directory, err error) {
+		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
+			v.pinFolder(dirs[0].Path)
+		}
+	})
+}
+
+// markSidebarDragEnded suppresses any trailing press event synthesized by the
+// same mouseUp that finished an in-app sidebar drag.
+func (v *viewer) markSidebarDragEnded() {
+	v.sidebarDragEnded = true
+	v.cx.Post(func() { v.sidebarDragEnded = false })
+}
+
+// openSidebarDir opens path unless a sidebar drag just finished on this click.
+func (v *viewer) openSidebarDir(path string) {
+	if v.sidebarDragEnded {
+		return
+	}
+	v.openDir(path)
+}
+
 // toggleSidebar shows or hides the folder sidebar, persisted between runs.
 func (v *viewer) toggleSidebar() {
 	_ = v.sidebarShown.Set(!core.Untracked(v.cx, v.sidebarShown.Get))
@@ -332,15 +667,12 @@ func (v *viewer) userPlaces(cx *core.Scope) []place {
 }
 
 // sidebar is the collapsible left folder browser: fixed Places at the top
-// (Pictures, Desktop, Downloads), followed by Navigation with an Open Folder
-// action, a pinned parent row, and a scrollable sibling/subfolder tree.
+// (Pictures, Desktop, Downloads, plus user-pinned folders), followed by
+// Navigation with an Open Folder action, a pinned parent row, and a scrollable
+// sibling/subfolder tree.
 func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
-	places := core.NewSignalFunc[[]place](cx, nil, nil)
-	go func() {
-		found := v.userPlaces(cx)
-		cx.Post(func() { places.Set(found) })
-	}()
+	v.loadStandardPlaces(cx)
 
 	sectionHeadingStyle := func() core.Style {
 		return core.Style{
@@ -348,6 +680,32 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			FontWeight: core.FontWeightSemibold,
 			Color:      colors.Muted(),
 		}
+	}
+
+	pinPickBtn := ui.Tooltip{
+		Placement: core.PlaceBottom,
+		TextFunc:  func() string { return locales.SidebarPinFolder(cx) },
+		Trigger: base.Button{
+			TestID:    "sidebar-pin-pick",
+			LabelFunc: func() string { return locales.SidebarPinFolder(cx) },
+			OnPress:   func(core.PressEvent) { v.pickPinFolder() },
+			Style: core.Style{
+				Width:          core.Pt(24),
+				Height:         core.Pt(24),
+				CornerRadius:   6,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				FlexShrink:     core.NoShrink,
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{ui.Icon(lucide.Plus, 14, colors.Muted)},
+		},
 	}
 
 	openBtn := ui.Tooltip{
@@ -434,47 +792,210 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	placesSection := core.Show{
-		When: func() bool { return len(places.Get()) > 0 },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID: "sidebar-places",
-				StyleFunc: func() core.Style {
-					top := core.Points(4)
-					if v.usesWindowsTitleBar(cx) {
-						top = 10
+	placesOuterEdge := core.NewSignal(cx, dropEdgeNone)
+	computePlacesOuterEdge := func(e dragdrop.Event) dropEdge {
+		d, ok := e.Data.(sidebarFolderDrag)
+		if !ok || d.path == "" {
+			return dropEdgeNone
+		}
+		if !d.pinned {
+			return dropEdgeAfter
+		}
+		pinned := core.Untracked(v.cx, v.pinnedFolders.Get)
+		if len(pinned) < 2 {
+			return dropEdgeNone
+		}
+		pinnedTopY := core.Points(28 + 30*len(v.standardPlaces.GetUntracked()))
+		if e.Position.Y < pinnedTopY {
+			if normalizeFolderPath(pinned[0]) == normalizeFolderPath(d.path) {
+				return dropEdgeNone
+			}
+			return dropEdgeBefore
+		}
+		if normalizeFolderPath(pinned[len(pinned)-1]) == normalizeFolderPath(d.path) {
+			return dropEdgeNone
+		}
+		return dropEdgeAfter
+	}
+
+	pinningOverPlaces := func() bool {
+		if v.placesFileDropOver.Get() {
+			return true
+		}
+		d := v.sidebarDrag.Get()
+		return d.path != "" && !d.pinned && (v.placesInAppDropOver.Get() || v.placesRowDropOver.Get())
+	}
+
+	placesSection := dragdrop.Target{
+		Accept: func(data any) bool {
+			d, ok := data.(sidebarFolderDrag)
+			return ok && d.path != "" && !v.isStandardPlaceUntracked(d.path)
+		},
+		OnEnter: func(e dragdrop.Event) {
+			v.placesInAppDropOver.Set(true)
+			placesOuterEdge.Set(computePlacesOuterEdge(e))
+		},
+		OnMove: func(e dragdrop.Event) {
+			placesOuterEdge.Set(computePlacesOuterEdge(e))
+		},
+		OnLeave: func(dragdrop.Event) {
+			v.placesInAppDropOver.Set(false)
+			placesOuterEdge.Set(dropEdgeNone)
+		},
+		OnDrop: func(e dragdrop.Event) {
+			edge := computePlacesOuterEdge(e)
+			v.placesInAppDropOver.Set(false)
+			placesOuterEdge.Set(dropEdgeNone)
+			if d, ok := e.Data.(sidebarFolderDrag); ok {
+				if d.pinned {
+					if edge == dropEdgeBefore {
+						v.movePinnedFolderToStart(d.path)
+					} else if edge == dropEdgeAfter {
+						v.movePinnedFolderToEnd(d.path)
 					}
-					return core.Style{
-						FlexShrink:  core.NoShrink,
-						Padding:     core.Edges{Top: top, Right: 10, Bottom: 8, Left: 10},
-						Gap:         2,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: colors.Border(),
-					}
+				} else {
+					v.pinFolder(d.path)
+				}
+			}
+		},
+		View: core.View{
+			TestID:          "sidebar-places",
+			OnFileDragEnter: func() { v.placesFileDropOver.Set(true) },
+			OnFileDragLeave: func() { v.placesFileDropOver.Set(false) },
+			OnFileDrop:      v.handlePlacesFileDrop,
+			StyleFunc: func() core.Style {
+				top := core.Points(4)
+				if v.usesWindowsTitleBar(cx) {
+					top = 10
+				}
+				return core.Style{
+					Position:    core.Relative,
+					FlexShrink:  core.NoShrink,
+					Padding:     core.Edges{Top: top, Right: 10, Bottom: 2, Left: 10},
+					Gap:         2,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: colors.Border(),
+				}
+			},
+			Children: []core.Node{
+				core.Show{
+					When: pinningOverPlaces,
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							TestID: "sidebar-places-drop-tint",
+							StyleFunc: func() core.Style {
+								return core.Style{
+									Position:      core.Absolute,
+									Top:           core.Pt(2),
+									Left:          core.Pt(6),
+									Right:         core.Pt(6),
+									Bottom:        core.Pt(4),
+									CornerRadius:  10,
+									BorderCurve:   core.BorderCurveContinuous,
+									Background:    ui.Alpha(colors.Accent(), 0.06),
+									PointerEvents: core.PointerEventsNone,
+								}
+							},
+						}
+					},
 				},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return locales.SidebarPlaces(cx) },
-						StyleFunc: func() core.Style {
-							s := sectionHeadingStyle()
-							s.Padding = core.Edges{Left: 8, Right: 8, Bottom: 4}
-							return s
+				core.View{
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						FlexShrink: core.NoShrink,
+						Padding:    core.Edges{Left: 8, Right: 0, Bottom: 2},
+						Gap:        6,
+					},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string { return locales.SidebarPlaces(cx) },
+							StyleFunc: func() core.Style {
+								s := sectionHeadingStyle()
+								s.FlexGrow = 1
+								return s
+							},
+						},
+						pinPickBtn,
+					},
+				},
+				core.Scroll{
+					Style: core.Style{MaxHeight: core.Pt(249), MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Position: core.Relative, Padding: core.Edges{Top: 3, Bottom: 7}, Gap: 2},
+							Children: []core.Node{
+								core.Each(
+									v.standardPlaces.Get,
+									func(p place) string { return p.id },
+									func(cx *core.Scope, item func() place, _ func() int) core.Node {
+										return v.sidebarPlaceRow(cx, item())
+									},
+								),
+								core.View{
+									Style: core.Style{Position: core.Relative, Gap: 2},
+									Children: []core.Node{
+										core.Each(
+											v.pinnedFolders.Get,
+											func(p string) string { return p },
+											func(cx *core.Scope, item func() string, _ func() int) core.Node {
+												return v.sidebarPinnedRow(cx, item())
+											},
+										),
+										core.Show{
+											When: func() bool {
+												return placesOuterEdge.Get() == dropEdgeBefore && len(v.pinnedFolders.Get()) > 0
+											},
+											Then: func(cx *core.Scope) core.Node {
+												return placesInsertionBar(cx, true)
+											},
+										},
+									},
+								},
+								core.Show{
+									When: func() bool {
+										return len(v.standardPlaces.Get()) == 0 && len(v.pinnedFolders.Get()) == 0
+									},
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											TestID: "sidebar-places-empty",
+											Style: core.Style{
+												Height:         core.Pt(26),
+												Padding:        core.Symmetric(0, 8),
+												JustifyContent: core.JustifyCenter,
+											},
+											Children: []core.Node{
+												core.Text{
+													ContentFunc: func() string { return locales.SidebarDropToPin(cx) },
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{
+															FontSize: 11.5,
+															Color:    colors.Muted(),
+														}
+													},
+												},
+											},
+										}
+									},
+								},
+								core.Show{
+									When: func() bool {
+										hasRows := len(v.standardPlaces.Get()) > 0 || len(v.pinnedFolders.Get()) > 0
+										if !hasRows {
+											return false
+										}
+										return placesOuterEdge.Get() == dropEdgeAfter || v.placesFileDropOver.Get()
+									},
+									Then: func(cx *core.Scope) core.Node {
+										return placesInsertionBarAt(cx, false, 0)
+									},
+								},
+							},
 						},
 					},
-					core.Each(
-						places.Get,
-						func(p place) string { return p.id },
-						func(cx *core.Scope, item func() place, _ func() int) core.Node {
-							p := item()
-							isCurrent := func() bool {
-								d := v.dir.Get()
-								return d != "" && filepath.Clean(d) == p.path
-							}
-							return v.sidebarRow(cx, "sidebar-place-"+p.id, p.name(cx), p.path, 0, p.icon, isCurrent)
-						},
-					),
 				},
-			}
+			},
 		},
 	}
 
@@ -505,20 +1026,24 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	pinnedParent := core.Show{
 		When: func() bool { return v.dir.Get() != "" && v.neighbors.Get().Parent != "" },
 		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Left: 10, Right: 10, Bottom: 2}},
+			parentPath := func() string { return v.neighbors.Get().Parent }
+			parentPathUntracked := func() string { return v.neighbors.GetUntracked().Parent }
+			row := core.View{
+				Style: core.Style{
+					Group:    "sidebar-row",
+					Position: core.Relative,
+				},
 				Children: []core.Node{
 					base.Button{
 						TestID: "sidebar-parent",
 						LabelFunc: func() string {
-							p := v.neighbors.Get().Parent
-							name := filepath.Base(p)
-							if name == "" || name == string(filepath.Separator) {
-								name = p
-							}
-							return locales.SidebarParentName(cx, validUTF8(name))
+							return locales.SidebarParentName(cx, folderDisplayName(parentPath()))
 						},
-						OnPress: func(core.PressEvent) { v.openParent() },
+						OnPress: func(core.PressEvent) {
+							if !v.sidebarDragEnded {
+								v.openParent()
+							}
+						},
 						Style: core.Style{
 							Direction:    core.Row,
 							AlignItems:   core.AlignCenter,
@@ -532,21 +1057,15 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							return core.Style{
 								Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 								Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+								GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: ui.Alpha(colors.Text(), 0.08)}},
 								FocusVisible: ui.FocusRing(cx, -2),
 							}
 						},
 						Children: []core.Node{
 							ui.Icon(lucide.FolderUp, 14, colors.Muted),
 							core.Text{
-								TestID: "sidebar-parent-name",
-								ContentFunc: func() string {
-									p := v.neighbors.Get().Parent
-									name := filepath.Base(p)
-									if name == "" || name == string(filepath.Separator) {
-										return validUTF8(p)
-									}
-									return validUTF8(name)
-								},
+								TestID:        "sidebar-parent-name",
+								ContentFunc:   func() string { return folderDisplayName(parentPath()) },
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
@@ -561,6 +1080,46 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							},
 						},
 					},
+					core.Show{
+						When: func() bool {
+							p := parentPath()
+							return p != "" && !v.isStandardPlace(p)
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return v.sidebarPinAction(cx, "sidebar-pin-parent", parentPath, false, func() bool { return false })
+						},
+					},
+				},
+			}
+			draggable := dragdrop.Source{
+				Threshold: 6,
+				Data: func() any {
+					p := normalizeFolderPath(parentPathUntracked())
+					return sidebarFolderDrag{path: p, name: folderDisplayName(p)}
+				},
+				Preview: func(data any) core.Node {
+					if d, ok := data.(sidebarFolderDrag); ok {
+						return v.dragFolderPreview(cx, d.name)
+					}
+					return nil
+				},
+				OnStart: func(data any) {
+					if d, ok := data.(sidebarFolderDrag); ok {
+						v.sidebarDrag.Set(d)
+					}
+				},
+				OnEnd: func(dragdrop.Result) {
+					v.sidebarDrag.Set(sidebarFolderDrag{})
+					v.placesInAppDropOver.Set(false)
+					v.placesRowDropOver.Set(false)
+					v.markSidebarDragEnded()
+				},
+				View: core.View{Children: []core.Node{row}},
+			}
+			return core.View{
+				Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Left: 10, Right: 10, Bottom: 2}},
+				Children: []core.Node{
+					v.sidebarFolderContextMenu(cx, parentPath, false, draggable),
 				},
 			}
 		},
@@ -584,7 +1143,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 2},
 								Children: []core.Node{
-									v.sidebarRow(cx, "sidebar-dir:"+entry.Name, entry.Name, entry.Path, 14, lucide.Folder, isCurrent),
+									v.sidebarNavRow(cx, "sidebar-dir:"+entry.Name, "sidebar-pin:"+entry.Name, entry.Name, entry.Path, 14, isCurrent),
 									core.Show{
 										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
@@ -593,7 +1152,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
-													return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 28, lucide.Folder, func() bool { return false })
+													return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 28, func() bool { return false })
 												},
 											)
 										},
@@ -610,7 +1169,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()
-							return v.sidebarRow(cx, "sidebar-child:"+c.Name, c.Name, c.Path, 14, lucide.Folder, func() bool { return false })
+							return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 14, func() bool { return false })
 						},
 					)
 				},
@@ -618,29 +1177,481 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
+	return dragdrop.Area{
+		Children: []core.Node{
+			core.View{
+				TestID: "sidebar",
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:       core.Pt(sidebarWidth),
+						FlexShrink:  core.NoShrink,
+						Background:  ui.Chrome(cx),
+						Borders:     core.Edges{Right: 1},
+						BorderColor: colors.Border(),
+					}
+				},
+				Children: []core.Node{
+					header,
+					placesSection,
+					navHeader,
+					pinnedParent,
+					core.Scroll{
+						Style: core.Style{FlexGrow: 1},
+						Children: []core.Node{
+							core.View{
+								Style:    core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 10, Left: 10}, Gap: 2},
+								Children: []core.Node{folderTree},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+// sidebarPlaceRow renders one built-in Place (Pictures, Desktop, Downloads).
+func (v *viewer) sidebarPlaceRow(cx *core.Scope, p place) core.Node {
+	isCurrent := func() bool {
+		d := v.dir.Get()
+		return d != "" && filepath.Clean(d) == p.path
+	}
+	row := v.sidebarRow(cx, "sidebar-place-"+p.id, func() string { return p.name(cx) }, p.path, 0, p.icon, isCurrent)
+	return v.sidebarFolderContextMenu(cx, func() string { return p.path }, true, row)
+}
+
+// placesInsertionBar renders a macOS Finder-style horizontal drop insertion
+// line with a circular left cap centered in the 2pt gap above or below a row.
+func placesInsertionBar(cx *core.Scope, atTop bool) core.Node {
+	return placesInsertionBarAt(cx, atTop, -4)
+}
+
+// placesInsertionBarAt renders the insertion bar positioned absolutely at the
+// given top or bottom edge offset so it never resizes or shifts sidebar rows.
+func placesInsertionBarAt(cx *core.Scope, atTop bool, edgeOffset core.Points) core.Node {
+	colors := ui.ColorsOf(cx)
 	return core.View{
-		TestID: "sidebar",
+		TestID: "sidebar-places-insertion-bar",
 		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:       core.Pt(sidebarWidth),
-				FlexShrink:  core.NoShrink,
-				Background:  ui.Chrome(cx),
-				Borders:     core.Edges{Right: 1},
-				BorderColor: colors.Border(),
+			s := core.Style{
+				Position:      core.Absolute,
+				Left:          core.Pt(4),
+				Right:         core.Pt(4),
+				Height:        core.Pt(6),
+				PointerEvents: core.PointerEventsNone,
 			}
+			if atTop {
+				s.Top = core.Pt(edgeOffset)
+			} else {
+				s.Bottom = core.Pt(edgeOffset)
+			}
+			return s
 		},
 		Children: []core.Node{
-			header,
-			placesSection,
-			navHeader,
-			pinnedParent,
-			core.Scroll{
-				Style: core.Style{FlexGrow: 1},
-				Children: []core.Node{
-					core.View{
-						Style:    core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 10, Left: 10}, Gap: 2},
-						Children: []core.Node{folderTree},
+			core.View{
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Position:     core.Absolute,
+						Left:         core.Pt(0),
+						Top:          core.Pt(0),
+						Width:        core.Pt(6),
+						Height:       core.Pt(6),
+						CornerRadius: 3,
+						BorderWidth:  1.5,
+						BorderColor:  colors.Accent(),
+						Background:   ui.Chrome(cx),
+					}
+				},
+			},
+			core.View{
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Position:     core.Absolute,
+						Left:         core.Pt(5),
+						Right:        core.Pt(2),
+						Top:          core.Pt(2),
+						Height:       core.Pt(2),
+						CornerRadius: 1,
+						Background:   colors.Accent(),
+					}
+				},
+			},
+		},
+	}
+}
+
+// sidebarPinnedRow renders one user-pinned folder inside Places, with hover
+// unpin, context menu, drag-to-reorder, and zero-shift top/bottom insertion.
+func (v *viewer) sidebarPinnedRow(cx *core.Scope, path string) core.Node {
+	clean := normalizeFolderPath(path)
+	key := pinnedRowKey(core.Untracked(cx, v.pinnedFolders.Get), clean)
+	nameFn := func() string { return pinnedRowDisplay(v.pinnedFolders.Get(), clean) }
+	isCurrent := func() bool {
+		d := v.dir.Get()
+		return d != "" && normalizeFolderPath(d) == clean
+	}
+	isDragged := func() bool {
+		d := v.sidebarDrag.Get()
+		return d.pinned && normalizeFolderPath(d.path) == clean
+	}
+	edge := core.NewSignal(cx, dropEdgeNone)
+	computeEdge := func(e dragdrop.Event) dropEdge {
+		d, ok := e.Data.(sidebarFolderDrag)
+		if !ok || d.path == "" || normalizeFolderPath(d.path) == clean {
+			return dropEdgeNone
+		}
+		after := e.Position.Y > 14
+		if d.pinned && v.isNoOpPinnedDrop(d.path, clean, after) {
+			return dropEdgeNone
+		}
+		if after {
+			return dropEdgeAfter
+		}
+		return dropEdgeBefore
+	}
+	row := core.View{
+		Style: core.Style{
+			Group:    "sidebar-row",
+			Position: core.Relative,
+		},
+		StyleFunc: func() core.Style {
+			if isDragged() {
+				return core.Style{Opacity: core.Alpha(0.35)}
+			}
+			return core.Style{Opacity: core.Alpha(1)}
+		},
+		Children: []core.Node{
+			ui.Tooltip{
+				Placement: core.PlaceRight,
+				Text:      validUTF8(homeAbbreviated(clean)),
+				Trigger:   v.sidebarRow(cx, "sidebar-pinned:"+key, nameFn, clean, 0, lucide.Folder, isCurrent),
+			},
+			v.sidebarPinAction(cx, "sidebar-unpin:"+key, func() string { return clean }, true, isCurrent),
+			core.Show{
+				When: func() bool { return edge.Get() == dropEdgeBefore },
+				Then: func(cx *core.Scope) core.Node { return placesInsertionBar(cx, true) },
+			},
+			core.Show{
+				When: func() bool { return edge.Get() == dropEdgeAfter },
+				Then: func(cx *core.Scope) core.Node { return placesInsertionBar(cx, false) },
+			},
+		},
+	}
+	draggable := dragdrop.Source{
+		Threshold: 6,
+		Data: func() any {
+			return sidebarFolderDrag{path: clean, name: folderDisplayName(clean), pinned: true}
+		},
+		Preview: func(data any) core.Node {
+			if d, ok := data.(sidebarFolderDrag); ok {
+				return v.dragFolderPreview(cx, d.name)
+			}
+			return nil
+		},
+		OnStart: func(data any) {
+			if d, ok := data.(sidebarFolderDrag); ok {
+				v.sidebarDrag.Set(d)
+			}
+		},
+		OnEnd: func(dragdrop.Result) {
+			v.sidebarDrag.Set(sidebarFolderDrag{})
+			v.placesInAppDropOver.Set(false)
+			v.placesRowDropOver.Set(false)
+			v.markSidebarDragEnded()
+		},
+		View: core.View{Children: []core.Node{row}},
+	}
+	target := dragdrop.Target{
+		Accept: func(data any) bool {
+			d, ok := data.(sidebarFolderDrag)
+			return ok && d.path != "" && normalizeFolderPath(d.path) != clean && !v.isStandardPlaceUntracked(d.path)
+		},
+		OnEnter: func(e dragdrop.Event) {
+			if d, ok := e.Data.(sidebarFolderDrag); ok && !d.pinned {
+				v.placesRowDropOver.Set(true)
+			}
+			edge.Set(computeEdge(e))
+		},
+		OnMove: func(e dragdrop.Event) {
+			edge.Set(computeEdge(e))
+		},
+		OnLeave: func(dragdrop.Event) {
+			edge.Set(dropEdgeNone)
+			v.placesRowDropOver.Set(false)
+		},
+		OnDrop: func(e dragdrop.Event) {
+			curEdge := computeEdge(e)
+			edge.Set(dropEdgeNone)
+			v.placesRowDropOver.Set(false)
+			if curEdge == dropEdgeNone {
+				return
+			}
+			after := curEdge == dropEdgeAfter
+			if d, ok := e.Data.(sidebarFolderDrag); ok {
+				if d.pinned {
+					v.movePinnedFolderRelative(d.path, clean, after)
+				} else {
+					v.pinFolderRelative(d.path, clean, after)
+				}
+			}
+		},
+		View: core.View{Children: []core.Node{draggable}},
+	}
+	return v.sidebarFolderContextMenu(cx, func() string { return clean }, true, target)
+}
+
+// sidebarNavRow renders one folder row in Navigation (sibling or subfolder)
+// with hover pin/unpin button, context menu, and drag-to-Places support.
+func (v *viewer) sidebarNavRow(cx *core.Scope, testID, pinTestID, name, path string, indent core.Points, selected func() bool) core.Node {
+	clean := normalizeFolderPath(path)
+	display := validUTF8(name)
+	isDragged := func() bool {
+		d := v.sidebarDrag.Get()
+		return !d.pinned && normalizeFolderPath(d.path) == clean
+	}
+	row := core.View{
+		Style: core.Style{
+			Group:    "sidebar-row",
+			Position: core.Relative,
+		},
+		StyleFunc: func() core.Style {
+			if isDragged() {
+				return core.Style{Opacity: core.Alpha(0.45)}
+			}
+			return core.Style{Opacity: core.Alpha(1)}
+		},
+		Children: []core.Node{
+			v.sidebarRow(cx, testID, func() string { return display }, clean, indent, lucide.Folder, selected),
+			core.Show{
+				When: func() bool { return !v.isStandardPlace(clean) },
+				Then: func(cx *core.Scope) core.Node {
+					return v.sidebarPinAction(cx, pinTestID, func() string { return clean }, false, selected)
+				},
+			},
+		},
+	}
+	draggable := dragdrop.Source{
+		Threshold: 6,
+		Data: func() any {
+			return sidebarFolderDrag{path: clean, name: display}
+		},
+		Preview: func(data any) core.Node {
+			if d, ok := data.(sidebarFolderDrag); ok {
+				return v.dragFolderPreview(cx, d.name)
+			}
+			return nil
+		},
+		OnStart: func(data any) {
+			if d, ok := data.(sidebarFolderDrag); ok {
+				v.sidebarDrag.Set(d)
+			}
+		},
+		OnEnd: func(dragdrop.Result) {
+			v.sidebarDrag.Set(sidebarFolderDrag{})
+			v.placesInAppDropOver.Set(false)
+			v.placesRowDropOver.Set(false)
+			v.markSidebarDragEnded()
+		},
+		View: core.View{Children: []core.Node{row}},
+	}
+	return v.sidebarFolderContextMenu(cx, func() string { return clean }, false, draggable)
+}
+
+// dragFolderPreview renders the compact floating frosted pill following the
+// pointer while dragging a folder row in the sidebar.
+func (v *viewer) dragFolderPreview(cx *core.Scope, name string) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.View{
+		TestID: "sidebar-drag-preview",
+		StyleFunc: func() core.Style {
+			return ui.FinOf(cx).Glass().Over(core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          6,
+				Height:       core.Pt(28),
+				Padding:      core.Symmetric(0, 10),
+				CornerRadius: 8,
+				BorderCurve:  core.BorderCurveContinuous,
+				BorderWidth:  1,
+				BorderColor:  ui.Alpha(colors.Text(), 0.18),
+				Background:   ui.Alpha(colors.Surface(), 0.88),
+				GlassEffect:  core.GlassRegular,
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 12, Color: core.RGBA(0x000000, 0.35)}},
+			})
+		},
+		Children: []core.Node{
+			ui.Icon(lucide.Folder, 14, colors.Text),
+			core.Text{
+				Content:       validUTF8(name),
+				MaxLines:      1,
+				EllipsizeMode: core.EllipsizeTail,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						MaxWidth:   core.Pt(180),
+						FontSize:   12.5,
+						FontWeight: core.FontWeightMedium,
+						Color:      colors.Text(),
+					}
+				},
+			},
+		},
+	}
+}
+
+// sidebarPinAction renders the trailing pin/unpin icon button overlaid on the
+// right edge of a sidebar row. It stays invisible until row hover/focus (or
+// softly visible when already pinned in Navigation) without shifting the row's
+// icon or label geometry.
+func (v *viewer) sidebarPinAction(cx *core.Scope, testID string, pathFn func() string, unpinOnly bool, selected func() bool) core.Node {
+	colors := ui.ColorsOf(cx)
+	isPinned := func() bool {
+		if unpinOnly {
+			return true
+		}
+		return v.isPinnedFolder(pathFn())
+	}
+	labelFn := func() string {
+		if isPinned() {
+			return locales.SidebarUnpin(cx)
+		}
+		return locales.SidebarPin(cx)
+	}
+	iconFn := func() *core.SVG {
+		if unpinOnly {
+			return lucide.X()
+		}
+		return lucide.Pin()
+	}
+	return core.View{
+		Style: core.Style{
+			Position: core.Absolute,
+			Top:      core.Pt(3),
+			Right:    core.Pt(3),
+		},
+		Children: []core.Node{
+			ui.Tooltip{
+				Placement: core.PlaceRight,
+				TextFunc:  labelFn,
+				Trigger: base.Button{
+					TestID:    testID,
+					LabelFunc: labelFn,
+					NoFocus:   true,
+					OnPress: func(core.PressEvent) {
+						p := core.Untracked(v.cx, pathFn)
+						if unpinOnly {
+							v.unpinFolder(p)
+						} else {
+							v.togglePinFolder(p)
+						}
 					},
+					Style: core.Style{
+						Width:          core.Pt(22),
+						Height:         core.Pt(22),
+						CornerRadius:   6,
+						BorderCurve:    core.BorderCurveContinuous,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Transition:     core.Transition{Duration: 120 * time.Millisecond, Easing: core.EaseOut},
+					},
+					StyleFunc: func() core.Style {
+						idleOpacity := core.Alpha(0)
+						if !unpinOnly && isPinned() {
+							idleOpacity = core.Alpha(0.72)
+						}
+						return core.Style{
+							Opacity: idleOpacity,
+							GroupStyle: &core.GroupStyle{
+								Hover: &core.Style{
+									Opacity: core.Alpha(1),
+								},
+								FocusWithin: &core.Style{
+									Opacity: core.Alpha(1),
+								},
+							},
+							Hover: &core.Style{
+								Opacity:    core.Alpha(1),
+								Background: ui.Alpha(colors.Text(), 0.14),
+							},
+							Active: &core.Style{
+								Opacity:    core.Alpha(1),
+								Background: ui.Alpha(colors.Text(), 0.22),
+							},
+							FocusVisible: ui.FocusRing(cx, -2),
+						}
+					},
+					Children: []core.Node{
+						core.Icon{
+							SVGFunc: iconFn,
+							Style: core.Style{
+								Width:  core.Pt(12),
+								Height: core.Pt(12),
+							},
+							StyleFunc: func() core.Style {
+								if selected != nil && selected() {
+									return core.Style{Color: ui.Alpha(colors.OnAccent(), 0.88)}
+								}
+								if !unpinOnly && isPinned() {
+									return core.Style{Color: ui.Alpha(colors.Text(), 0.72)}
+								}
+								return core.Style{Color: colors.Muted()}
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+// sidebarFolderContextMenu wraps a sidebar folder row with right-click Pin /
+// Remove from Places and Show in Finder actions.
+func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, inPlaces bool, trigger core.Node) core.Node {
+	return ui.ContextMenu{
+		Trigger: trigger,
+		Children: []core.Node{
+			core.Show{
+				When: func() bool {
+					p := pathFn()
+					return p != "" && !v.isStandardPlace(p)
+				},
+				Then: func(cx *core.Scope) core.Node {
+					pinned := func() bool { return inPlaces || v.isPinnedFolder(pathFn()) }
+					return core.Group{
+						ui.MenuItem{
+							TestID: "sidebar-ctx-pin-toggle",
+							TextFunc: func() string {
+								if pinned() {
+									return locales.SidebarUnpin(cx)
+								}
+								return locales.SidebarPin(cx)
+							},
+							Icon: func() *core.SVG {
+								if pinned() {
+									return lucide.PinOff()
+								}
+								return lucide.Pin()
+							},
+							OnSelect: func() {
+								p := core.Untracked(v.cx, pathFn)
+								if inPlaces {
+									v.unpinFolder(p)
+								} else {
+									v.togglePinFolder(p)
+								}
+							},
+						},
+						ui.MenuSeparator{},
+					}
+				},
+			},
+			ui.MenuItem{
+				TestID:   "sidebar-ctx-reveal",
+				TextFunc: func() string { return v.revealLabel(locales.For(cx)) },
+				Icon:     lucide.ExternalLink,
+				OnSelect: func() {
+					if p := core.Untracked(v.cx, pathFn); p != "" {
+						desktop.RevealFile(v.cx, p, nil)
+					}
 				},
 			},
 		},
@@ -662,18 +1673,17 @@ func sidebarRowRadius(cx *core.Scope) core.Points {
 // selected state uses a color-neutral frosted pill with crisp white ink so it
 // stays legible over both bright and dark macOS sidebar vibrancy without
 // casting blue light next to photographs.
-func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent core.Points, icon func() *core.SVG, selected func() bool) core.Node {
+func (v *viewer) sidebarRow(cx *core.Scope, testID string, nameFn func() string, path string, indent core.Points, icon func() *core.SVG, selected func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
-	display := validUTF8(name)
 	var svg *core.SVG
 	if icon != nil {
 		svg = icon()
 	}
 	return base.Button{
-		TestID:   testID,
-		Label:    display,
-		Selected: selected,
-		OnPress:  func(core.PressEvent) { v.openDir(path) },
+		TestID:    testID,
+		LabelFunc: func() string { return validUTF8(nameFn()) },
+		Selected:  selected,
+		OnPress:   func(core.PressEvent) { v.openSidebarDir(path) },
 		Style: core.Style{
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,
@@ -692,6 +1702,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 0.5}, Blur: 1.5, Color: core.RGBA(0x000000, 0.18)}},
 					Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.21)},
 					Active:       &core.Style{Background: core.RGBA(0xffffff, 0.26)},
+					GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: core.RGBA(0xffffff, 0.21)}},
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			}
@@ -699,6 +1710,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 				BorderColor:  core.Transparent,
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+				GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: ui.Alpha(colors.Text(), 0.08)}},
 				FocusVisible: ui.FocusRing(cx, -2),
 			}
 		},
@@ -718,7 +1730,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 				},
 			},
 			core.Text{
-				Content:       display,
+				ContentFunc:   func() string { return validUTF8(nameFn()) },
 				MaxLines:      1,
 				EllipsizeMode: core.EllipsizeTail,
 				Style: core.Style{

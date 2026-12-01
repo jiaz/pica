@@ -187,6 +187,11 @@ const (
 	textSidebarPlacePictures
 	textSidebarPlaceDesktop
 	textSidebarPlaceDownloads
+	textSidebarPin
+	textSidebarUnpin
+	textSidebarPinFolder
+	textSidebarPinPickerTitle
+	textSidebarDropToPin
 	textSettingsTitle
 	textSettingsStartupSection
 	textSettingsStartupFooter
@@ -320,6 +325,11 @@ var keyOfText = [numTexts]string{
 	"sidebarPlacePictures",
 	"sidebarPlaceDesktop",
 	"sidebarPlaceDownloads",
+	"sidebarPin",
+	"sidebarUnpin",
+	"sidebarPinFolder",
+	"sidebarPinPickerTitle",
+	"sidebarDropToPin",
 	"settingsTitle",
 	"settingsStartupSection",
 	"settingsStartupFooter",
@@ -451,6 +461,11 @@ var textsEn = i18n.NewTexts(""+
 	"Pictures"+
 	"Desktop"+
 	"Downloads"+
+	"Pin to Places"+
+	"Remove from Places"+
+	"Pin Folder…"+
+	"Choose a folder to pin to Places"+
+	"Drop to pin to Places"+
 	"Settings"+
 	"When Pica opens"+
 	"Opening a photo or folder from Finder or the command line always opens it directly."+
@@ -579,6 +594,11 @@ var textsEn = i18n.NewTexts(""+
 		8,
 		7,
 		9,
+		13,
+		18,
+		13,
+		32,
+		21,
 		8,
 		15,
 		83,
@@ -1692,6 +1712,41 @@ func SidebarPlaceDownloads(cx *core.Scope) string { return For(cx).SidebarPlaceD
 
 // SidebarPlaceDownloads is the package's SidebarPlaceDownloads in the language of msgs.
 func (msgs Messages) SidebarPlaceDownloads() string { return msgs.text(textSidebarPlaceDownloads) }
+
+// SidebarPin says "Pin to Places"
+// in the language the app shows under cx.
+func SidebarPin(cx *core.Scope) string { return For(cx).SidebarPin() }
+
+// SidebarPin is the package's SidebarPin in the language of msgs.
+func (msgs Messages) SidebarPin() string { return msgs.text(textSidebarPin) }
+
+// SidebarUnpin says "Remove from Places"
+// in the language the app shows under cx.
+func SidebarUnpin(cx *core.Scope) string { return For(cx).SidebarUnpin() }
+
+// SidebarUnpin is the package's SidebarUnpin in the language of msgs.
+func (msgs Messages) SidebarUnpin() string { return msgs.text(textSidebarUnpin) }
+
+// SidebarPinFolder says "Pin Folder…"
+// in the language the app shows under cx.
+func SidebarPinFolder(cx *core.Scope) string { return For(cx).SidebarPinFolder() }
+
+// SidebarPinFolder is the package's SidebarPinFolder in the language of msgs.
+func (msgs Messages) SidebarPinFolder() string { return msgs.text(textSidebarPinFolder) }
+
+// SidebarPinPickerTitle says "Choose a folder to pin to Places"
+// in the language the app shows under cx.
+func SidebarPinPickerTitle(cx *core.Scope) string { return For(cx).SidebarPinPickerTitle() }
+
+// SidebarPinPickerTitle is the package's SidebarPinPickerTitle in the language of msgs.
+func (msgs Messages) SidebarPinPickerTitle() string { return msgs.text(textSidebarPinPickerTitle) }
+
+// SidebarDropToPin says "Drop to pin to Places"
+// in the language the app shows under cx.
+func SidebarDropToPin(cx *core.Scope) string { return For(cx).SidebarDropToPin() }
+
+// SidebarDropToPin is the package's SidebarDropToPin in the language of msgs.
+func (msgs Messages) SidebarDropToPin() string { return msgs.text(textSidebarDropToPin) }
 
 // SettingsTitle says "Settings"
 // in the language the app shows under cx.
