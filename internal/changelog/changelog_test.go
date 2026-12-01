@@ -16,7 +16,7 @@ const sampleChangelog = `# Changelog
 Faster browsing and release notes everywhere.
 
 ### Added
-- Built-in **Release Notes** window with [site link](https://pica.flintwright.com/changelog).
+- Built-in **Release Notes** window with [site link](https://pica.flintwright.com/releases).
 - Support for ` + "`-release-notes`" + ` in appcasts.
 
 ### Fixed
@@ -95,7 +95,7 @@ func TestGenerateSiteTwoLevelsAndEscaping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	outDir := filepath.Join(t.TempDir(), "changelog")
+	outDir := filepath.Join(t.TempDir(), "releases")
 	if err := GenerateSite(releases, outDir); err != nil {
 		t.Fatalf("GenerateSite: %v", err)
 	}
@@ -106,6 +106,8 @@ func TestGenerateSiteTwoLevelsAndEscaping(t *testing.T) {
 	}
 	indexHTML := string(indexBytes)
 	for _, want := range []string{
+		`<title>Releases · Pica</title>`,
+		`https://pica.flintwright.com/releases/`,
 		`href="v0.2.0/"`,
 		`href="v0.1.0/"`,
 		`Pica 0.2.0`,
@@ -116,6 +118,11 @@ func TestGenerateSiteTwoLevelsAndEscaping(t *testing.T) {
 			t.Fatalf("index.html missing %q", want)
 		}
 	}
+	for _, unwanted := range []string{`#views`, `#speed`, `#download`, `>Changelog<`} {
+		if strings.Contains(indexHTML, unwanted) {
+			t.Fatalf("index.html should not contain %q", unwanted)
+		}
+	}
 
 	detailBytes, err := os.ReadFile(filepath.Join(outDir, "v0.2.0", "index.html"))
 	if err != nil {
@@ -123,15 +130,21 @@ func TestGenerateSiteTwoLevelsAndEscaping(t *testing.T) {
 	}
 	detailHTML := string(detailBytes)
 	for _, want := range []string{
+		`https://pica.flintwright.com/releases/v0.2.0/`,
 		`Pica 0.2.0`,
 		`<strong>Release Notes</strong>`,
 		`<code>-release-notes</code>`,
-		`href="https://pica.flintwright.com/changelog"`,
+		`href="https://pica.flintwright.com/releases"`,
 		`href="../v0.1.0/"`,
 		`&lt;script&gt;alert(1)&lt;/script&gt;`,
 	} {
 		if !strings.Contains(detailHTML, want) {
 			t.Fatalf("v0.2.0/index.html missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{`#views`, `#speed`, `#download`, `>Changelog<`} {
+		if strings.Contains(detailHTML, unwanted) {
+			t.Fatalf("v0.2.0/index.html should not contain %q", unwanted)
 		}
 	}
 	if strings.Contains(detailHTML, "<script>alert(1)</script>") {

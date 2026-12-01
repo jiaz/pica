@@ -58,15 +58,15 @@ func TestReleaseNotesOpensFromNavMenuAndFiltersVersions(t *testing.T) {
 
 	// Clicking View on Web opens the matching version page.
 	win.Press("id:release-notes-web")
-	if len(app.OpenedURLs) != 1 || app.OpenedURLs[0] != "https://pica.flintwright.com/changelog/v0.1.4/" {
-		t.Fatalf("OpenedURLs = %v, want [https://pica.flintwright.com/changelog/v0.1.4/]", app.OpenedURLs)
+	if len(app.OpenedURLs) != 1 || app.OpenedURLs[0] != "https://pica.flintwright.com/releases/v0.1.4/" {
+		t.Fatalf("OpenedURLs = %v, want [https://pica.flintwright.com/releases/v0.1.4/]", app.OpenedURLs)
 	}
 
-	// Switching back to All restores the full changelog and opens the index URL.
+	// Switching back to All restores the full release notes and opens the index URL.
 	win.Press("id:release-notes-filter-all")
 	win.WaitFor("text:Pica 0.1.0", time.Second)
 	win.Press("id:release-notes-web")
-	if len(app.OpenedURLs) != 2 || !strings.HasSuffix(app.OpenedURLs[1], "/changelog/") {
+	if len(app.OpenedURLs) != 2 || !strings.HasSuffix(app.OpenedURLs[1], "/releases/") {
 		t.Fatalf("OpenedURLs after All = %v", app.OpenedURLs)
 	}
 

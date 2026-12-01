@@ -9,7 +9,7 @@ publishes the GitHub release; nothing is built or uploaded by hand.
 1. In a PR, set `version` in `nsgo.yaml` to the new version, move any `## [Unreleased]` notes into a
    new `## [<version>] - YYYY-MM-DD` section in [`CHANGELOG.md`](../CHANGELOG.md), and merge it.
    (Tests verify that `CHANGELOG.md` has a non-empty entry matching `nsgo.yaml`'s version, and
-   merging to `main` automatically rebuilds and deploys `/changelog` and `/changelog/v<version>` on
+   merging to `main` automatically rebuilds and deploys `/releases` and `/releases/v<version>` on
    `pica.flintwright.com`.)
 2. Tag the merged commit and push the tag:
 

@@ -1,5 +1,5 @@
 // Command changelog extracts per-version release notes and builds the static
-// /changelog site pages from CHANGELOG.md.
+// /releases site pages from CHANGELOG.md.
 package main
 
 import (
@@ -114,7 +114,7 @@ func runCheck(args []string) error {
 func runSite(args []string) error {
 	fs := flag.NewFlagSet("site", flag.ContinueOnError)
 	in := fs.String("in", "CHANGELOG.md", "path to CHANGELOG.md")
-	out := fs.String("out", filepath.Join("site", "changelog"), "output directory for /changelog pages")
+	out := fs.String("out", filepath.Join("site", "releases"), "output directory for /releases pages")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

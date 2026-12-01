@@ -186,7 +186,7 @@ jobs:
 
           ---
 
-          Read the web changelog at [pica.flintwright.com/changelog/$GITHUB_REF_NAME/](https://pica.flintwright.com/changelog/$GITHUB_REF_NAME/).
+          Read the release notes at [pica.flintwright.com/releases/$GITHUB_REF_NAME/](https://pica.flintwright.com/releases/$GITHUB_REF_NAME/).
 
           ### Install
 

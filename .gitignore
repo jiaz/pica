@@ -1,7 +1,7 @@
 # NSGo's build output and per-checkout state (dev bundles, test screenshots, profiles).
 /dist/
 /.nsgo/
-/site/changelog/
+/site/releases/
 /native/pica-raw-ffi/target/
 .DS_Store
 .env
