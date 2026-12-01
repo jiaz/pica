@@ -1,0 +1,66 @@
+package icons
+
+import (
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
+)
+
+func TestAllIconsParseAndMeasure(t *testing.T) {
+	all := []struct {
+		name string
+		fn   func() *core.SVG
+	}{
+		{"Check", Check},
+		{"ChevronDown", ChevronDown},
+		{"ChevronFirst", ChevronFirst},
+		{"ChevronLast", ChevronLast},
+		{"ChevronLeft", ChevronLeft},
+		{"ChevronRight", ChevronRight},
+		{"Copy", Copy},
+		{"Desktop", Desktop},
+		{"Ellipsis", Ellipsis},
+		{"ExternalLink", ExternalLink},
+		{"Folder", Folder},
+		{"FolderDown", FolderDown},
+		{"FolderOpen", FolderOpen},
+		{"FolderTree", FolderTree},
+		{"FolderUp", FolderUp},
+		{"Folders", Folders},
+		{"GalleryThumbnails", GalleryThumbnails},
+		{"Image", Image},
+		{"ImageOff", ImageOff},
+		{"Info", Info},
+		{"InfoFill", InfoFill},
+		{"Layers", Layers},
+		{"LayoutGrid", LayoutGrid},
+		{"Maximize2", Maximize2},
+		{"Menu", Menu},
+		{"Minimize2", Minimize2},
+		{"Minus", Minus},
+		{"Palette", Palette},
+		{"PanelLeft", PanelLeft},
+		{"PanelLeftFill", PanelLeftFill},
+		{"Pin", Pin},
+		{"Plus", Plus},
+		{"RotateCcw", RotateCcw},
+		{"RotateCw", RotateCw},
+		{"ScrollText", ScrollText},
+		{"Settings", Settings},
+		{"Trash", Trash},
+		{"X", X},
+	}
+	for _, tc := range all {
+		svg := tc.fn()
+		if svg == nil {
+			t.Fatalf("%s: returned nil SVG", tc.name)
+		}
+		w, h := svg.Size()
+		if w <= 0 || h <= 0 {
+			t.Errorf("%s: invalid size %gx%g", tc.name, w, h)
+		}
+		if got := tc.fn(); got != svg {
+			t.Errorf("%s: expected cached *core.SVG pointer", tc.name)
+		}
+	}
+}

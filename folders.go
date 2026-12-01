@@ -10,10 +10,10 @@ import (
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -80,7 +80,12 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 					FocusVisible:     ui.FocusRing(cx, -2),
 				})
 			},
-			Children: []core.Node{ui.Icon(lucide.PanelLeft, 16, colors.Text)},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.sidebarShown.Get() {
+					return icons.PanelLeftFill()
+				}
+				return icons.PanelLeft()
+			}, 16, colors.Text)},
 		},
 	}
 }
@@ -649,9 +654,9 @@ func (v *viewer) userPlaces(cx *core.Scope) []place {
 		name func(*core.Scope) string
 		icon func() *core.SVG
 	}{
-		{"pictures", desktop.PicturesDir, locales.SidebarPlacePictures, lucide.Image},
-		{"desktop", desktop.DesktopDir, locales.SidebarPlaceDesktop, lucide.HardDrive},
-		{"downloads", desktop.DownloadsDir, locales.SidebarPlaceDownloads, lucide.FolderDown},
+		{"pictures", desktop.PicturesDir, locales.SidebarPlacePictures, icons.Image},
+		{"desktop", desktop.DesktopDir, locales.SidebarPlaceDesktop, icons.Desktop},
+		{"downloads", desktop.DownloadsDir, locales.SidebarPlaceDownloads, icons.FolderDown},
 	}
 	var out []place
 	for _, s := range specs {
@@ -704,7 +709,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.Plus, 14, colors.Muted)},
+			Children: []core.Node{ui.Icon(icons.Plus, 14, colors.Muted)},
 		},
 	}
 
@@ -730,7 +735,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.FolderOpen, 14, colors.Muted)},
+			Children: []core.Node{ui.Icon(icons.FolderOpen, 14, colors.Muted)},
 		},
 	}
 
@@ -1062,7 +1067,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{
-							ui.Icon(lucide.FolderUp, 14, colors.Muted),
+							ui.Icon(icons.FolderUp, 14, colors.Muted),
 							core.Text{
 								TestID:        "sidebar-parent-name",
 								ContentFunc:   func() string { return folderDisplayName(parentPath()) },
@@ -1324,7 +1329,7 @@ func (v *viewer) sidebarPinnedRow(cx *core.Scope, path string) core.Node {
 			ui.Tooltip{
 				Placement: core.PlaceRight,
 				Text:      validUTF8(homeAbbreviated(clean)),
-				Trigger:   v.sidebarRow(cx, "sidebar-pinned:"+key, nameFn, clean, 0, lucide.Folder, isCurrent),
+				Trigger:   v.sidebarRow(cx, "sidebar-pinned:"+key, nameFn, clean, 0, icons.Folder, isCurrent),
 			},
 			v.sidebarPinAction(cx, "sidebar-unpin:"+key, func() string { return clean }, true, isCurrent),
 			core.Show{
@@ -1421,7 +1426,7 @@ func (v *viewer) sidebarNavRow(cx *core.Scope, testID, pinTestID, name, path str
 			return core.Style{Opacity: core.Alpha(1)}
 		},
 		Children: []core.Node{
-			v.sidebarRow(cx, testID, func() string { return display }, clean, indent, lucide.Folder, selected),
+			v.sidebarRow(cx, testID, func() string { return display }, clean, indent, icons.Folder, selected),
 			core.Show{
 				When: func() bool { return !v.isStandardPlace(clean) },
 				Then: func(cx *core.Scope) core.Node {
@@ -1480,7 +1485,7 @@ func (v *viewer) dragFolderPreview(cx *core.Scope, name string) core.Node {
 			})
 		},
 		Children: []core.Node{
-			ui.Icon(lucide.Folder, 14, colors.Text),
+			ui.Icon(icons.Folder, 14, colors.Text),
 			core.Text{
 				Content:       validUTF8(name),
 				MaxLines:      1,
@@ -1518,9 +1523,9 @@ func (v *viewer) sidebarPinAction(cx *core.Scope, testID string, pathFn func() s
 	}
 	iconFn := func() *core.SVG {
 		if unpinOnly {
-			return lucide.X()
+			return icons.X()
 		}
-		return lucide.Pin()
+		return icons.Pin()
 	}
 	return core.View{
 		Style: core.Style{
@@ -1627,9 +1632,9 @@ func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, 
 							},
 							Icon: func() *core.SVG {
 								if pinned() {
-									return lucide.PinOff()
+									return icons.X()
 								}
-								return lucide.Pin()
+								return icons.Pin()
 							},
 							OnSelect: func() {
 								p := core.Untracked(v.cx, pathFn)
@@ -1647,7 +1652,7 @@ func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, 
 			ui.MenuItem{
 				TestID:   "sidebar-ctx-reveal",
 				TextFunc: func() string { return v.revealLabel(locales.For(cx)) },
-				Icon:     lucide.ExternalLink,
+				Icon:     icons.ExternalLink,
 				OnSelect: func() {
 					if p := core.Untracked(v.cx, pathFn); p != "" {
 						desktop.RevealFile(v.cx, p, nil)

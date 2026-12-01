@@ -9,9 +9,9 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -23,11 +23,23 @@ const (
 	// startupEmpty opens the empty welcome screen on launch.
 	startupEmpty = "empty"
 
+	// pairPreferJPEG shows the JPEG/HEIF file first for grouped pairs (default).
+	pairPreferJPEG = "jpeg"
+	// pairPreferRAW shows the RAW file first for grouped pairs.
+	pairPreferRAW = "raw"
+
 	// defaultCacheLimitMB is the default persistent disk thumbnail cache limit.
 	defaultCacheLimitMB = 512
 )
 
 var cacheLimitPresets = []int{256, 512, 1024, 2048}
+
+func normalizePairPrefer(pref string) string {
+	if pref == pairPreferRAW {
+		return pairPreferRAW
+	}
+	return pairPreferJPEG
+}
 
 func normalizeCacheLimitMB(mb int) int {
 	if slices.Contains(cacheLimitPresets, mb) {
@@ -260,7 +272,7 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				core.Show{
 					When: active,
 					Then: func(cx *core.Scope) core.Node {
-						return ui.Icon(lucide.Check, 11, colors.OnAccent)
+						return ui.Icon(icons.Check, 11, colors.OnAccent)
 					},
 				},
 			},
@@ -349,6 +361,77 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
+	curPairPrefer := func() string {
+		return normalizePairPrefer(v.pairPrefer.Get())
+	}
+	pairPreferOption := func(testID, value string, label func() string) core.Node {
+		active := func() bool { return curPairPrefer() == value }
+		return base.Button{
+			TestID:    testID,
+			LabelFunc: label,
+			Selected:  active,
+			OnPress:   func(core.PressEvent) { v.setPairPrefer(value) },
+			Style: core.Style{
+				Height:         core.Pt(24),
+				Padding:        core.Symmetric(0, 10),
+				CornerRadius:   6,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if active() {
+					return core.Style{
+						Background:   colors.AccentFill(),
+						FocusVisible: ui.FocusRing(cx, -2),
+					}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: label,
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						col := colors.Muted()
+						weight := core.FontWeightNormal
+						if active() {
+							col = colors.OnAccent()
+							weight = core.FontWeightMedium
+						}
+						return core.Style{
+							FontSize:   12,
+							FontWeight: weight,
+							Color:      col,
+						}
+					},
+				},
+			},
+		}
+	}
+	pairPreferControl := core.View{
+		TestID: "settings-pair-prefer",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          2,
+				Padding:      core.All(2),
+				CornerRadius: 8,
+				BorderCurve:  core.BorderCurveContinuous,
+				Background:   ui.Alpha(colors.Text(), 0.06),
+			}
+		},
+		Children: []core.Node{
+			pairPreferOption("settings-pair-prefer-jpeg", pairPreferJPEG, func() string { return locales.SettingsInterfacePairPreferJpeg(cx) }),
+			pairPreferOption("settings-pair-prefer-raw", pairPreferRAW, func() string { return locales.SettingsInterfacePairPreferRaw(cx) }),
+		},
+	}
+
 	interfaceSection := ui.FormSection{
 		TitleFunc: func() string { return locales.SettingsInterfaceSection(cx) },
 		Children: []core.Node{
@@ -407,6 +490,25 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 					OnChange:  v.setGroupPairs,
 				},
 			},
+			// Use core.Each so ui.FormSection attaches and hides the hairline
+			// cleanly as this conditional row appears and disappears.
+			core.Each(
+				func() []bool {
+					if v.groupPairs.Get() {
+						return []bool{true}
+					}
+					return nil
+				},
+				func(bool) string { return "pair-prefer" },
+				func(cx *core.Scope, _ func() bool, _ func() int) core.Node {
+					return ui.FormRow{
+						TestID:     "settings-pair-prefer-row",
+						TitleFunc:  func() string { return locales.SettingsInterfacePairPrefer(cx) },
+						DetailFunc: func() string { return locales.SettingsInterfacePairPreferDetail(cx) },
+						Control:    pairPreferControl,
+					}
+				},
+			),
 		},
 	}
 

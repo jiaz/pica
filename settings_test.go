@@ -319,15 +319,45 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 		t.Fatal("Paired file row should not show when Group RAW + JPEG is off")
 	}
 
-	// Toggle Group RAW + JPEG on in Settings: collapses to 2 items and shows companion RAW.
+	// Toggle Group RAW + JPEG on in Settings: collapses to 2 items, reveals the
+	// Default in pair option (JPEG selected), and shows companion RAW in Info.
 	app.Key("mod+,")
 	settings := app.Surface("title:Settings")
+	if settings.Exists("id:settings-pair-prefer-row") {
+		t.Fatal("Default in pair option should be hidden while Group RAW + JPEG is off")
+	}
 	settings.Press("id:settings-switch-group-pairs")
+	settings.WaitFor("id:settings-pair-prefer-row", time.Second)
+	if !settings.Find("id:settings-pair-prefer-jpeg").Props.Selected {
+		t.Fatal("JPEG should be selected by default in Default in pair")
+	}
+	if settings.Find("id:settings-pair-prefer-raw").Props.Selected {
+		t.Fatal("RAW should not be selected by default in Default in pair")
+	}
 	app.WaitUntil(time.Second, func() bool {
 		return app.Find("id:nav-position").Text == "1 / 2"
 	})
 	app.WaitFor("text:Paired file", time.Second)
 	app.WaitFor("text:DSC0001.ARW", time.Second)
+
+	// Choosing RAW as the default switches the grouped pair live to DSC0001.ARW
+	// with DSC0001.JPG as its paired file.
+	settings.Press("id:settings-pair-prefer-raw")
+	if !settings.Find("id:settings-pair-prefer-raw").Props.Selected {
+		t.Fatal("RAW should be selected after pressing settings-pair-prefer-raw")
+	}
+	shown(t, app, "DSC0001.ARW")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:info-name").Text == "DSC0001.ARW"
+	})
+	app.WaitFor("text:DSC0001.JPG", time.Second)
+
+	// Switching default back to JPEG restores DSC0001.JPG live.
+	settings.Press("id:settings-pair-prefer-jpeg")
+	shown(t, app, "DSC0001.JPG")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:info-name").Text == "DSC0001.JPG"
+	})
 
 	// Stepping right skips DSC0001.ARW and lands directly on DSC0002.JPG.
 	app.Key("right")
@@ -336,14 +366,64 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 		t.Fatalf("grouped next nav position = %q, want 2 / 2", got)
 	}
 
-	// Toggling off ungroups live while keeping DSC0002.JPG selected.
+	// Toggling off hides Default in pair and ungroups live while keeping DSC0002.JPG selected.
 	settings.Press("id:settings-switch-group-pairs")
+	settings.WaitForGone("id:settings-pair-prefer-row", time.Second)
 	app.WaitUntil(time.Second, func() bool {
 		return app.Find("id:nav-position").Text == "3 / 3"
 	})
 	if got := app.Find("id:info-name").Text; got != "DSC0002.JPG" {
 		t.Fatalf("after ungrouping, info-name = %q, want DSC0002.JPG", got)
 	}
+}
+
+func TestGroupRawJpegPreferRAWPersistsAndTrashRevealsJPEG(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with mocked Trash")
+	}
+	dir := filepath.Join(t.TempDir(), "Shoot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	jpgA := writeTestPhoto(t, helper, dir, "DSC0001.JPG", image.Pt(600, 400))
+	arwA := filepath.Join(dir, "DSC0001.ARW")
+	if err := os.WriteFile(arwA, []byte("raw"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jpgB := writeTestPhoto(t, helper, dir, "DSC0002.JPG", image.Pt(600, 400))
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Storage(map[string]string{
+			"view.groupRawJpeg":       persistedJSON(t, true),
+			"view.groupRawJpegPrefer": persistedJSON(t, pairPreferRAW),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(jpgA): {Width: 600, Height: 400},
+		fileURL(arwA): {Width: 600, Height: 400},
+		fileURL(jpgB): {Width: 600, Height: 400},
+	}
+
+	// Dropping the paired JPEG maps to its preferred primary RAW.
+	app.DropFiles("id:stage", fileURL(jpgA))
+	shown(t, app, "DSC0001.ARW")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:nav-position").Text == "1 / 2"
+	})
+
+	// Trashing the RAW removes only the RAW and reveals its companion JPEG.
+	app.Key("mod+backspace")
+	app.WaitUntil(time.Second, func() bool {
+		return len(app.TrashedFiles) == 1
+	})
+	if app.TrashedFiles[0] != arwA {
+		t.Fatalf("trashed %q, want %q", app.TrashedFiles[0], arwA)
+	}
+	app.WaitUntil(time.Second, func() bool {
+		return app.Exists("id:photo:DSC0001.JPG")
+	})
 }
 
 func TestGroupRawJpegTrashRevealsCompanionRAW(t *testing.T) {

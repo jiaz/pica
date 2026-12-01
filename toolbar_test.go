@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"image"
+	"image/color"
+	"image/jpeg"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -9,6 +13,9 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawengine"
 )
 
 // toolbarApp starts a desktop-idiom window with n 2000×1000 photos opened
@@ -292,4 +299,268 @@ func TestStageContextMenuActions(t *testing.T) {
 	if want := []string{filepath.Join(dir, "a.png")}; !slices.Equal(app.TrashedFiles, want) {
 		t.Fatalf("trashed = %q, want %q", app.TrashedFiles, want)
 	}
+}
+
+func TestToolbarPairMenuAndShortcutSwitchFiles(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with synthetic RAW + JPEG/HEIC files and manual clock")
+	}
+	dir := filepath.Join(t.TempDir(), "Shoot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helper := nsgotest.Start(t, func(*core.Scope) core.Node { return core.View{} })
+	jpgA := writeTestPhoto(t, helper, dir, "DSC0001.JPG", image.Pt(1200, 800))
+	arwA := filepath.Join(dir, "DSC0001.ARW")
+	if err := os.WriteFile(arwA, []byte("raw"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	soloB := writeTestPhoto(t, helper, dir, "DSC0002.JPG", image.Pt(1200, 800))
+	heicC := filepath.Join(dir, "IMG_0003.HEIC")
+	dngC := filepath.Join(dir, "IMG_0003.DNG")
+	if err := os.WriteFile(heicC, []byte("heic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dngC, []byte("dng"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(900, 600),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+		nsgotest.Storage(map[string]string{
+			"view.groupRawJpeg": persistedJSON(t, true),
+		}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(jpgA):  {Width: 1200, Height: 800},
+		fileURL(arwA):  {Width: 1200, Height: 800},
+		fileURL(soloB): {Width: 1200, Height: 800},
+		fileURL(heicC): {Width: 1200, Height: 800},
+		fileURL(dngC):  {Width: 1200, Height: 800},
+	}
+
+	app.DropFiles("id:stage", fileURL(jpgA))
+	shown(t, app, "DSC0001.JPG")
+	app.WaitUntil(time.Second, func() bool {
+		return app.Find("id:nav-position").Text == "1 / 3"
+	})
+
+	// Floating pair switcher shows JPEG on a grouped pair and holds the HUD open while its menu is open.
+	app.Hover("id:stage")
+	app.WaitFor("id:toolbar-pair", time.Second)
+	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
+		t.Fatalf("toolbar-pair-text = %q, want JPEG", got)
+	}
+	app.Press("id:toolbar-pair")
+	app.WaitFor("id:pair-option-processed", time.Second)
+	app.WaitFor("id:pair-option-raw", time.Second)
+	app.Advance(toolbarIdleDelay + time.Second)
+	if app.Find("id:toolbar").Style.Opacity != 1 {
+		t.Fatal("HUD hid while pair menu was open")
+	}
+
+	// Selecting RAW switches in place at 1 / 3 and blurs trigger so Right arrow immediately steps.
+	app.Press("id:pair-option-raw")
+	shown(t, app, "DSC0001.ARW")
+	if got := app.Find("id:nav-position").Text; got != "1 / 3" {
+		t.Fatalf("nav-position after switching to RAW = %q, want 1 / 3", got)
+	}
+	if got := app.Find("id:toolbar-pair-text").Text; got != "RAW" {
+		t.Fatalf("toolbar-pair-text after switching to RAW = %q, want RAW", got)
+	}
+
+	// Stepping right moves to standalone DSC0002.JPG where the pair menu hides and R is a no-op.
+	app.Key("right")
+	shown(t, app, "DSC0002.JPG")
+	if app.Exists("id:toolbar-pair") {
+		t.Fatal("toolbar-pair should hide on standalone photo")
+	}
+	app.Key("r")
+	if !app.Exists("id:photo:DSC0002.JPG") {
+		t.Fatal("pressing R on standalone photo should not change photo")
+	}
+
+	// Stepping left returns to DSC0001 with its per-photo RAW choice preserved.
+	app.Key("left")
+	shown(t, app, "DSC0001.ARW")
+	if got := app.Find("id:toolbar-pair-text").Text; got != "RAW" {
+		t.Fatalf("per-photo RAW override was lost after stepping away: got %q", got)
+	}
+
+	// Let HUD fade out, then press R: switches back to JPEG and transiently wakes HUD.
+	app.HoverOut()
+	app.Advance(toolbarIdleDelay + 200*time.Millisecond)
+	if app.Find("id:toolbar").Style.Opacity != 0 {
+		t.Fatal("toolbar should fade out when idle")
+	}
+	app.Key("r")
+	shown(t, app, "DSC0001.JPG")
+	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
+		t.Fatalf("toolbar-pair-text after pressing R = %q, want JPEG", got)
+	}
+	if op := app.Find("id:toolbar").Style.Opacity; op != 1 {
+		t.Fatalf("toolbar opacity after R toggle = %v, want 1", op)
+	}
+	app.Advance(toolbarIdleDelay + 200*time.Millisecond)
+	if op := app.Find("id:toolbar").Style.Opacity; op != 0 {
+		t.Fatalf("toolbar should auto-hide after R toggle, opacity = %v", op)
+	}
+
+	// Stage context menu offers Switch to RAW on paired photo.
+	app.RightClick("id:stage")
+	app.WaitFor("id:stage-switch-pair", time.Second)
+	app.Press("id:stage-switch-pair")
+	shown(t, app, "DSC0001.ARW")
+
+	// HEIC + DNG pair shows HEIC / RAW labels.
+	app.Key("end")
+	shown(t, app, "IMG_0003.HEIC")
+	app.Hover("id:stage")
+	if got := app.Find("id:toolbar-pair-text").Text; got != "HEIC" {
+		t.Fatalf("HEIC pair toolbar-pair-text = %q, want HEIC", got)
+	}
+	app.Key("r")
+	shown(t, app, "IMG_0003.DNG")
+	if got := app.Find("id:toolbar-pair-text").Text; got != "RAW" {
+		t.Fatalf("DNG pair toolbar-pair-text = %q, want RAW", got)
+	}
+
+	// Top-left Navigation & View menu offers Default in Pair submenu while grouping is enabled.
+	app.Press("id:nav-menu")
+	app.WaitFor("id:nav-pair-prefer-submenu", time.Second)
+	app.Press("id:nav-pair-prefer-submenu")
+	app.WaitFor("id:nav-pair-prefer-raw", time.Second)
+	app.Press("id:nav-pair-prefer-raw")
+	app.Key("home")
+	shown(t, app, "DSC0001.ARW")
+	if got := app.Find("id:toolbar-pair-text").Text; got != "RAW" {
+		t.Fatalf("after setting Default in Pair to RAW via nav menu, toolbar-pair-text = %q, want RAW", got)
+	}
+}
+
+func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("real macOS window test")
+	}
+	makeGradientImg := func(w, h int, c0, c1 color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				t := float64(x+y) / float64(w+h)
+				img.SetRGBA(x, y, color.RGBA{
+					R: uint8(float64(c0.R)*(1-t) + float64(c1.R)*t),
+					G: uint8(float64(c0.G)*(1-t) + float64(c1.G)*t),
+					B: uint8(float64(c0.B)*(1-t) + float64(c1.B)*t),
+					A: 255,
+				})
+			}
+		}
+		return img
+	}
+	encodeJPEG := func(img image.Image) []byte {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "RAWmakase Color", Group: rawengine.ProfileBuiltin},
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+			{Name: "Camera VV", Group: rawengine.ProfileCamera},
+		},
+		renderImg: func(w, h int) *image.RGBA {
+			return makeGradientImg(w, h, color.RGBA{38, 128, 168, 255}, color.RGBA{22, 48, 72, 255})
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := filepath.Join(t.TempDir(), "PairShoot")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jpgBytes := encodeJPEG(makeGradientImg(1200, 800, color.RGBA{214, 118, 66, 255}, color.RGBA{68, 42, 74, 255}))
+	rawPrevBytes := encodeJPEG(makeGradientImg(1200, 800, color.RGBA{38, 128, 168, 255}, color.RGBA{22, 48, 72, 255}))
+	jpgPath := filepath.Join(dir, "DSC0001.JPG")
+	arwPath := filepath.Join(dir, "DSC0001.ARW")
+	if err := os.WriteFile(jpgPath, jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(arwPath, exiftest.TIFFWithJPEG(rawPrevBytes, 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	launchPath = jpgPath
+	t.Cleanup(func() { launchPath = "" })
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1100, 740),
+		nsgotest.Storage(map[string]string{
+			"toolbar.pinned":    persistedJSON(t, true),
+			"info.shown":        persistedJSON(t, true),
+			"view.groupRawJpeg": persistedJSON(t, true),
+		}),
+	)
+	app.WaitUntil(3*time.Second, func() bool {
+		return app.Exists("id:toolbar-pair") && app.Exists("id:info-name")
+	})
+	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
+		t.Fatalf("initial toolbar-pair-text = %q, want JPEG", got)
+	}
+	if app.Exists("id:toolbar-profile") {
+		t.Fatal("toolbar-profile should be hidden while viewing paired JPEG")
+	}
+
+	// Open the floating pair menu and capture it.
+	app.Press("id:toolbar-pair")
+	app.WaitFor("id:pair-option-raw", 2*time.Second)
+	app.Settle()
+	app.Screenshot("pair-menu-open")
+
+	// Select RAW from the floating menu: both RAW pair switcher and RAW Profile picker appear.
+	app.Press("id:pair-option-raw")
+	app.WaitFor("id:toolbar-profile", 3*time.Second)
+	app.WaitUntil(3*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
+			app.Find("id:toolbar-profile-text").Text == "RAWmakase Color" &&
+			app.Find("id:info-name").Text == "DSC0001.ARW" &&
+			!app.Exists("id:message")
+	})
+	app.Settle()
+	app.Screenshot("pair-switched-raw")
+
+	// Press R to toggle back to JPEG: RAW Profile picker hides again.
+	app.Key("r")
+	app.WaitUntil(3*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "JPEG" &&
+			app.Find("id:info-name").Text == "DSC0001.JPG" &&
+			!app.Exists("id:toolbar-profile")
+	})
+
+	// Open Settings and verify the Default in pair row is visible and interactive.
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.WaitFor("id:settings-pair-prefer-row", 2*time.Second)
+	settings.Settle()
+	settings.Screenshot("pair-settings")
+	settings.Press("id:settings-pair-prefer-raw")
+	app.WaitFor("id:toolbar-profile", 3*time.Second)
+	app.WaitUntil(3*time.Second, func() bool {
+		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
+	})
+	settings.Key("escape")
+	app.WaitUntil(2*time.Second, func() bool { return len(app.Surfaces()) == 1 })
 }

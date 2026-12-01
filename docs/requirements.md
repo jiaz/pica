@@ -108,10 +108,13 @@ color management for free.
   frame.
 - Animated pictures play.
 - **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and Settings)
-  collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing the JPEG/HEIF so
-  cameras set to RAW+JPEG don't duplicate every frame while stepping, browsing the filmstrip, or
-  viewing the grid; trashing the displayed file removes only that file and reveals its unpaired
-  companion.
+  collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing either the
+  JPEG/HEIF (default) or the RAW file (configurable via **Default in pair** once grouping is
+  enabled, persisted) so cameras set to RAW+JPEG don't duplicate every frame while stepping,
+  browsing the filmstrip, or viewing the grid. On any grouped pair, a floating pair switcher menu in
+  the bottom photo toolbar (`JPEG` / `HEIC` / `RAW`), the Photo and context menus, and `R` toggle
+  that photo in place between its RAW and JPEG/HEIF files. Trashing the displayed file removes only
+  that file and reveals its unpaired companion.
 
 ### Zoom and pan
 
@@ -136,9 +139,9 @@ color management for free.
 
 `I` shows and hides a side panel with what the file says about itself:
 
-- File: name, folder, size on disk, pixel dimensions, format, paired RAW file (when Group RAW +
-  JPEG is enabled), color profile (the embedded ICC profile's name, or the color space a HEIC, AVIF
-  or PNG names).
+- File: name, folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
+  enabled), color profile (the embedded ICC profile's name, or the color space a HEIC, AVIF or PNG
+  names).
 - Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
   flash.
 - When: date taken (with its time zone when the file has one).
@@ -191,7 +194,8 @@ only as they scroll into view.
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
 - **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, Info panel,
-  and Group RAW + JPEG.
+  and Group RAW + JPEG (plus a **Default in pair** `JPEG` / `RAW` selector shown when grouping is
+  enabled).
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
@@ -227,9 +231,11 @@ into two floating glass pills plus matching menus:
   Settings).
 - **Bottom photo toolbar**: centered near the bottom of the photo stage (centered under the photo
   when the info panel is open, and above the filmstrip when it is open). It holds previous/next
-  navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, quick toggles for filmstrip
-  and info, and a photo actions menu (`•••`) with Copy, Show in Finder, Keep Toolbar Visible, and
-  Move to Trash. Narrow windows fold rotate into `•••` so the bar never overflows.
+  navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, a paired RAW ↔ JPEG/HEIF
+  switcher menu (`R`) when viewing a grouped pair, a RAW Profile picker (`P`) when a RAW exposes
+  multiple profiles, quick toggles for filmstrip and info, and a photo actions menu (`•••`) with
+  Copy, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow windows fold rotate into
+  `•••` so the bar never overflows.
 - Tooltips on buttons and rows in the menus show their keyboard shortcuts.
 - In single-photo view, both floating pills fade in together on pointer movement over the stage and
   fade out after 2 seconds of stillness (leaving zero timers running while idle), stay visible

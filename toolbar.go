@@ -7,10 +7,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -41,6 +41,7 @@ func (v *viewer) hudVisible() bool {
 		v.toolbarHover.Get() ||
 		v.navHover.Get() ||
 		v.toolbarMenuOpen.Get() ||
+		v.pairMenuOpen.Get() ||
 		v.profileMenuOpen.Get() ||
 		(!v.usesWindowsTitleBar(v.cx) && v.navMenuOpen.Get()) ||
 		v.toolbarFocused.Get() ||
@@ -62,6 +63,7 @@ func (v *viewer) toolbarHeld() bool {
 		v.toolbarHover.GetUntracked() ||
 		v.navHover.GetUntracked() ||
 		v.toolbarMenuOpen.GetUntracked() ||
+		v.pairMenuOpen.GetUntracked() ||
 		v.profileMenuOpen.GetUntracked() ||
 		(!core.Untracked(v.cx, func() bool { return v.usesWindowsTitleBar(v.cx) }) && v.navMenuOpen.GetUntracked()) ||
 		v.toolbarFocused.GetUntracked() ||
@@ -121,6 +123,7 @@ func (v *viewer) setHoldSignal(sig *core.Signal[bool], on bool) {
 func (v *viewer) setToolbarHover(on bool)    { v.setHoldSignal(v.toolbarHover, on) }
 func (v *viewer) setNavHover(on bool)        { v.setHoldSignal(v.navHover, on) }
 func (v *viewer) setToolbarMenuOpen(on bool) { v.setHoldSignal(v.toolbarMenuOpen, on) }
+func (v *viewer) setPairMenuOpen(on bool)    { v.setHoldSignal(v.pairMenuOpen, on) }
 func (v *viewer) setProfileMenuOpen(on bool) { v.setHoldSignal(v.profileMenuOpen, on) }
 func (v *viewer) setNavMenuOpen(on bool)     { v.setHoldSignal(v.navMenuOpen, on) }
 func (v *viewer) setToolbarFocused(on bool)  { v.setHoldSignal(v.toolbarFocused, on) }
@@ -144,6 +147,10 @@ func (v *viewer) closeMenus() bool {
 	closed := false
 	if v.toolbarMenuOpen.GetUntracked() {
 		v.setToolbarMenuOpen(false)
+		closed = true
+	}
+	if v.pairMenuOpen.GetUntracked() {
+		v.setPairMenuOpen(false)
 		closed = true
 	}
 	if v.profileMenuOpen.GetUntracked() {
@@ -240,8 +247,9 @@ func toolbarAction(cx *core.Scope, testID string, icon func() *core.SVG, label f
 }
 
 // toolbarToggle is a circular toggle icon button inside a floating pill,
-// tinted in the accent color while on.
-func toolbarToggle(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, on func() bool, disabled func() bool, onToggle func()) core.Node {
+// tinted in the accent color while on. When activeIcon is non-nil it replaces
+// icon while the toggle is on.
+func toolbarToggle(cx *core.Scope, testID string, icon, activeIcon func() *core.SVG, label func() string, shortcut string, on func() bool, disabled func() bool, onToggle func()) core.Node {
 	colors := ui.ColorsOf(cx)
 	tints := ui.TintsOf(cx)
 	ink := func() core.Color {
@@ -249,6 +257,15 @@ func toolbarToggle(cx *core.Scope, testID string, icon func() *core.SVG, label f
 			return colors.Accent()
 		}
 		return colors.Text()
+	}
+	glyph := ui.Icon(icon, 16, ink)
+	if activeIcon != nil {
+		glyph = ui.IconOf(func() *core.SVG {
+			if on() {
+				return activeIcon()
+			}
+			return icon()
+		}, 16, ink)
 	}
 	btn := base.Toggle{
 		TestID:   testID,
@@ -279,7 +296,7 @@ func toolbarToggle(cx *core.Scope, testID string, icon func() *core.SVG, label f
 				FocusVisible: ui.FocusRing(cx, -2),
 			}
 		},
-		Children: []core.Node{ui.Icon(icon, 16, ink)},
+		Children: []core.Node{glyph},
 	}
 	return ui.Tooltip{
 		Placement: core.PlaceTop,
@@ -388,8 +405,8 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			navModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
-			navModeSegment(cx, "nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
+			navModeSegment(cx, "nav-mode-photo", icons.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
+			navModeSegment(cx, "nav-mode-grid", icons.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
 				if v.folder.GetUntracked() != nil {
 					v.gridShown.Set(true)
 				}
@@ -470,7 +487,7 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+				ui.Icon(icons.ChevronDown, 12, colors.Muted),
 			},
 		},
 		Children: v.navMenuItems(cx),
@@ -557,7 +574,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 		ui.MenuItem{
 			TestID:   "nav-parent",
 			TextFunc: func() string { return locales.MenuParentFolder(cx) },
-			Icon:     lucide.FolderUp,
+			Icon:     icons.FolderUp,
 			Shortcut: "mod+up",
 			Disabled: noParent,
 			OnSelect: v.openParent,
@@ -565,7 +582,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 		ui.MenuItem{
 			TestID:   "nav-prev-folder",
 			TextFunc: func() string { return locales.MenuPrevFolder(cx) },
-			Icon:     lucide.ChevronLeft,
+			Icon:     icons.ChevronLeft,
 			Shortcut: "mod+alt+left",
 			Disabled: noPrevSibling,
 			OnSelect: func() { v.stepSibling(-1) },
@@ -573,7 +590,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 		ui.MenuItem{
 			TestID:   "nav-next-folder",
 			TextFunc: func() string { return locales.MenuNextFolder(cx) },
-			Icon:     lucide.ChevronRight,
+			Icon:     icons.ChevronRight,
 			Shortcut: "mod+alt+right",
 			Disabled: noNextSibling,
 			OnSelect: func() { v.stepSibling(1) },
@@ -584,7 +601,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 				return ui.Submenu{
 					TestID: "nav-siblings-submenu",
 					Text:   locales.SidebarSiblings(cx),
-					Icon:   lucide.Folders,
+					Icon:   icons.Folders,
 					Back:   locales.SidebarBack(cx),
 					Children: []core.Node{
 						core.Each(
@@ -613,7 +630,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 				return ui.Submenu{
 					TestID: "nav-subfolders-submenu",
 					Text:   locales.SidebarSubfolders(cx),
-					Icon:   lucide.FolderTree,
+					Icon:   icons.FolderTree,
 					Back:   locales.SidebarBack(cx),
 					Children: []core.Node{
 						core.Each(
@@ -624,7 +641,7 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 								return ui.MenuItem{
 									TestID:   "nav-subfolder:" + e.Name,
 									Text:     validUTF8(e.Name),
-									Icon:     lucide.Folder,
+									Icon:     icons.Folder,
 									OnSelect: func() { v.openDir(e.Path) },
 								}
 							},
@@ -664,24 +681,48 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 			},
 			Icon: func() *core.SVG {
 				if cx.Env().FullScreen() {
-					return lucide.Minimize2()
+					return icons.Minimize2()
 				}
-				return lucide.Maximize2()
+				return icons.Maximize2()
 			},
 			Shortcut: "f",
 			OnSelect: v.toggleFullScreen,
 		},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
 		ui.MenuItem{TestID: "nav-group-pairs", TextFunc: func() string { return locales.MenuGroupPairs(cx) }, Checked: v.groupPairs.Get, OnSelect: v.toggleGroupPairs},
+		core.Show{
+			When: v.groupPairs.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return ui.Submenu{
+					TestID: "nav-pair-prefer-submenu",
+					Text:   locales.MenuPairPrefer(cx),
+					Back:   locales.SidebarBack(cx),
+					Children: []core.Node{
+						ui.MenuItem{
+							TestID:   "nav-pair-prefer-jpeg",
+							TextFunc: func() string { return locales.SettingsInterfacePairPreferJpeg(cx) },
+							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferJPEG },
+							OnSelect: func() { v.setPairPrefer(pairPreferJPEG) },
+						},
+						ui.MenuItem{
+							TestID:   "nav-pair-prefer-raw",
+							TextFunc: func() string { return locales.SettingsInterfacePairPreferRaw(cx) },
+							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferRAW },
+							OnSelect: func() { v.setPairPrefer(pairPreferRAW) },
+						},
+					},
+				}
+			},
+		},
 		ui.MenuSeparator{},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuFirst(cx) }, Icon: lucide.ChevronFirst, Shortcut: "home", Disabled: noFolder, OnSelect: v.first},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuLast(cx) }, Icon: lucide.ChevronLast, Shortcut: "end", Disabled: noFolder, OnSelect: v.last},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuFirst(cx) }, Icon: icons.ChevronFirst, Shortcut: "home", Disabled: noFolder, OnSelect: v.first},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuLast(cx) }, Icon: icons.ChevronLast, Shortcut: "end", Disabled: noFolder, OnSelect: v.last},
 		ui.MenuSeparator{},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: lucide.FolderOpen, Shortcut: "mod+o", OnSelect: func() { v.gridShown.Set(false); v.pick() }},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: lucide.Folder, Shortcut: "mod+shift+o", OnSelect: func() { v.gridShown.Set(false); v.pickFolder() }},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: icons.FolderOpen, Shortcut: "mod+o", OnSelect: func() { v.gridShown.Set(false); v.pick() }},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: icons.Folder, Shortcut: "mod+shift+o", OnSelect: func() { v.gridShown.Set(false); v.pickFolder() }},
 		ui.MenuSeparator{},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
-		ui.MenuItem{TestID: "nav-release-notes", TextFunc: func() string { return locales.MenuReleaseNotes(cx) }, Icon: lucide.ScrollText, OnSelect: v.openReleaseNotes},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: icons.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+		ui.MenuItem{TestID: "nav-release-notes", TextFunc: func() string { return locales.MenuReleaseNotes(cx) }, Icon: icons.ScrollText, OnSelect: v.openReleaseNotes},
 	}
 }
 
@@ -768,8 +809,150 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 				base.ToolbarGroup{
 					Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 					Children: []core.Node{
-						toolbarAction(cx, "toolbar-rotate-left", lucide.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
-						toolbarAction(cx, "toolbar-rotate-right", lucide.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
+						toolbarAction(cx, "toolbar-rotate-left", icons.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
+						toolbarAction(cx, "toolbar-rotate-right", icons.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
+					},
+				},
+			}
+		},
+	}
+
+	// RAW + JPEG pair switcher: shown only when Group RAW + JPEG is enabled
+	// and the current photo has a paired companion file.
+	pairGroup := core.Show{
+		When: func() bool { return v.canSwitchPair(v.current()) },
+		Then: func(cx *core.Scope) core.Node {
+			cx.Cleanup(func() {
+				if v.pairMenuOpen.GetUntracked() {
+					v.setPairMenuOpen(false)
+				}
+			})
+			return core.Group{
+				toolbarDivider(cx),
+				ui.Tooltip{
+					Placement: core.PlaceTop,
+					TextFunc:  func() string { return shortcutHint(cx, locales.ToolbarPair(cx), "r") },
+					Trigger: ui.Menu{
+						TestID: "toolbar-pair",
+						Open:   v.pairMenuOpen.Get,
+						OnOpenChange: func(open bool, _ base.Reason) {
+							v.setPairMenuOpen(open)
+							if !open {
+								v.cx.Post(func() {
+									if ref := core.FocusedRef(v.cx); ref != nil {
+										ref.Blur()
+									}
+								})
+							}
+						},
+						Placement: core.PlaceTop,
+						Align:     core.AlignCenter,
+						LabelFunc: func() string { return locales.ToolbarPair(cx) },
+						Trigger:   ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+						Face: core.View{
+							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+							Style: core.Style{
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								Gap:            5,
+								Height:         core.Pt(toolbarButtonSize),
+								Padding:        core.Symmetric(0, 8),
+								CornerRadius:   toolbarButtonSize / 2,
+								JustifyContent: core.JustifyCenter,
+							},
+							StyleFunc: func() core.Style {
+								if v.pairMenuOpen.Get() {
+									return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+								}
+								return core.Style{
+									GroupStyle: &core.GroupStyle{
+										Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+										Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+									},
+								}
+							},
+							Children: []core.Node{
+								core.Show{
+									When: func() bool { return !v.toolbarCompact() },
+									Then: func(cx *core.Scope) core.Node {
+										return ui.Icon(icons.Layers, 15, colors.Text)
+									},
+								},
+								core.Text{
+									TestID: "toolbar-pair-text",
+									ContentFunc: func() string {
+										return pairFormatLabelMsg(locales.For(cx), filepath.Base(v.current()))
+									},
+									MaxLines: 1,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											FontSize:   12,
+											FontWeight: core.FontWeightMedium,
+											Color:      colors.Text(),
+										}
+									},
+								},
+								ui.Icon(icons.ChevronDown, 12, colors.Muted),
+							},
+						},
+						Children: []core.Node{
+							ui.MenuItem{
+								TestID: "pair-option-processed",
+								TextFunc: func() string {
+									proc, _, _, ok := v.pairFiles(v.current())
+									if !ok {
+										return locales.PairFormatJpeg(cx)
+									}
+									return pairFormatLabelMsg(locales.For(cx), proc)
+								},
+								Trailing: core.Text{
+									ContentFunc: func() string {
+										proc, _, _, _ := v.pairFiles(v.current())
+										return validUTF8(proc)
+									},
+									MaxLines:      1,
+									EllipsizeMode: core.EllipsizeTail,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											MaxWidth: core.Pt(180),
+											Margin:   core.Edges{Left: 14},
+											FontSize: 11.5,
+											Color:    colors.Muted(),
+										}
+									},
+								},
+								Checked: func() bool {
+									_, _, isRAW, ok := v.pairFiles(v.current())
+									return ok && !isRAW
+								},
+								OnSelect: func() { v.selectPairRAW(false) },
+							},
+							ui.MenuItem{
+								TestID:   "pair-option-raw",
+								TextFunc: func() string { return locales.PairFormatRaw(cx) },
+								Trailing: core.Text{
+									ContentFunc: func() string {
+										_, raw, _, _ := v.pairFiles(v.current())
+										return validUTF8(raw)
+									},
+									MaxLines:      1,
+									EllipsizeMode: core.EllipsizeTail,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											MaxWidth: core.Pt(180),
+											Margin:   core.Edges{Left: 14},
+											FontSize: 11.5,
+											Color:    colors.Muted(),
+										}
+									},
+								},
+								Checked: func() bool {
+									_, _, isRAW, ok := v.pairFiles(v.current())
+									return ok && isRAW
+								},
+								OnSelect: func() { v.selectPairRAW(true) },
+							},
+						},
 					},
 				},
 			}
@@ -830,7 +1013,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 								}
 							},
 							Children: []core.Node{
-								ui.Icon(lucide.Palette, 15, colors.Text),
+								ui.Icon(icons.Palette, 15, colors.Text),
 								core.Show{
 									When: func() bool { return !v.toolbarCompact() },
 									Then: func(cx *core.Scope) core.Node {
@@ -850,7 +1033,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 										}
 									},
 								},
-								ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+								ui.Icon(icons.ChevronDown, 12, colors.Muted),
 							},
 						},
 						Children: []core.Node{
@@ -912,7 +1095,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 						},
 					}
 				},
-				Children: []core.Node{ui.Icon(lucide.Ellipsis, 16, colors.Text)},
+				Children: []core.Node{ui.Icon(icons.Ellipsis, 16, colors.Text)},
 			},
 			Children: v.overflowMenuItems(cx),
 		},
@@ -945,8 +1128,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					base.ToolbarGroup{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 						Children: []core.Node{
-							toolbarAction(cx, "toolbar-prev", lucide.ChevronLeft, func() string { return locales.MenuPrevious(cx) }, "left", atFirst, func() { v.step(-1) }),
-							toolbarAction(cx, "toolbar-next", lucide.ChevronRight, func() string { return locales.MenuNext(cx) }, "right", atLast, func() { v.step(1) }),
+							toolbarAction(cx, "toolbar-prev", icons.ChevronLeft, func() string { return locales.MenuPrevious(cx) }, "left", atFirst, func() { v.step(-1) }),
+							toolbarAction(cx, "toolbar-next", icons.ChevronRight, func() string { return locales.MenuNext(cx) }, "right", atLast, func() { v.step(1) }),
 						},
 					},
 					toolbarDivider(cx),
@@ -954,13 +1137,15 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					base.ToolbarGroup{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 						Children: []core.Node{
-							toolbarAction(cx, "toolbar-zoom-out", lucide.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
+							toolbarAction(cx, "toolbar-zoom-out", icons.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
 							zoomReadout,
-							toolbarAction(cx, "toolbar-zoom-in", lucide.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
+							toolbarAction(cx, "toolbar-zoom-in", icons.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
 						},
 					},
 					// Rotate (folds into overflow menu when narrow)
 					rotateGroup,
+					// RAW + JPEG pair switcher (shown only on grouped pairs)
+					pairGroup,
 					// RAW camera profile picker (shown only on RAW photos with multiple profiles)
 					profileGroup,
 					toolbarDivider(cx),
@@ -968,8 +1153,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					base.ToolbarGroup{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 						Children: []core.Node{
-							toolbarToggle(cx, "toolbar-filmstrip", lucide.GalleryThumbnails, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
-							toolbarToggle(cx, "toolbar-info", lucide.Info, func() string { return locales.MenuShowInfo(cx) }, "i", v.infoShown.Get, noPhoto, v.toggleInfo),
+							toolbarToggle(cx, "toolbar-filmstrip", icons.GalleryThumbnails, nil, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
+							toolbarToggle(cx, "toolbar-info", icons.Info, icons.InfoFill, func() string { return locales.MenuShowInfo(cx) }, "i", v.infoShown.Get, noPhoto, v.toggleInfo),
 						},
 					},
 					toolbarDivider(cx),
@@ -1044,18 +1229,18 @@ func (v *viewer) overflowMenuItems(cx *core.Scope) []core.Node {
 			When: v.toolbarCompact,
 			Then: func(cx *core.Scope) core.Node {
 				return core.Group{
-					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: lucide.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
-					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: lucide.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
 					ui.MenuSeparator{},
 				}
 			},
 		},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: lucide.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
-		ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: lucide.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: icons.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+		ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: icons.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
 		ui.MenuSeparator{},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
 		ui.MenuSeparator{},
-		ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: lucide.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
+		ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: icons.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
 	}
 }
 
@@ -1078,8 +1263,23 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 						ui.MenuItem{TextFunc: func() string { return locales.MenuFit(cx) }, Shortcut: "0", Disabled: noPhoto, OnSelect: v.fit},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuActualSize(cx) }, Shortcut: "1", Disabled: noPhoto, OnSelect: v.actualSize},
 						ui.MenuSeparator{},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: lucide.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: lucide.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+						core.Show{
+							When: func() bool { return v.canSwitchPair(v.current()) },
+							Then: func(cx *core.Scope) core.Node {
+								return core.Group{
+									ui.MenuSeparator{},
+									ui.MenuItem{
+										TestID:   "stage-switch-pair",
+										TextFunc: func() string { return v.pairSwitchLabelMsg(locales.For(cx), v.current()) },
+										Icon:     icons.Layers,
+										Shortcut: "r",
+										OnSelect: func() { v.togglePairFile() },
+									},
+								}
+							},
+						},
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuGrid(cx) }, Shortcut: "g", Checked: v.gridShown.Get, Disabled: noFolder, OnSelect: v.toggleGrid},
@@ -1088,21 +1288,21 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 						ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuGroupPairs(cx) }, Checked: v.groupPairs.Get, OnSelect: v.toggleGroupPairs},
 						ui.MenuSeparator{},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: lucide.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
-						ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: lucide.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: icons.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+						ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: icons.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
 						ui.MenuSeparator{},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: icons.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
 						ui.MenuSeparator{},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: lucide.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: icons.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Group{
-						ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: lucide.FolderOpen, Shortcut: "mod+o", OnSelect: v.pick},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: lucide.Folder, Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuOpen(cx) }, Icon: icons.FolderOpen, Shortcut: "mod+o", OnSelect: v.pick},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuOpenFolder(cx) }, Icon: icons.Folder, Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: lucide.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
+						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: icons.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
 					}
 				},
 			},
