@@ -9,9 +9,9 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -272,7 +272,7 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				core.Show{
 					When: active,
 					Then: func(cx *core.Scope) core.Node {
-						return ui.Icon(lucide.Check, 11, colors.OnAccent)
+						return ui.Icon(icons.Check, 11, colors.OnAccent)
 					},
 				},
 			},

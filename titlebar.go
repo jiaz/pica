@@ -6,9 +6,9 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -113,7 +113,7 @@ func (v *viewer) winAppMenuButton(cx *core.Scope, popupAt func() core.Point) cor
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.Menu, 15, colors.Text)},
+			Children: []core.Node{ui.Icon(icons.Menu, 15, colors.Text)},
 		},
 	}
 }
@@ -160,7 +160,12 @@ func (v *viewer) winSidebarToggle(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.PanelLeft, 15, ink)},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.sidebarShown.Get() {
+					return icons.PanelLeftFill()
+				}
+				return icons.PanelLeft()
+			}, 15, ink)},
 		},
 	}
 }
@@ -247,8 +252,8 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			winModeSegment(cx, "nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
-			winModeSegment(cx, "nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
+			winModeSegment(cx, "nav-mode-photo", icons.Image, func() string { return locales.MenuSinglePhoto(cx) }, "g", inPhoto, v.closeGrid),
+			winModeSegment(cx, "nav-mode-grid", icons.LayoutGrid, func() string { return locales.MenuGrid(cx) }, "g", inGrid, func() {
 				if v.folder.GetUntracked() != nil {
 					v.gridShown.Set(true)
 				}
@@ -330,7 +335,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+				ui.Icon(icons.ChevronDown, 12, colors.Muted),
 			},
 		},
 		Children: v.navMenuItems(cx),
@@ -497,7 +502,12 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.PanelLeft, 16, sidebarInk)},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.sidebarShown.Get() {
+					return icons.PanelLeftFill()
+				}
+				return icons.PanelLeft()
+			}, 16, sidebarInk)},
 		},
 	}
 
@@ -557,8 +567,8 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			modeSeg("nav-mode-photo", lucide.Image, func() string { return locales.MenuSinglePhoto(cx) }, inPhoto, v.closeGrid),
-			modeSeg("nav-mode-grid", lucide.LayoutGrid, func() string { return locales.MenuGrid(cx) }, inGrid, func() {
+			modeSeg("nav-mode-photo", icons.Image, func() string { return locales.MenuSinglePhoto(cx) }, inPhoto, v.closeGrid),
+			modeSeg("nav-mode-grid", icons.LayoutGrid, func() string { return locales.MenuGrid(cx) }, inGrid, func() {
 				if v.folder.GetUntracked() != nil {
 					v.gridShown.Set(true)
 				}
@@ -640,7 +650,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				ui.Icon(lucide.ChevronDown, 12, colors.Muted),
+				ui.Icon(icons.ChevronDown, 12, colors.Muted),
 			},
 		},
 		Children: v.navMenuItems(cx),
@@ -745,7 +755,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 					FocusVisible: ui.FocusRing(cx, -2),
 				}
 			},
-			Children: []core.Node{ui.Icon(lucide.Menu, 16, colors.Text)},
+			Children: []core.Node{ui.Icon(icons.Menu, 16, colors.Text)},
 		},
 	}
 
@@ -800,9 +810,9 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			Margin:     core.Edges{Left: 4},
 		},
 		Children: []core.Node{
-			winCircleBtn("linux-window-min", func() string { return locales.WindowMinimize(cx) }, func() { desktop.MinimizeWindow(cx) }, ui.Icon(lucide.Minus, 13, colors.Text)),
+			winCircleBtn("linux-window-min", func() string { return locales.WindowMinimize(cx) }, func() { desktop.MinimizeWindow(cx) }, ui.Icon(icons.Minus, 13, colors.Text)),
 			winCircleBtn("linux-window-max", func() string { return locales.WindowMaximize(cx) }, func() { desktop.ToggleMaximize(cx) }, maxIcon),
-			winCircleBtn("linux-window-close", func() string { return locales.WindowClose(cx) }, func() { desktop.CloseWindow(cx) }, ui.Icon(lucide.X, 13, colors.Text)),
+			winCircleBtn("linux-window-close", func() string { return locales.WindowClose(cx) }, func() { desktop.CloseWindow(cx) }, ui.Icon(icons.X, 13, colors.Text)),
 		},
 	}
 
