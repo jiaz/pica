@@ -1161,8 +1161,11 @@
 
     /* Explicit responsive collapse */
     @media (max-width: 1024px) {
+      .nav-links {
+        gap: 18px;
+      }
       .hero-top {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 20px;
       }
       .metrics-grid {
@@ -1173,10 +1176,10 @@
         grid-column: span 12;
       }
       .platforms-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .quickstart-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 28px;
       }
       .quickstart-aside {
@@ -1206,14 +1209,30 @@
       .explorer-media {
         padding: 16px;
       }
+      /* Wrap tabs onto rows that fill the width; the ink background shows
+         through the 2px gaps as the dividers between tabs. */
+      .pixel-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        width: 100%;
+        background: var(--ink);
+        overflow: hidden;
+      }
+      .tab-btn {
+        flex: 1 1 auto;
+        border-right: 0;
+        background: var(--surface);
+        padding: 10px 12px;
+      }
       section.block {
         padding: 60px 0;
       }
       .metrics-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .bento-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .bento-span-7,
       .bento-span-5 {
@@ -1224,7 +1243,7 @@
         align-items: flex-start;
       }
       .shortcut-clusters {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .closing-box {
         padding: 28px 22px;
