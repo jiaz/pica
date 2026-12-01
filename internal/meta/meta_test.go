@@ -55,6 +55,24 @@ func TestReadPhoneJPEG(t *testing.T) {
 	}
 }
 
+// TestReadSonyARW reads the lens a Sony RAW file names after its maker note.
+func TestReadSonyARW(t *testing.T) {
+	path, err := exiftest.SonyARW(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Camera != "Sony ILCE-7M5" {
+		t.Errorf("Camera = %q, want Sony ILCE-7M5", in.Camera)
+	}
+	if in.Lens != "FE 40mm F2.5 G" {
+		t.Errorf("Lens = %q, want FE 40mm F2.5 G", in.Lens)
+	}
+}
+
 func TestReadWithoutMetadata(t *testing.T) {
 	var img bytes.Buffer
 	if err := jpeg.Encode(&img, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
