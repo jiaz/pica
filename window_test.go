@@ -27,3 +27,20 @@ func TestFrameRoundTrips(t *testing.T) {
 		t.Fatal("a 10×10 frame loaded")
 	}
 }
+
+func TestWindowConfigDirName(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", "Pica"},
+		{"   ", "Pica"},
+		{"Pica", "Pica"},
+		{"Pica Preview", "Pica Preview"},
+	}
+	for _, tc := range cases {
+		if got := windowConfigDirName(tc.in); got != tc.want {
+			t.Errorf("windowConfigDirName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

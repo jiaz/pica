@@ -41,6 +41,11 @@
       --testing-ink: #92400E;
       --testing-border: #B45309;
 
+      --preview-bg: #C5EFE2;
+      --preview-surface: #EFFBF7;
+      --preview-ink: #0F5C4D;
+      --preview-border: #0F766E;
+
       --line: rgba(14, 22, 41, 0.14);
       --line-strong: #0E1629;
 
@@ -645,6 +650,82 @@
       border-color: var(--testing-border);
     }
 
+    .badge-preview {
+      background: var(--preview-bg);
+      color: var(--preview-ink);
+      border-color: var(--preview-border);
+    }
+
+    .preview-card {
+      margin-top: 20px;
+      border-radius: var(--radius);
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      padding: 22px 24px;
+      background: linear-gradient(155deg, #FFFFFF 55%, var(--preview-surface) 100%);
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+    }
+
+    .preview-card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .preview-card-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .preview-card-icon {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+    }
+
+    .preview-card-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preview-card-title-row h3 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    .preview-card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .preview-card-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .preview-card-buttons .btn {
+      flex: 1 1 190px;
+    }
+
+    .preview-card .code-box {
+      margin: 0;
+    }
+
     .platform-desc {
       margin: 0;
       font-size: 14px;
@@ -694,6 +775,7 @@
     }
 
     .platform-specs code,
+    .platform-desc code,
     .tip-inline code {
       font-family: var(--font-mono);
       font-size: 12px;
@@ -1178,6 +1260,10 @@
       .platforms-grid {
         grid-template-columns: minmax(0, 1fr);
       }
+      .preview-card {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
       .quickstart-layout {
         grid-template-columns: minmax(0, 1fr);
         gap: 28px;
@@ -1468,7 +1554,7 @@
               </div>
               <p class="platform-desc">Native Win32 views with a dedicated Windows 11 title bar, full-height system caption buttons, Fluent toolbar controls, and dark system menu.</p>
               <div class="testing-banner">
-                <strong>Testing preview:</strong> Features and performance have not been fully tested on Windows. The installer is not code-signed yet, so SmartScreen will prompt.
+                <strong>Testing build:</strong> Features and performance have not been fully tested on Windows. The installer is not code-signed yet, so SmartScreen will prompt.
               </div>
               <ul class="platform-specs">
                 <li><span class="spec-key">Package</span><span><code>-windows-x64-setup.exe</code> + <code>install.ps1</code></span></li>
@@ -1493,7 +1579,7 @@
               </div>
               <p class="platform-desc">Native GTK4 / Libadwaita views with a GNOME-style header bar, circular window controls, folder sidebar, and native window edge resizing.</p>
               <div class="testing-banner">
-                <strong>Testing preview:</strong> Features and performance have not been fully tested on Linux. Bug reports on GitHub Issues are welcome.
+                <strong>Testing build:</strong> Features and performance have not been fully tested on Linux. Bug reports on GitHub Issues are welcome.
               </div>
               <ul class="platform-specs">
                 <li><span class="spec-key">Package</span><span><code>.deb</code>, <code>.pkg.tar.gz</code>, <code>.AppImage</code> + <code>install.sh</code></span></li>
@@ -1507,6 +1593,33 @@
             </div>
           </article>
         </div>
+
+        <article id="preview" class="preview-card reveal">
+          <div class="preview-card-info">
+            <div class="preview-card-head">
+              <img class="preview-card-icon" src="assets/pica-preview-icon.png" alt="Pica Preview icon" width="48" height="48" />
+              <div class="platform-title">
+                <div class="preview-card-title-row">
+                  <h3>Pica Preview</h3>
+                  <span class="badge badge-preview">Preview</span>
+                </div>
+                <span class="platform-arch">macOS · Apple silicon (arm64) · Rolling builds from main</span>
+              </div>
+            </div>
+            <p class="platform-desc">Try new features as soon as they merge. Signed and notarized, installs side by side as <code>Pica Preview.app</code> with automatic background Sparkle updates, leaving stable Pica untouched.</p>
+          </div>
+          <div class="preview-card-actions">
+            <div class="preview-card-buttons">
+              <a class="btn btn-primary" href="https://github.com/jiaz/pica/releases/download/preview/pica-preview-macos-arm64.dmg">Download Preview (.dmg)</a>
+              <a class="btn btn-secondary" href="https://github.com/jiaz/pica/releases/tag/preview">Latest Preview Notes</a>
+            </div>
+            <div class="code-box">
+              <span class="code-prompt" aria-hidden="true">$</span>
+              <code id="cmd-install-preview">curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh</code>
+              <button class="copy-btn" type="button" data-copy="cmd-install-preview">Copy</button>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
 
