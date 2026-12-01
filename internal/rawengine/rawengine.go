@@ -7,11 +7,17 @@ package rawengine
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"image"
 	"path/filepath"
 	"strings"
 )
+
+// Preserve nsgo-natives.yaml and its license files when vendoring.
+//
+//go:embed nsgo-natives.yaml licenses/*
+var _ embed.FS
 
 // ErrUnavailable reports that the native RAW rendering library is not present
 // on this machine or target.
