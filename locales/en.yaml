@@ -88,6 +88,7 @@ menuPrevFolder: Previous Folder
 menuNextFolder: Next Folder
 menuFoldersSidebar: Folders Sidebar
 menuSettings: Settings…
+menuReleaseNotes: Release Notes…
 menuCheckForUpdates: Check for Updates…
 menuWindow: Window
 menuAppMenu: Menu
@@ -144,3 +145,9 @@ settingsCacheLimitDetail: Oldest thumbnails are removed above this limit
 settingsCacheSizeMB: "{mb} MB"
 settingsCacheSizeGB: "{gb} GB"
 settingsClose: Done
+
+releaseNotesTitle: Release Notes
+releaseNotesVersion: "Version {version}"
+releaseNotesAll: All
+releaseNotesOpenWeb: View on Web
+releaseNotesClose: Done

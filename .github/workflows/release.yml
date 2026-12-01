@@ -90,6 +90,12 @@ jobs:
             echo "NSGO_NOTARY_ISSUER=$NOTARY_ISSUER"
           } >> "$GITHUB_ENV"
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version="$(sed -n 's/^version: *//p' nsgo.yaml)"
+          go run ./cmd/changelog extract -in CHANGELOG.md -version "$version" -out "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
+
       - name: Build
         env:
           # Signs the installers and writes the appcasts the installed apps update from.
@@ -99,7 +105,7 @@ jobs:
             echo "::error::The release environment needs NSGO_UPDATES_KEY (docs/releasing.md)."
             exit 1
           fi
-          args=(-target macos_arm64,windows_x64,linux_x64 -output dist)
+          args=(-target macos_arm64,windows_x64,linux_x64 -output dist -release-notes "$RUNNER_TEMP/release-notes.md")
           if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
           go tool nsgo build "${args[@]}"
           ls -l dist/releases
@@ -141,6 +147,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Keep the release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish
     if: github.ref_type == 'tag'
@@ -156,11 +170,26 @@ jobs:
           name: releases
           path: releases
 
+      - name: Fetch the release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: release-notes
+
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<EOF
+          {
+            cat release-notes/release-notes.md
+            cat <<EOF
+
+          ---
+
+          Read the web changelog at [pica.flintwright.com/changelog/$GITHUB_REF_NAME/](https://pica.flintwright.com/changelog/$GITHUB_REF_NAME/).
+
+          ### Install
+
           Install on **macOS (Apple silicon)** by opening the disk image and dragging Pica to Applications,
           or in Terminal:
 
@@ -184,5 +213,6 @@ jobs:
           curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh
           \`\`\`
           EOF
+          } > notes.md
           gh release create "$GITHUB_REF_NAME" releases/*.* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "Pica ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

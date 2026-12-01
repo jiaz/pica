@@ -28,6 +28,8 @@
   <p>
     <a href="https://pica.flintwright.com"><strong>Website &amp; Quick Start</strong></a>
     &nbsp;&middot;&nbsp;
+    <a href="https://pica.flintwright.com/changelog/">Changelog</a>
+    &nbsp;&middot;&nbsp;
     <a href="https://github.com/jiaz/pica/releases/latest">Download</a>
     &nbsp;&middot;&nbsp;
     <a href="#features">Features</a>
