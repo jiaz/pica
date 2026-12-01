@@ -4,6 +4,17 @@ All notable changes to Pica are documented here.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-11-30
+
+Bundles the GPU-accelerated RAW rendering library across all desktop targets, polishes All Photos grid scrolling and keyboard navigation, and adds in-app Release Notes.
+
+### Added
+- Prebuilt `libpica_raw` shared libraries bundled automatically in macOS (`arm64`), Windows (`x64`), and Linux (`x64`) builds (`raw-ffi-v0.1.0`), enabling GPU-accelerated progressive RAW rendering and camera profile switching out of the box, with build and CI checks that fail if any target is missing the library.
+- In-app Release Notes viewer (`What's New…` in the app/navigation menu), embedded release notes in update appcasts, and versioned changelog pages at [pica.flintwright.com/changelog](https://pica.flintwright.com/changelog/).
+
+### Fixed
+- Preserved All Photos grid scroll position when returning from single-photo mode (`G`), prevented clicking thumbnails from scrolling the grid, limited arrow-key scrolling to minimal moves when selection leaves the viewport, and stopped `↑` on the first row / `↓` on the last row from sliding selection sideways.
+
 ## [0.1.5] - 2026-11-30
 
 Linux x64 release packages join macOS and Windows, alongside a higher-contrast Folders sidebar selection and updated multi-platform documentation.
