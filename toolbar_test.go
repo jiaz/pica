@@ -15,6 +15,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawengine"
 )
 
 // toolbarApp starts a desktop-idiom window with n 2000×1000 photos opened
@@ -442,7 +443,7 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("real macOS window test")
 	}
-	makeGradient := func(w, h int, c0, c1 color.RGBA) []byte {
+	makeGradientImg := func(w, h int, c0, c1 color.RGBA) *image.RGBA {
 		img := image.NewRGBA(image.Rect(0, 0, w, h))
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
@@ -455,6 +456,9 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 				})
 			}
 		}
+		return img
+	}
+	encodeJPEG := func(img image.Image) []byte {
 		var buf bytes.Buffer
 		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
 			t.Fatal(err)
@@ -462,12 +466,35 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 		return buf.Bytes()
 	}
 
+	fake := &fakeRawEngine{
+		fullW:  4608,
+		fullH:  3072,
+		camera: "Sony ILCE-7M4",
+		profiles: []rawengine.ProfileOption{
+			{Name: "RAWmakase Color", Group: rawengine.ProfileBuiltin},
+			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
+			{Name: "Camera FL", Group: rawengine.ProfileCamera},
+			{Name: "Camera VV", Group: rawengine.ProfileCamera},
+		},
+		renderImg: func(w, h int) *image.RGBA {
+			return makeGradientImg(w, h, color.RGBA{38, 128, 168, 255}, color.RGBA{22, 48, 72, 255})
+		},
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
 	dir := filepath.Join(t.TempDir(), "PairShoot")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	jpgBytes := makeGradient(1200, 800, color.RGBA{214, 118, 66, 255}, color.RGBA{68, 42, 74, 255})
-	rawPrevBytes := makeGradient(1200, 800, color.RGBA{38, 128, 168, 255}, color.RGBA{22, 48, 72, 255})
+	jpgBytes := encodeJPEG(makeGradientImg(1200, 800, color.RGBA{214, 118, 66, 255}, color.RGBA{68, 42, 74, 255}))
+	rawPrevBytes := encodeJPEG(makeGradientImg(1200, 800, color.RGBA{38, 128, 168, 255}, color.RGBA{22, 48, 72, 255}))
 	jpgPath := filepath.Join(dir, "DSC0001.JPG")
 	arwPath := filepath.Join(dir, "DSC0001.ARW")
 	if err := os.WriteFile(jpgPath, jpgBytes, 0o644); err != nil {
@@ -493,6 +520,9 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
 		t.Fatalf("initial toolbar-pair-text = %q, want JPEG", got)
 	}
+	if app.Exists("id:toolbar-profile") {
+		t.Fatal("toolbar-profile should be hidden while viewing paired JPEG")
+	}
 
 	// Open the floating pair menu and capture it.
 	app.Press("id:toolbar-pair")
@@ -500,20 +530,24 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("pair-menu-open")
 
-	// Select RAW from the floating menu.
+	// Select RAW from the floating menu: both RAW pair switcher and RAW Profile picker appear.
 	app.Press("id:pair-option-raw")
+	app.WaitFor("id:toolbar-profile", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
+			app.Find("id:toolbar-profile-text").Text == "RAWmakase Color" &&
 			app.Find("id:info-name").Text == "DSC0001.ARW" &&
 			!app.Exists("id:message")
 	})
 	app.Settle()
 	app.Screenshot("pair-switched-raw")
 
-	// Press R to toggle back to JPEG.
+	// Press R to toggle back to JPEG: RAW Profile picker hides again.
 	app.Key("r")
 	app.WaitUntil(3*time.Second, func() bool {
-		return app.Find("id:toolbar-pair-text").Text == "JPEG" && app.Find("id:info-name").Text == "DSC0001.JPG"
+		return app.Find("id:toolbar-pair-text").Text == "JPEG" &&
+			app.Find("id:info-name").Text == "DSC0001.JPG" &&
+			!app.Exists("id:toolbar-profile")
 	})
 
 	// Open Settings and verify the Default in pair row is visible and interactive.
@@ -523,6 +557,7 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	settings.Settle()
 	settings.Screenshot("pair-settings")
 	settings.Press("id:settings-pair-prefer-raw")
+	app.WaitFor("id:toolbar-profile", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
 	})
