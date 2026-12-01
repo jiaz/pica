@@ -78,3 +78,20 @@ NSGO_UPDATES_KEY=<secret key> NSGO_NOTARY_KEY=<path to .p8> NSGO_NOTARY_KEY_ID=<
 ```
 
 The files land in `dist/releases`; `gh release create v<version> dist/releases/*.*` publishes them.
+
+## Updating the RAW FFI library
+
+Every app release automatically downloads, verifies, signs, and bundles the prebuilt `libpica_raw`
+shared libraries pinned in [`internal/rawengine/nsgo-natives.yaml`](../internal/rawengine/nsgo-natives.yaml)
+(and fails the build if any of `macos_arm64`, `windows_x64`, or `linux_x64` is missing it).
+
+Only cut a new `raw-ffi-v<version>` release when `native/pica-raw-ffi` changes:
+
+1. Push a `raw-ffi-v<version>` tag (`git tag raw-ffi-v0.2.0 origin/main && git push origin raw-ffi-v0.2.0`).
+2. [`.github/workflows/raw-ffi.yml`](../.github/workflows/raw-ffi.yml) builds all three targets and
+   publishes a GitHub release with `--latest=false` (leaving Pica's `Latest` app release untouched)
+   along with a generated `nsgo-natives.yaml`.
+3. Update [`internal/rawengine/nsgo-natives.yaml`](../internal/rawengine/nsgo-natives.yaml) in a PR
+   before cutting the next `v<version>` app release. See
+   [`native/pica-raw-ffi/README.md`](../native/pica-raw-ffi/README.md) for local Rust builds and
+   `PICA_RAW_LIB` overrides.
