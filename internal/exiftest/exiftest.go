@@ -184,6 +184,31 @@ func OrientedJPEG(img image.Image, orientation uint16) ([]byte, error) {
 	return append(file, enc.Bytes()[2:]...), nil
 }
 
+// SonyARW writes DSC00001.ARW into dir: the EXIF of a Sony ILCE-7M5's
+// RAW file shot with an FE 40mm F2.5 G, and returns its path. As in the
+// camera's files, the maker note holds values at offsets from the TIFF
+// header, and the lens's name comes after the maker note.
+func SonyARW(dir string) (string, error) {
+	head := []byte("II*\x00\x08\x00\x00\x00")
+	ifd0 := func(exifAt uint32) []entry {
+		return []entry{ascii(0x010f, "SONY"), ascii(0x0110, "ILCE-7M5"), long(0x8769, exifAt)}
+	}
+	exifAt := uint32(len(ifd(bytes.Clone(head), ifd0(0))))
+	// The ExifIFD's first value, the maker note, starts right after it.
+	makerAt := exifAt + 2 + 2*12 + 4
+	// One Sony tag, CreativeStyle, too long to fit in its entry.
+	maker := ifd(make([]byte, makerAt), []entry{ascii(0xb020, "Standard\x00\x00\x00\x00\x00\x00\x00")})[makerAt:]
+	exifEntries := []entry{
+		{0x927c, 7, uint32(len(maker)), maker},
+		ascii(0xa434, "FE 40mm F2.5 G"),
+	}
+	out := ifd(ifd(bytes.Clone(head), ifd0(exifAt)), exifEntries)
+	// Room past the values, as the RAW's image data takes there.
+	out = append(out, make([]byte, 1024)...)
+	path := filepath.Join(dir, "DSC00001.ARW")
+	return path, os.WriteFile(path, out, 0o644)
+}
+
 // TIFFWithJPEG builds a TIFF-based RAW's skeleton: an IFD0 saying
 // orientation and pointing at jpeg, embedded after it, as a camera points
 // at its preview.

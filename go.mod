@@ -56,3 +56,10 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //   - https://github.com/nsgo-dev/nsgo/pull/2801 (support edge and corner resizing for TitleBarHidden windows on Linux)
 //   - https://github.com/nsgo-dev/nsgo/pull/2804 (use backtracking pick in Windows windowDragAt)
 replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261130101538-a51e6449d1cb
+
+// Temporary soft fork on jiaz/imagemeta (branch pica: v1.1.0 plus pending
+// upstream fixes); drop once merged upstream and Pica upgrades:
+//   - Sony maker-note offsets are TIFF-relative (branch fix-sony-makernote-offsets,
+//     https://github.com/evanoberholster/imagemeta/issues/86): the lens of every
+//     Sony ARW read as junk, and some ILCE-7M5 ARWs failed to decode.
+replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0-20261201041937-5c19d78081ab
