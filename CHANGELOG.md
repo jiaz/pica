@@ -4,6 +4,14 @@ All notable changes to Pica are documented here.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-11-30
+
+Sony RAW files show their lens in the Info panel and their full-size embedded preview.
+
+### Fixed
+- Showed the lens of Sony ARW files in the Info panel instead of garbled text, and the metadata of Sony A7 V (ILCE-7M5) ARWs that showed none.
+- Showed the camera's full-size embedded JPEG as a Sony ARW's instant preview (7008 × 4672 on the A7 V) instead of its 1616 × 1080 preview.
+
 ## [0.1.6] - 2026-11-30
 
 Bundles the GPU-accelerated RAW rendering library across all desktop targets, polishes All Photos grid scrolling and keyboard navigation, and adds in-app Release Notes.
