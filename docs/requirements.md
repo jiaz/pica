@@ -199,7 +199,7 @@ only as they scroll into view.
 - **Release Notes** (`Pica > Release Notes…` in the application menu and `Release Notes…` in the
   navigation menu) opens a standalone Release Notes window (falling back to a modal dialog where
   secondary windows are unavailable) displaying the embedded `CHANGELOG.md` history with per-version
-  filtering and a link to the web changelog (`pica.flintwright.com/changelog`). It is menu-only and
+  filtering and a link to the web releases page (`pica.flintwright.com/releases`). It is menu-only and
   never pops up automatically on launch.
 
 ### Floating toolbar and menus

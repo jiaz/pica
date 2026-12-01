@@ -15,7 +15,7 @@ import (
 	"github.com/jiaz/pica/locales"
 )
 
-const changelogWebBaseURL = "https://pica.flintwright.com/changelog/"
+const releasesWebBaseURL = "https://pica.flintwright.com/releases/"
 
 //go:embed CHANGELOG.md
 var embeddedChangelog string
@@ -129,9 +129,9 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 
 	webURL := func() string {
 		if rel, ok := selectedRelease(); ok {
-			return changelogWebBaseURL + rel.Slug() + "/"
+			return releasesWebBaseURL + rel.Slug() + "/"
 		}
-		return changelogWebBaseURL
+		return releasesWebBaseURL
 	}
 
 	versionChip := func(testID, value string, label func() string) core.Node {

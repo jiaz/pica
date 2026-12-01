@@ -15,10 +15,10 @@ const (
 	githubRepoURL = "https://github.com/jiaz/pica"
 )
 
-// GenerateSite renders a two-level static changelog website from releases into
+// GenerateSite renders a two-level static releases website from releases into
 // outDir:
-//   - <outDir>/index.html          -> /changelog (index of all releases)
-//   - <outDir>/<slug>/index.html   -> /changelog/vX.Y.Z (full release details)
+//   - <outDir>/index.html          -> /releases (index of all releases)
+//   - <outDir>/<slug>/index.html   -> /releases/vX.Y.Z (full release details)
 //
 // Any stale generated files in outDir are replaced cleanly.
 func GenerateSite(releases []Release, outDir string) error {
@@ -63,7 +63,7 @@ func GenerateSite(releases []Release, outDir string) error {
 		LatestVersion: pub[0].Version,
 		LatestSlug:    pub[0].Slug(),
 		Releases:      indexCards,
-		Canonical:     siteOrigin + "/changelog/",
+		Canonical:     siteOrigin + "/releases/",
 		RepoURL:       githubRepoURL,
 	}); err != nil {
 		return fmt.Errorf("changelog: render index: %w", err)
@@ -97,7 +97,7 @@ func GenerateSite(releases []Release, outDir string) error {
 			Summary:    r.Summary(),
 			LeadHTML:   renderInlineHTML(r.Lead),
 			Sections:   secs,
-			Canonical:  siteOrigin + "/changelog/" + r.Slug() + "/",
+			Canonical:  siteOrigin + "/releases/" + r.Slug() + "/",
 			ReleaseURL: githubRepoURL + "/releases/tag/" + r.Slug(),
 			RepoURL:    githubRepoURL,
 		}
@@ -373,18 +373,6 @@ const sharedCSS = `
     }
 
     .brand img { width: 30px; height: 30px; flex-shrink: 0; }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--ink-muted);
-    }
-
-    .nav-links a { transition: color 0.14s ease; }
-    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 
     .btn {
       display: inline-flex;
@@ -730,7 +718,6 @@ const sharedCSS = `
     .footer-links a:hover { color: var(--accent); }
 
     @media (max-width: 720px) {
-      .nav-links { display: none; }
       .release-card { padding: 20px; }
       .notes-card { padding: 22px 20px; }
       .pager { grid-template-columns: 1fr; }
@@ -738,12 +725,12 @@ const sharedCSS = `
     }
 `
 
-var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype html>
+var indexTmpl = template.Must(template.New("releases-index").Parse(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Changelog · Pica</title>
+  <title>Releases · Pica</title>
   <meta name="description" content="Release notes and version history for Pica, a small, fast native photo viewer built in Go." />
   <meta name="theme-color" content="#FAF7F0" />
   <link rel="canonical" href="{{.Canonical}}" />
@@ -751,7 +738,7 @@ var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype h
   <link rel="apple-touch-icon" href="../assets/pica-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="{{.Canonical}}" />
-  <meta property="og:title" content="Changelog · Pica" />
+  <meta property="og:title" content="Releases · Pica" />
   <meta property="og:description" content="Release notes and version history for Pica." />
   <style>` + sharedCSS + `</style>
 </head>
@@ -762,14 +749,6 @@ var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype h
         <img class="pixel-art" src="../assets/magpie-sprite.png" alt="Pica pixel magpie icon" width="30" height="30" />
         <span>Pica</span>
       </a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="../#views">Views</a>
-        <a href="../#speed">Speed</a>
-        <a href="../#download">Platforms</a>
-        <a href="./" aria-current="page">Changelog</a>
-        <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
-      </nav>
-      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
     </div>
   </header>
 
@@ -779,12 +758,12 @@ var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype h
         <div class="breadcrumb">
           <a href="../">Home</a>
           <span aria-hidden="true">/</span>
-          <span>Changelog</span>
+          <span>Releases</span>
         </div>
         <div class="header-row">
           <div>
             <span class="eyebrow">Release Notes</span>
-            <h1 class="page-title">Changelog</h1>
+            <h1 class="page-title">Releases</h1>
             <p class="page-sub">Every Pica release, newest first. Open any version for the full breakdown of features, speedups, and fixes.</p>
           </div>
           <div class="header-actions">
@@ -833,9 +812,9 @@ var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype h
       </div>
       <div class="footer-links">
         <a href="../">Home</a>
-        <a href="./">Changelog</a>
+        <a href="./">Releases</a>
         <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
-        <a href="{{.RepoURL}}/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="{{.RepoURL}}/releases" target="_blank" rel="noopener">GitHub Releases</a>
       </div>
     </div>
   </footer>
@@ -843,7 +822,7 @@ var indexTmpl = template.Must(template.New("changelog-index").Parse(`<!doctype h
 </html>
 `))
 
-var detailTmpl = template.Must(template.New("changelog-detail").Parse(`<!doctype html>
+var detailTmpl = template.Must(template.New("releases-detail").Parse(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -867,14 +846,6 @@ var detailTmpl = template.Must(template.New("changelog-detail").Parse(`<!doctype
         <img class="pixel-art" src="../../assets/magpie-sprite.png" alt="Pica pixel magpie icon" width="30" height="30" />
         <span>Pica</span>
       </a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="../../#views">Views</a>
-        <a href="../../#speed">Speed</a>
-        <a href="../../#download">Platforms</a>
-        <a href="../" aria-current="page">Changelog</a>
-        <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
-      </nav>
-      <a class="btn btn-primary btn-sm" href="../../#download">Download</a>
     </div>
   </header>
 
@@ -884,7 +855,7 @@ var detailTmpl = template.Must(template.New("changelog-detail").Parse(`<!doctype
         <div class="breadcrumb">
           <a href="../../">Home</a>
           <span aria-hidden="true">/</span>
-          <a href="../">Changelog</a>
+          <a href="../">Releases</a>
           <span aria-hidden="true">/</span>
           <span>{{.Slug}}</span>
         </div>
@@ -899,7 +870,6 @@ var detailTmpl = template.Must(template.New("changelog-detail").Parse(`<!doctype
             {{- if .LeadHTML}}<p class="page-sub">{{.LeadHTML}}</p>{{end}}
           </div>
           <div class="header-actions">
-            <a class="btn btn-primary" href="../../#download">Download</a>
             <a class="btn btn-secondary" href="{{.ReleaseURL}}" target="_blank" rel="noopener">GitHub Release</a>
           </div>
         </div>

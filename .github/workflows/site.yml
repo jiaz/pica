@@ -36,8 +36,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Generate /changelog pages from CHANGELOG.md
-        run: go run ./cmd/changelog site -in CHANGELOG.md -out site/changelog
+      - name: Generate /releases pages from CHANGELOG.md
+        run: go run ./cmd/changelog site -in CHANGELOG.md -out site/releases
 
       - name: Set up Node
         uses: actions/setup-node@v4
