@@ -404,7 +404,7 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 		TestID: "filmstrip",
 		StyleFunc: func() core.Style {
 			c := ui.ColorsOf(cx)
-			return core.Style{Height: core.Pt(stripThumb + 2*stripPad + 8), FlexShrink: 0, Background: c.Surface(),
+			return core.Style{Height: core.Pt(stripThumb + 2*stripPad + 8), FlexShrink: core.NoShrink, Background: c.Surface(),
 				Borders: core.Edges{Top: 1}, BorderColor: c.Border()}
 		},
 		Children: []core.Node{core.List{
@@ -713,7 +713,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 							if v.usesWindowsTitleBar(cx) {
 								top = gridGap
 							}
-							return core.Style{FlexGrow: 1, FlexShrink: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
+							return core.Style{FlexGrow: 1, Padding: core.Edges{Top: top, Right: gridGap, Bottom: gridGap, Left: gridGap}}
 						},
 						Row: func(cx *core.Scope, r core.ListRow) core.Node {
 							return core.View{

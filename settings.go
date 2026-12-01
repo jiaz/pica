@@ -169,13 +169,12 @@ func (v *viewer) settingsWindow(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
 				Background: ui.ColorsOf(cx).Background(),
 			}
 		},
 		Children: []core.Node{
 			core.Scroll{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Style: core.Style{FlexGrow: 1},
 				Children: []core.Node{
 					core.View{
 						Style:    core.Style{Padding: core.All(20), Gap: 20},

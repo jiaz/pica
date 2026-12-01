@@ -343,7 +343,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			Gap:        2,
-			FlexShrink: 0,
+			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
 			v.winAppMenuButton(cx, func() core.Point { return core.Point{X: 6, Y: barHeight()} }),
@@ -369,7 +369,6 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
 			MinWidth:   core.Pt(0),
 			Height:     core.Pct(100),
 			Direction:  core.Row,
@@ -400,7 +399,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 								sz = 12.5
 							}
 							return core.Style{
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 								FontSize:   sz,
 								FontWeight: w,
@@ -421,7 +420,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 			return core.Style{
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				FlexShrink:  0,
+				FlexShrink:  core.NoShrink,
 				Height:      core.Pt(barHeight()),
 				Padding:     core.Edges{Left: 6, Right: winCaptionRight(cx)},
 				Background:  ui.Chrome(cx),
@@ -654,7 +653,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			Gap:        6,
-			FlexShrink: 0,
+			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
 			sidebarToggle,
@@ -678,7 +677,6 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 		Style: core.Style{
 			FlexGrow:       1,
-			FlexShrink:     1,
 			MinWidth:       core.Pt(0),
 			Height:         core.Pct(100),
 			Direction:      core.Row,
@@ -702,7 +700,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 								FontSize:   13,
 								FontWeight: core.FontWeightSemibold,
@@ -815,7 +813,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			Gap:        6,
-			FlexShrink: 0,
+			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
 			menuBtn,
@@ -831,7 +829,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			return core.Style{
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				FlexShrink:  0,
+				FlexShrink:  core.NoShrink,
 				Height:      core.Pt(barHeight()),
 				Padding:     core.Edges{Left: 8, Right: 10},
 				Background:  ui.Chrome(cx),

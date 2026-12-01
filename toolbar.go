@@ -1068,7 +1068,7 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 		TestID:       "stage-menu",
 		Open:         v.contextMenuOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { v.contextMenuOpen.Set(open) },
-		Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style:        core.Style{FlexGrow: 1},
 		Trigger:      stage,
 		Children: []core.Node{
 			core.Show{

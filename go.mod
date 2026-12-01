@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
-	github.com/nsgo-dev/nsgo v0.4.1-0.20261129161024-343c87713f53
+	github.com/nsgo-dev/nsgo v0.4.1-nightly.20261201.0.20261201113500-0da9e319f3c7
 	golang.org/x/sys v0.50.0
 )
 
@@ -48,14 +48,6 @@ require (
 )
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
-
-// Temporary soft-fork patch queue on jiaz/nsgo (branch pica) carrying pending
-// upstream fixes; drop once merged upstream and Pica upgrades:
-//   - https://github.com/nsgo-dev/nsgo/pull/2797 (keep List visible trailing cells during animated ScrollTo)
-//   - https://github.com/nsgo-dev/nsgo/pull/2798 (cancel in-flight local file: image reads and report progress)
-//   - https://github.com/nsgo-dev/nsgo/pull/2801 (support edge and corner resizing for TitleBarHidden windows on Linux)
-//   - https://github.com/nsgo-dev/nsgo/pull/2804 (use backtracking pick in Windows windowDragAt)
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261130101538-a51e6449d1cb
 
 // Temporary soft fork on jiaz/imagemeta (branch pica: v1.1.0 plus pending
 // upstream fixes); drop once merged upstream and Pica upgrades:

@@ -363,7 +363,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				CornerRadius:   6,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 			},
 			StyleFunc: func() core.Style {
 				return core.Style{
@@ -385,7 +385,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					Style: core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						FlexShrink: 0,
+						FlexShrink: core.NoShrink,
 						Height:     core.Pt(windowsTitleBarHeight),
 						Padding:    core.Symmetric(0, 6),
 						Gap:        2,
@@ -402,7 +402,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					Style: core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						FlexShrink: 0,
+						FlexShrink: core.NoShrink,
 						Height:     core.Pt(linuxHeaderBarHeight),
 						Padding:    core.Symmetric(0, 8),
 						Gap:        6,
@@ -421,7 +421,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					return core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						FlexShrink: 0,
+						FlexShrink: core.NoShrink,
 						Height:     core.Pt(titleBarTop(cx)),
 						Padding:    core.Edges{Left: 12 + desktop.TitleBar(cx).Left, Right: 10},
 					}
@@ -445,7 +445,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						top = 10
 					}
 					return core.Style{
-						FlexShrink:  0,
+						FlexShrink:  core.NoShrink,
 						Padding:     core.Edges{Top: top, Right: 10, Bottom: 8, Left: 10},
 						Gap:         2,
 						Borders:     core.Edges{Bottom: 1},
@@ -483,7 +483,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			FlexShrink: 0,
+			FlexShrink: core.NoShrink,
 			Padding:    core.Edges{Top: 10, Right: 10, Bottom: 4, Left: 18},
 			Gap:        6,
 		},
@@ -506,7 +506,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		When: func() bool { return v.dir.Get() != "" && v.neighbors.Get().Parent != "" },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{FlexShrink: 0, Padding: core.Edges{Left: 10, Right: 10, Bottom: 2}},
+				Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Left: 10, Right: 10, Bottom: 2}},
 				Children: []core.Node{
 					base.Button{
 						TestID: "sidebar-parent",
@@ -552,7 +552,6 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexGrow:   1,
-										FlexShrink: 1,
 										MinWidth:   core.Pt(0),
 										FontSize:   12.5,
 										FontWeight: core.FontWeightMedium,
@@ -624,7 +623,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:       core.Pt(sidebarWidth),
-				FlexShrink:  0,
+				FlexShrink:  core.NoShrink,
 				Background:  ui.Chrome(cx),
 				Borders:     core.Edges{Right: 1},
 				BorderColor: colors.Border(),
@@ -636,7 +635,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			navHeader,
 			pinnedParent,
 			core.Scroll{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Style: core.Style{FlexGrow: 1},
 				Children: []core.Node{
 					core.View{
 						Style:    core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 10, Left: 10}, Gap: 2},
@@ -709,7 +708,7 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 				Style: core.Style{
 					Width:      core.Pt(14),
 					Height:     core.Pt(14),
-					FlexShrink: 0,
+					FlexShrink: core.NoShrink,
 				},
 				StyleFunc: func() core.Style {
 					if selected() {
@@ -724,7 +723,6 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID, name, path string, indent co
 				EllipsizeMode: core.EllipsizeTail,
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
 					MinWidth:   core.Pt(0),
 					FontSize:   12.5,
 					FontWeight: core.FontWeightNormal,

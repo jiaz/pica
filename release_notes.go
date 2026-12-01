@@ -80,7 +80,6 @@ func (v *viewer) releaseNotesWindow(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
 				Background: ui.ColorsOf(cx).Background(),
 			}
 		},
@@ -148,7 +147,7 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 				BorderCurve:    core.BorderCurveContinuous,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 			},
 			StyleFunc: func() core.Style {
 				if active() {
@@ -271,7 +270,7 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 		Children: []core.Node{
 			core.Scroll{
 				Horizontal: true,
-				Style:      core.Style{FlexShrink: 0},
+				Style:      core.Style{FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
 						TestID:   "release-notes-filters",
@@ -284,7 +283,7 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 	}
 
 	bodyScroll := core.Scroll{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style: core.Style{FlexGrow: 1},
 		Children: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.Edges{Top: 18, Right: padX, Bottom: 24, Left: padX}},
@@ -321,7 +320,7 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 	}
 	children = append(children, filterBar, bodyScroll)
 	return core.View{
-		Style:    core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style:    core.Style{FlexGrow: 1},
 		Children: children,
 	}
 }
