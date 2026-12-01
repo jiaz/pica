@@ -181,16 +181,29 @@ func (v *viewer) bindZoomKeys() {
 // viewMenu is the View menu's items.
 func (v *viewer) viewMenu(tr locales.Messages) []desktop.MenuItem {
 	none := v.folder.Get() == nil
-	return []desktop.MenuItem{
+	items := []desktop.MenuItem{
 		{Label: tr.MenuFoldersSidebar(), Shortcut: "b", Checkable: true, Checked: v.sidebarShown.Get(), OnSelect: v.toggleSidebar},
 		{Label: tr.MenuGrid(), Shortcut: "g", Checkable: true, Checked: v.gridShown.Get(), Disabled: none, OnSelect: v.toggleGrid},
 		{Label: tr.MenuFilmstrip(), Shortcut: "t", Checkable: true, Checked: v.stripShown.Get(), OnSelect: v.toggleStrip},
 		{Label: tr.MenuKeepToolbar(), Checkable: true, Checked: v.toolbarPinned.Get(), OnSelect: v.toggleToolbarPinned},
 		{Label: tr.MenuGroupPairs(), Checkable: true, Checked: v.groupPairs.Get(), OnSelect: v.toggleGroupPairs},
-		{Separator: true},
-		{Label: tr.MenuActualSize(), Shortcut: "1", Disabled: none, OnSelect: v.actualSize},
-		{Label: tr.MenuFit(), Shortcut: "0", Disabled: none, OnSelect: v.fit},
-		{Label: tr.MenuZoomIn(), Shortcut: "mod+=", Disabled: none, OnSelect: v.zoomIn},
-		{Label: tr.MenuZoomOut(), Shortcut: "mod+-", Disabled: none, OnSelect: v.zoomOut},
 	}
+	if v.groupPairs.Get() {
+		pref := normalizePairPrefer(v.pairPrefer.Get())
+		items = append(items, desktop.MenuItem{
+			Label: tr.MenuPairPrefer(),
+			Items: []desktop.MenuItem{
+				{Label: tr.SettingsInterfacePairPreferJpeg(), Checkable: true, Checked: pref == pairPreferJPEG, OnSelect: func() { v.setPairPrefer(pairPreferJPEG) }},
+				{Label: tr.SettingsInterfacePairPreferRaw(), Checkable: true, Checked: pref == pairPreferRAW, OnSelect: func() { v.setPairPrefer(pairPreferRAW) }},
+			},
+		})
+	}
+	items = append(items,
+		desktop.MenuItem{Separator: true},
+		desktop.MenuItem{Label: tr.MenuActualSize(), Shortcut: "1", Disabled: none, OnSelect: v.actualSize},
+		desktop.MenuItem{Label: tr.MenuFit(), Shortcut: "0", Disabled: none, OnSelect: v.fit},
+		desktop.MenuItem{Label: tr.MenuZoomIn(), Shortcut: "mod+=", Disabled: none, OnSelect: v.zoomIn},
+		desktop.MenuItem{Label: tr.MenuZoomOut(), Shortcut: "mod+-", Disabled: none, OnSelect: v.zoomOut},
+	)
+	return items
 }

@@ -133,9 +133,11 @@ type viewer struct {
 	// details are the photos' read for it, and detailsRead bumps as one
 	// is read.
 	infoShown    *core.Persisted[bool]
-	stripShown   *core.Persisted[bool] // the filmstrip, kept between runs
-	sidebarShown *core.Persisted[bool] // the folder sidebar, kept between runs
-	groupPairs   *core.Persisted[bool] // group matching RAW + JPEG/HEIF pairs
+	stripShown   *core.Persisted[bool]   // the filmstrip, kept between runs
+	sidebarShown *core.Persisted[bool]   // the folder sidebar, kept between runs
+	groupPairs   *core.Persisted[bool]   // group matching RAW + JPEG/HEIF pairs
+	pairPrefer   *core.Persisted[string] // default file shown for grouped pairs ("jpeg" or "raw")
+	pairSwapped  map[string]bool         // stems flipped from pairPrefer in the open folder
 	gridShown    *core.Signal[bool]
 	gridWidth    float64
 	gridHeight   float64
@@ -167,6 +169,7 @@ type viewer struct {
 	toolbarHover    *core.Signal[bool]
 	navHover        *core.Signal[bool]
 	toolbarMenuOpen *core.Signal[bool]
+	pairMenuOpen    *core.Signal[bool]
 	profileMenuOpen *core.Signal[bool]
 	navMenuOpen     *core.Signal[bool]
 	appMenuOpen     *core.Signal[bool]
@@ -197,6 +200,7 @@ func newViewer(cx *core.Scope) *viewer {
 		stripShown:        core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
 		sidebarShown:      core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
 		groupPairs:        core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),
+		pairPrefer:        core.NewPersisted(cx, "view.groupRawJpegPrefer", pairPreferJPEG, core.PersistOptions{}),
 		gridShown:         core.NewSignal(cx, false),
 		details:           map[string]details{},
 		detailsRead:       core.NewSignal(cx, uint64(0)),
@@ -216,6 +220,7 @@ func newViewer(cx *core.Scope) *viewer {
 		toolbarHover:    core.NewSignal(cx, false),
 		navHover:        core.NewSignal(cx, false),
 		toolbarMenuOpen: core.NewSignal(cx, false),
+		pairMenuOpen:    core.NewSignal(cx, false),
 		profileMenuOpen: core.NewSignal(cx, false),
 		navMenuOpen:     core.NewSignal(cx, false),
 		appMenuOpen:     core.NewSignal(cx, false),
@@ -266,6 +271,7 @@ func (v *viewer) openDir(dir string) {
 			case errors.Is(err, folder.ErrNoPictures):
 				v.openedDir, v.openedSubdirs = clean, f.Subdirs
 				v.rawFolder = nil
+				v.pairSwapped = nil
 				v.gridScroll = gridScrollState{}
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
@@ -336,6 +342,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				}
 				v.openedDir, v.openedSubdirs = dir, f.Subdirs
 				v.rawFolder = nil
+				v.pairSwapped = nil
 				v.gridScroll = gridScrollState{}
 				v.src.setActiveDir("")
 				v.cx.Batch(func() {
@@ -355,9 +362,10 @@ func (v *viewer) openPath(path string, quiet bool) {
 			case alone:
 				mark("listed")
 				// The same photo, now among its folder's: its zoom stays unless
-				// RAW + JPEG grouping maps an opened RAW to its primary JPEG.
+				// RAW + JPEG grouping maps an opened file to its paired primary.
 				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.rawFolder = &f
+				v.pairSwapped = nil
 				selected := ""
 				if i >= 0 && i < f.Len() {
 					selected = f.Names[i]
@@ -386,6 +394,13 @@ func (v *viewer) openPath(path string, quiet bool) {
 	}()
 }
 
+func (v *viewer) folderPairPrefer() folder.PairPrefer {
+	if normalizePairPrefer(core.Untracked(v.cx, v.pairPrefer.Get)) == pairPreferRAW {
+		return folder.PreferRAW
+	}
+	return folder.PreferProcessed
+}
+
 // displayedFolder applies the Group RAW + JPEG preference to raw, returning
 // the folder to display and the index corresponding to selected.
 func (v *viewer) displayedFolder(raw *folder.Folder, selected string) (*folder.Folder, int) {
@@ -393,7 +408,7 @@ func (v *viewer) displayedFolder(raw *folder.Folder, selected string) (*folder.F
 		return nil, 0
 	}
 	if core.Untracked(v.cx, v.groupPairs.Get) {
-		grouped, idx := raw.GroupPairs(selected)
+		grouped, idx := raw.GroupPairs(selected, v.folderPairPrefer(), v.pairSwapped)
 		return &grouped, idx
 	}
 	idx := 0
@@ -405,10 +420,9 @@ func (v *viewer) displayedFolder(raw *folder.Folder, selected string) (*folder.F
 	return raw, idx
 }
 
-// setGroupPairs updates whether matching RAW + JPEG/HEIF pairs are collapsed
-// into one item, re-grouping the open folder in place without re-reading disk.
-func (v *viewer) setGroupPairs(on bool) {
-	_ = v.groupPairs.Set(on)
+// regroupOpenFolder rebuilds the displayed folder from rawFolder in place
+// after a grouping setting changes without re-reading disk.
+func (v *viewer) regroupOpenFolder() {
 	if v.rawFolder == nil {
 		return
 	}
@@ -425,7 +439,11 @@ func (v *viewer) setGroupPairs(on bool) {
 	}
 	changed := disp.Path(idx) != prevPath
 	if changed {
-		v.previous = ""
+		if v.isLoaded(prevPath) {
+			v.previous = prevPath
+		} else {
+			v.previous = ""
+		}
 	}
 	v.cx.Batch(func() {
 		v.folder.Set(disp)
@@ -436,13 +454,136 @@ func (v *viewer) setGroupPairs(on bool) {
 	})
 }
 
+// setGroupPairs updates whether matching RAW + JPEG/HEIF pairs are collapsed
+// into one item, re-grouping the open folder in place without re-reading disk.
+func (v *viewer) setGroupPairs(on bool) {
+	_ = v.groupPairs.Set(on)
+	v.pairSwapped = nil
+	v.regroupOpenFolder()
+}
+
 func (v *viewer) toggleGroupPairs() {
 	v.setGroupPairs(!core.Untracked(v.cx, v.groupPairs.Get))
+}
+
+// setPairPrefer updates whether grouped RAW + JPEG/HEIF pairs show JPEG/HEIF
+// or RAW by default, clearing per-photo pair overrides and updating the open
+// folder in place.
+func (v *viewer) setPairPrefer(pref string) {
+	pref = normalizePairPrefer(pref)
+	if normalizePairPrefer(core.Untracked(v.cx, v.pairPrefer.Get)) == pref && len(v.pairSwapped) == 0 {
+		return
+	}
+	_ = v.pairPrefer.Set(pref)
+	v.pairSwapped = nil
+	v.regroupOpenFolder()
+}
+
+// pairInfo returns the currently shown filename and its paired companion
+// filename for path, or ok=false when path is not part of a grouped pair.
+func (v *viewer) pairInfo(path string) (active, companion string, ok bool) {
+	f := v.folder.Get()
+	if path == "" || f == nil {
+		return "", "", false
+	}
+	base := filepath.Base(path)
+	comp := f.Companion(base)
+	if comp == "" {
+		return "", "", false
+	}
+	return base, comp, true
+}
+
+// pairFiles returns the processed (JPEG/HEIF) and RAW filenames for a grouped
+// pair, along with whether path is currently showing the RAW file.
+func (v *viewer) pairFiles(path string) (processed, raw string, isRAW, ok bool) {
+	active, comp, ok := v.pairInfo(path)
+	if !ok {
+		return "", "", false, false
+	}
+	if folder.IsRAW(active) {
+		return comp, active, true, true
+	}
+	return active, comp, false, true
+}
+
+// canSwitchPair reports whether path has a paired RAW or JPEG/HEIF companion
+// that can be toggled in place.
+func (v *viewer) canSwitchPair(path string) bool {
+	_, _, ok := v.pairInfo(path)
+	return ok
+}
+
+// togglePairFile swaps the current grouped photo between its JPEG/HEIF and RAW
+// files in place without changing its index in the folder.
+func (v *viewer) togglePairFile() bool {
+	f := v.folder.GetUntracked()
+	if f == nil || f.Len() == 0 {
+		return false
+	}
+	i := v.index.GetUntracked()
+	swapped, nextName, ok := f.SwapPair(i)
+	if !ok {
+		return false
+	}
+	prevPath := v.currentUntracked()
+	nextPath := swapped.Path(i)
+	stem := folder.PairStem(nextName)
+	if v.pairSwapped == nil {
+		v.pairSwapped = map[string]bool{}
+	}
+	if v.pairSwapped[stem] {
+		delete(v.pairSwapped, stem)
+	} else {
+		v.pairSwapped[stem] = true
+	}
+	v.fastSteps = 0
+	v.cancelScrubSettle()
+	v.src.setScrubbing(false)
+	if !v.gridShown.GetUntracked() && !v.isLoaded(nextPath) && !v.broken[nextPath] {
+		v.src.setHeroBusy(true)
+	}
+	if v.isLoaded(prevPath) {
+		v.previous = prevPath
+	} else {
+		v.previous = ""
+	}
+	v.cx.Batch(func() {
+		v.folder.Set(&swapped)
+		v.zoom.Set(viewport.View{})
+	})
+	return true
+}
+
+// selectPairRAW switches the current grouped pair to its RAW file (wantRAW=true)
+// or its JPEG/HEIF file (wantRAW=false), doing nothing if already showing it.
+func (v *viewer) selectPairRAW(wantRAW bool) {
+	p := v.currentUntracked()
+	if p == "" {
+		return
+	}
+	if folder.IsRAW(filepath.Base(p)) == wantRAW {
+		return
+	}
+	v.togglePairFile()
+}
+
+// togglePairFileFromKey toggles RAW ↔ JPEG for the current photo from the
+// keyboard shortcut, briefly waking the HUD so the active format badge shows.
+func (v *viewer) togglePairFileFromKey() {
+	if v.gridShown.GetUntracked() {
+		return
+	}
+	if v.togglePairFile() {
+		v.toolbarActive.Set(true)
+		v.scheduleToolbarHide(toolbarIdleDelay)
+	}
 }
 
 // show shows the i-th photo of raw, fitted, applying RAW + JPEG grouping when enabled.
 func (v *viewer) show(raw *folder.Folder, i int) {
 	v.rawFolder = raw
+	v.pairSwapped = nil
 	selected := ""
 	if raw != nil && i >= 0 && i < raw.Len() {
 		selected = raw.Names[i]
@@ -965,6 +1106,7 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 			if !v.hasRawFrame(path) {
 				v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
 			}
+			delete(v.broken, path)
 			v.loaded[path] = true
 			v.changes.Update(func(n uint64) uint64 { return n + 1 })
 			if onPhotoLoad != nil {

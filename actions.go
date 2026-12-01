@@ -4,10 +4,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 
+	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
@@ -101,6 +103,7 @@ func (v *viewer) removed(path string) {
 	}
 	curIdx := v.index.GetUntracked()
 	restRaw := raw.Without(filepath.Base(path))
+	delete(v.pairSwapped, folder.PairStem(filepath.Base(path)))
 	if v.previous == path {
 		v.previous = ""
 	}
@@ -186,6 +189,7 @@ func (v *viewer) bindActionKeys() {
 		"】":             func() { v.rotate(1) },
 		"f":             v.toggleFullScreen,
 		"p":             v.toggleProfileMenu,
+		"r":             v.togglePairFileFromKey,
 		"escape":        v.escape,
 		"mod+backspace": v.trash,
 		"mod+c":         v.copyPhoto,
@@ -216,6 +220,35 @@ func (v *viewer) revealLabel(tr locales.Messages) string {
 	return tr.MenuShowInFolder()
 }
 
+// pairFormatLabelMsg returns a short localized format label (RAW, JPEG, HEIC,
+// HEIF) for a filename in a grouped pair.
+func pairFormatLabelMsg(tr locales.Messages, name string) string {
+	if folder.IsRAW(name) {
+		return tr.PairFormatRaw()
+	}
+	switch strings.ToLower(strings.TrimPrefix(filepath.Ext(name), ".")) {
+	case "heic":
+		return tr.PairFormatHeic()
+	case "heif", "hif":
+		return tr.PairFormatHeif()
+	default:
+		return tr.PairFormatJpeg()
+	}
+}
+
+// pairSwitchLabelMsg returns the action label ("Switch to RAW" or "Switch to
+// JPEG/HEIC") for toggling the current grouped pair.
+func (v *viewer) pairSwitchLabelMsg(tr locales.Messages, path string) string {
+	proc, _, isRAW, ok := v.pairFiles(path)
+	if !ok {
+		return ""
+	}
+	if isRAW {
+		return tr.MenuSwitchToProcessed(pairFormatLabelMsg(tr, proc))
+	}
+	return tr.MenuSwitchToRaw()
+}
+
 // photoMenu is the Photo menu: what acts on the current photo.
 func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 	p := v.current()
@@ -223,6 +256,12 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 	items := []desktop.MenuItem{
 		{Label: tr.MenuRotateLeft(), Shortcut: "[", Disabled: none, OnSelect: func() { v.rotate(-1) }},
 		{Label: tr.MenuRotateRight(), Shortcut: "]", Disabled: none, OnSelect: func() { v.rotate(1) }},
+	}
+	if label := v.pairSwitchLabelMsg(tr, p); label != "" {
+		items = append(items,
+			desktop.MenuItem{Separator: true},
+			desktop.MenuItem{Label: label, Shortcut: "r", OnSelect: func() { v.togglePairFile() }},
+		)
 	}
 	if opts := v.rawProfiles(p); len(opts) > 1 {
 		active := v.rawProfileName(p)
