@@ -117,6 +117,11 @@ sidebarNoSubfolders: No subfolders
 sidebarPlacePictures: Pictures
 sidebarPlaceDesktop: Desktop
 sidebarPlaceDownloads: Downloads
+sidebarPin: Pin to Places
+sidebarUnpin: Remove from Places
+sidebarPinFolder: Pin Folder…
+sidebarPinPickerTitle: Choose a folder to pin to Places
+sidebarDropToPin: Drop to pin to Places
 
 settingsTitle: Settings
 settingsStartupSection: When Pica opens

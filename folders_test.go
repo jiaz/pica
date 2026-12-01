@@ -522,3 +522,324 @@ func TestSidebarSelectionKeepsLayoutAndFontStable(t *testing.T) {
 			dBg, dBorder, dTextCol, uBg, uBorder, uTextCol)
 	}
 }
+
+func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	_, hokkaido, kyoto, day1, osaka := albumTree(t, app)
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+
+	app.Key("b")
+	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
+	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
+	app.WaitFor("id:sidebar-child:Day1", time.Second)
+
+	// Pin a sibling folder (Osaka) via its hover pin button.
+	app.Hover("id:sidebar-dir:Osaka")
+	app.Press("id:sidebar-pin:Osaka")
+	app.WaitFor("id:sidebar-pinned:Osaka", time.Second)
+
+	// Pin a subfolder (Day1) and the parent folder (2026) via their pin buttons.
+	app.Hover("id:sidebar-child:Day1")
+	app.Press("id:sidebar-pin-child:Day1")
+	app.WaitFor("id:sidebar-pinned:Day1", time.Second)
+
+	app.Hover("id:sidebar-parent")
+	app.Press("id:sidebar-pin-parent")
+	app.WaitFor("id:sidebar-pinned:2026", time.Second)
+
+	// Clicking a pinned folder in Places opens its photos directly.
+	app.Press("id:sidebar-pinned:Osaka")
+	shown(t, app, "o1.png")
+	if got := app.Find("id:nav-folder").Text; got != "Osaka" {
+		t.Fatalf("nav-folder = %q, want Osaka", got)
+	}
+
+	// Clicking the pinned Day1 row opens Day1 even though Kyoto is no longer active.
+	app.Press("id:sidebar-pinned:Day1")
+	shown(t, app, "d1.png")
+
+	// Unpin Osaka from Places via its hover remove button.
+	app.Hover("id:sidebar-pinned:Osaka")
+	app.Press("id:sidebar-unpin:Osaka")
+	app.WaitForGone("id:sidebar-pinned:Osaka", time.Second)
+
+	// Pin Hokkaido via right-click context menu on the Navigation row, then
+	// remove it via right-click context menu on the pinned Places row.
+	app.Press("id:sidebar-pinned:2026")
+	app.WaitFor("id:sidebar-child:Hokkaido", time.Second)
+	app.RightClick("id:sidebar-child:Hokkaido")
+	app.WaitFor("id:sidebar-ctx-pin-toggle", time.Second)
+	app.Press("id:sidebar-ctx-pin-toggle")
+	app.WaitFor("id:sidebar-pinned:Hokkaido", time.Second)
+
+	app.RightClick("id:sidebar-pinned:Hokkaido")
+	app.WaitFor("id:sidebar-ctx-pin-toggle", time.Second)
+	app.Press("id:sidebar-ctx-pin-toggle")
+	app.WaitForGone("id:sidebar-pinned:Hokkaido", time.Second)
+
+	// Pin via the '+' button in the Places header.
+	app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
+		return []core.Directory{{Path: hokkaido}}
+	}
+	app.Press("id:sidebar-pin-pick")
+	app.WaitFor("id:sidebar-pinned:Hokkaido", time.Second)
+
+	// Verify persistence: pinned folders survive across app restarts.
+	_ = day1
+	_ = osaka
+	saved, ok := app.Storage().GetItem("sidebar.pinnedFolders")
+	if !ok || saved == "" {
+		t.Fatal("sidebar.pinnedFolders was not persisted in storage")
+	}
+	restarted := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 640),
+		nsgotest.Idiom(core.IdiomDesktop),
+		nsgotest.Storage(map[string]string{
+			"sidebar.shown":         `{"version":0,"value":true}`,
+			"sidebar.pinnedFolders": saved,
+		}),
+	)
+	restarted.WaitFor("id:sidebar-pinned:Day1", time.Second)
+	restarted.WaitFor("id:sidebar-pinned:2026", time.Second)
+	restarted.WaitFor("id:sidebar-pinned:Hokkaido", time.Second)
+}
+
+func TestSidebarDragFolderToPlacesAndReorder(t *testing.T) {
+	pics := filepath.Join(t.TempDir(), "Pictures")
+	if err := os.MkdirAll(pics, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 640),
+		nsgotest.Idiom(core.IdiomDesktop),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+	)
+	_, _, kyoto, _, _ := albumTree(t, app)
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+
+	app.Key("b")
+	app.WaitFor("id:sidebar-places", time.Second)
+	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
+	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
+
+	// Drag Osaka from Navigation into Places: verify Places never resizes or
+	// pushes Navigation while dragging, and dropping pins Osaka without
+	// switching away from the currently displayed Kyoto photo.
+	placesBefore := app.Find("id:sidebar-places").WindowFrame()
+	navBefore := app.Find("id:sidebar-navigation").WindowFrame()
+	osakaNav := app.Find("id:sidebar-dir:Osaka").WindowFrame()
+	finger := app.Touch("id:sidebar-dir:Osaka", core.Point{X: osakaNav.Size.Width / 2, Y: osakaNav.Size.Height / 2})
+	finger.Move(core.Point{
+		X: placesBefore.Origin.X + placesBefore.Size.Width/2 - osakaNav.Origin.X,
+		Y: placesBefore.Origin.Y + placesBefore.Size.Height/2 - osakaNav.Origin.Y,
+	})
+	app.WaitFor("id:sidebar-places-drop-tint", time.Second)
+	app.WaitFor("id:sidebar-places-insertion-bar", time.Second)
+	if placesDuring := app.Find("id:sidebar-places").WindowFrame(); placesDuring.Size.Height != placesBefore.Size.Height {
+		t.Fatalf("sidebar-places resized during pin drag: before=%v during=%v", placesBefore.Size.Height, placesDuring.Size.Height)
+	}
+	if navDuring := app.Find("id:sidebar-navigation").WindowFrame(); navDuring.Origin.Y != navBefore.Origin.Y {
+		t.Fatalf("sidebar-navigation shifted during pin drag: before=%v during=%v", navBefore.Origin.Y, navDuring.Origin.Y)
+	}
+	finger.Lift()
+
+	app.WaitFor("id:sidebar-pinned:Osaka", time.Second)
+	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {
+		t.Fatalf("dragging Osaka to Places switched active folder to %q, want Kyoto", got)
+	}
+
+	// Drag Hokkaido into Places as well: Hokkaido appears below Osaka.
+	app.DragTo("id:sidebar-dir:Hokkaido", "id:sidebar-places")
+	osakaY := app.WaitFor("id:sidebar-pinned:Osaka", time.Second).WindowFrame().Origin.Y
+	hokkaidoY := app.WaitFor("id:sidebar-pinned:Hokkaido", time.Second).WindowFrame().Origin.Y
+	if hokkaidoY <= osakaY {
+		t.Fatalf("expected Hokkaido (y=%v) below Osaka (y=%v) initially", hokkaidoY, osakaY)
+	}
+
+	// Drag Hokkaido onto Osaka's upper half to reorder Hokkaido before Osaka:
+	// verify Places stays the exact same height and shows only the insertion
+	// bar (no outer drop ring and no placeholder resize).
+	placesReorderBefore := app.Find("id:sidebar-places").WindowFrame()
+	navReorderBefore := app.Find("id:sidebar-navigation").WindowFrame()
+	osakaFrame := app.Find("id:sidebar-pinned:Osaka").WindowFrame()
+	hokkaidoFrame := app.Find("id:sidebar-pinned:Hokkaido").WindowFrame()
+	reorderFinger := app.Touch("id:sidebar-pinned:Hokkaido", core.Point{X: hokkaidoFrame.Size.Width / 2, Y: hokkaidoFrame.Size.Height / 2})
+	reorderFinger.Move(core.Point{
+		X: osakaFrame.Origin.X + osakaFrame.Size.Width/2 - hokkaidoFrame.Origin.X,
+		Y: osakaFrame.Origin.Y + 6 - hokkaidoFrame.Origin.Y,
+	})
+	app.WaitFor("id:sidebar-places-insertion-bar", time.Second)
+	if app.Exists("id:sidebar-places-drop-tint") {
+		t.Fatal("reordering within Places should not show the outer pin drop tint")
+	}
+	if placesDuring := app.Find("id:sidebar-places").WindowFrame(); placesDuring.Size.Height != placesReorderBefore.Size.Height {
+		t.Fatalf("sidebar-places resized during reorder: before=%v during=%v", placesReorderBefore.Size.Height, placesDuring.Size.Height)
+	}
+	if navDuring := app.Find("id:sidebar-navigation").WindowFrame(); navDuring.Origin.Y != navReorderBefore.Origin.Y {
+		t.Fatalf("sidebar-navigation shifted during reorder: before=%v during=%v", navReorderBefore.Origin.Y, navDuring.Origin.Y)
+	}
+	reorderFinger.Lift()
+	app.WaitUntil(time.Second, func() bool {
+		h := app.Find("id:sidebar-pinned:Hokkaido").WindowFrame().Origin.Y
+		o := app.Find("id:sidebar-pinned:Osaka").WindowFrame().Origin.Y
+		return h < o
+	})
+
+	// Drag Hokkaido onto Osaka's lower half to move it back below Osaka.
+	osakaFrame = app.Find("id:sidebar-pinned:Osaka").WindowFrame()
+	hokkaidoFrame = app.Find("id:sidebar-pinned:Hokkaido").WindowFrame()
+	lowerFinger := app.Touch("id:sidebar-pinned:Hokkaido", core.Point{X: hokkaidoFrame.Size.Width / 2, Y: hokkaidoFrame.Size.Height / 2})
+	lowerFinger.Move(core.Point{
+		X: osakaFrame.Origin.X + osakaFrame.Size.Width/2 - hokkaidoFrame.Origin.X,
+		Y: osakaFrame.Origin.Y + osakaFrame.Size.Height - 4 - hokkaidoFrame.Origin.Y,
+	})
+	app.WaitFor("id:sidebar-places-insertion-bar", time.Second)
+	lowerFinger.Lift()
+	app.WaitUntil(time.Second, func() bool {
+		h := app.Find("id:sidebar-pinned:Hokkaido").WindowFrame().Origin.Y
+		o := app.Find("id:sidebar-pinned:Osaka").WindowFrame().Origin.Y
+		return h > o
+	})
+}
+
+func TestSidebarDropFoldersFromFinderOntoPlaces(t *testing.T) {
+	pics := filepath.Join(t.TempDir(), "Pictures")
+	if err := os.MkdirAll(pics, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 640),
+		nsgotest.Idiom(core.IdiomDesktop),
+		nsgotest.UserDirs(map[core.StandardDir]string{core.PicturesDir: pics}),
+	)
+	_, hokkaido, kyoto, _, osaka := albumTree(t, app)
+	photoFile := filepath.Join(kyoto, "k1.png")
+
+	app.DropFiles("id:stage", fileURL(photoFile))
+	shown(t, app, "k1.png")
+	app.Key("b")
+	app.WaitFor("id:sidebar-place-pictures", time.Second)
+
+	// Dropping a folder, a duplicate of standard Pictures, and a regular photo
+	// file onto Places pins only the new directory without duplicating Pictures
+	// or adding the file, and keeps Kyoto open on stage.
+	app.DropFiles("id:sidebar-places", fileURL(osaka), fileURL(pics), fileURL(photoFile), fileURL(osaka))
+	app.WaitFor("id:sidebar-pinned:Osaka", time.Second)
+	if app.Exists("id:sidebar-pinned:Pictures") {
+		t.Fatal("dropping built-in Pictures onto Places should not create a duplicate pinned entry")
+	}
+	if app.Exists("id:sidebar-pinned:k1.png") {
+		t.Fatal("dropping a non-directory file onto Places should be ignored")
+	}
+	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {
+		t.Fatalf("dropping folder onto Places switched active folder to %q, want Kyoto", got)
+	}
+
+	// Dropping two folders that share the same basename disambiguates their labels.
+	dupRoot := t.TempDir()
+	day1A := filepath.Join(dupRoot, "2025", "Day1")
+	day1B := filepath.Join(dupRoot, "2026", "Day1")
+	if err := os.MkdirAll(day1A, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(day1B, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app.DropFiles("id:sidebar-places", fileURL(day1A), fileURL(day1B), fileURL(hokkaido))
+	app.WaitFor("id:sidebar-pinned:Hokkaido", time.Second)
+	a := app.WaitFor("id:sidebar-pinned:2025/Day1", time.Second)
+	b := app.WaitFor("id:sidebar-pinned:2026/Day1", time.Second)
+	if a.Children[1].Text != "Day1 — 2025" || b.Children[1].Text != "Day1 — 2026" {
+		t.Fatalf("duplicate pinned labels = (%q, %q), want (Day1 — 2025, Day1 — 2026)", a.Children[1].Text, b.Children[1].Text)
+	}
+}
+
+func TestSidebarPinAndDragOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("verifies real macOS window rendering and drag-and-drop: nsgo test -target macos")
+	}
+	yearDir := filepath.Join(t.TempDir(), "2026")
+	hokkaido := filepath.Join(yearDir, "Hokkaido")
+	kyoto := filepath.Join(yearDir, "Kyoto")
+	osaka := filepath.Join(yearDir, "Osaka")
+	day1 := filepath.Join(kyoto, "Day1")
+	writePhoto := func(dir, name string) string {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		img := image.NewRGBA(image.Rect(0, 0, 400, 300))
+		img.Set(0, 0, color.RGBA{40, 120, 200, 255})
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, img); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	writePhoto(hokkaido, "h1.png")
+	first := writePhoto(kyoto, "k1.png")
+	writePhoto(day1, "d1.png")
+	writePhoto(osaka, "o1.png")
+
+	launchPath = first
+	t.Cleanup(func() { launchPath = "" })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640))
+	app.WaitUntil(3*time.Second, func() bool {
+		vs := app.Query("id:photo:k1.png")
+		return len(vs) > 0 && vs[0].Style.Opacity == 1
+	})
+
+	app.Key("b")
+	app.WaitFor("id:sidebar-places", 2*time.Second)
+	app.WaitFor("id:sidebar-dir:Hokkaido", 2*time.Second)
+	app.WaitFor("id:sidebar-dir:Osaka", 2*time.Second)
+
+	// Pin Osaka via its pin button.
+	app.Hover("id:sidebar-dir:Osaka")
+	app.Press("id:sidebar-pin:Osaka")
+	app.WaitFor("id:sidebar-pinned:Osaka", 2*time.Second)
+
+	// Drag Hokkaido from Navigation onto Places in the real macOS window.
+	app.DragTo("id:sidebar-dir:Hokkaido", "id:sidebar-places")
+	app.WaitFor("id:sidebar-pinned:Hokkaido", 2*time.Second)
+	if app.Find("id:sidebar-pinned:Hokkaido").WindowFrame().Origin.Y <= app.Find("id:sidebar-pinned:Osaka").WindowFrame().Origin.Y {
+		t.Fatal("expected Hokkaido pinned below Osaka initially")
+	}
+
+	// Reorder Hokkaido above Osaka inside Places on real macOS.
+	app.DragTo("id:sidebar-pinned:Hokkaido", "id:sidebar-pinned:Osaka")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:sidebar-pinned:Hokkaido").WindowFrame().Origin.Y < app.Find("id:sidebar-pinned:Osaka").WindowFrame().Origin.Y
+	})
+
+	// Hover Osaka in Places so we can visually inspect both Places and Navigation.
+	app.Hover("id:sidebar-pinned:Osaka")
+	app.Screenshot("sidebar-pinned-places")
+
+	// Clicking a pinned folder opens it.
+	app.Press("id:sidebar-pinned:Hokkaido")
+	app.WaitUntil(3*time.Second, func() bool {
+		vs := app.Query("id:photo:h1.png")
+		return len(vs) > 0 && vs[0].Style.Opacity == 1
+	})
+
+	// Clean up persisted pinned entries from the macOS test storage.
+	app.Hover("id:sidebar-pinned:Osaka")
+	app.Press("id:sidebar-unpin:Osaka")
+	app.WaitForGone("id:sidebar-pinned:Osaka", 2*time.Second)
+	app.Hover("id:sidebar-pinned:Hokkaido")
+	app.Press("id:sidebar-unpin:Hokkaido")
+	app.WaitForGone("id:sidebar-pinned:Hokkaido", 2*time.Second)
+}

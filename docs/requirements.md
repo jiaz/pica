@@ -167,10 +167,17 @@ only as they scroll into view.
   sidebar header beside the window controls when open, and floating beside the window controls when
   closed, like macOS Photos) toggles a collapsible full-height left **Folders** sidebar (remembered
   between runs, using macOS sidebar vibrancy) in both single-photo and grid modes. It places quick
-  **Places** (Pictures, Desktop, Downloads) fixed at the top, followed by **Navigation** (with an
-  Open Folder button), a pinned parent folder row, and an independently scrollable list of sibling
-  folders nested under the parent in Finder's natural order, with the current folder highlighted and
-  its immediate subfolders indented beneath it.
+  **Places** (Pictures, Desktop, Downloads, plus user-pinned favorite folders persisted between
+  runs) fixed at the top, followed by **Navigation** (with an Open Folder button), a pinned parent
+  folder row, and an independently scrollable list of sibling folders nested under the parent in
+  Finder's natural order, with the current folder highlighted and its immediate subfolders indented
+  beneath it.
+- Folders can be pinned to **Places** in several ways: clicking the hover pin button or right-click
+  context menu (`Pin to Places` / `Remove from Places`) on any folder in **Navigation**, clicking
+  the `+` (`Pin Folder…`) button in the **Places** header, dragging any folder row from
+  **Navigation** directly onto **Places**, or dragging a folder from Finder onto **Places**; pinned
+  folders can be reordered by dragging within **Places** and removed via their hover remove button
+  or context menu.
 - Even with the sidebar closed, Command+↑ opens the parent folder, Command+Option+← / → switches to
   the previous or next sibling folder (also in the Go menu), and the top-left navigation menu offers
   Parent Folder, Previous/Next Folder, and Sibling Folders / Subfolders submenus.

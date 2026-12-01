@@ -41,6 +41,7 @@ func TestAllIconsParseAndMeasure(t *testing.T) {
 		{"Palette", Palette},
 		{"PanelLeft", PanelLeft},
 		{"PanelLeftFill", PanelLeftFill},
+		{"Pin", Pin},
 		{"Plus", Plus},
 		{"RotateCcw", RotateCcw},
 		{"RotateCw", RotateCw},
