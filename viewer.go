@@ -774,7 +774,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncRawUpgrade)
 	return core.View{
 		StyleFunc: func() core.Style {
-			s := core.Style{FlexGrow: 1, FlexShrink: 1}
+			s := core.Style{FlexGrow: 1}
 			if dedicatedTitleBar(v.cx) {
 				s.Background = ui.ColorsOf(v.cx).Background()
 			}
@@ -786,11 +786,11 @@ func (v *viewer) view() core.Node {
 		},
 		Children: []core.Node{
 			core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.topTitleBar},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
 				core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
-						core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
 							v.stageContextMenu(v.cx, v.stageView()),
 							v.topScrim(v.cx),
 							core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
@@ -825,7 +825,7 @@ func (v *viewer) stageView() core.Node {
 	return core.View{
 		TestID: "stage",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, Overflow: core.Hidden, Background: ui.ColorsOf(cx).Background()}
+			return core.Style{FlexGrow: 1, Overflow: core.Hidden, Background: ui.ColorsOf(cx).Background()}
 		},
 		OnLayout: func(b core.Bounds) {
 			v.stage.Set(viewport.Size{W: float64(b.Size.Width), H: float64(b.Size.Height)})

@@ -218,12 +218,12 @@ func (v *viewer) info(cx *core.Scope) core.Node {
 		TestID: "info",
 		StyleFunc: func() core.Style {
 			c := ui.ColorsOf(cx)
-			return core.Style{Width: core.Pt(infoWidth), FlexShrink: 0, Background: c.Surface(),
+			return core.Style{Width: core.Pt(infoWidth), FlexShrink: core.NoShrink, Background: c.Surface(),
 				Borders: core.Edges{Left: 1}, BorderColor: c.Border()}
 		},
 		Selectable: true,
 		Children: []core.Node{core.Scroll{
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+			Style: core.Style{FlexGrow: 1},
 			Children: []core.Node{core.View{
 				StyleFunc: func() core.Style {
 					top := core.Points(16)
@@ -257,9 +257,9 @@ func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, _ func() int) core
 		Else: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(96), FlexShrink: 0, Color: ui.ColorsOf(cx).Muted()}
+					return core.Style{Width: core.Pt(96), FlexShrink: core.NoShrink, Color: ui.ColorsOf(cx).Muted()}
 				}},
-				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value }, Style: core.Style{FlexShrink: 1}},
+				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value }, Style: core.Style{FlexShrink: core.Shrink(1)}},
 			}}
 		},
 	}
