@@ -1,0 +1,331 @@
+name: Preview Release
+
+# Builds and publishes the rolling Pica Preview macOS release on every merge to main
+# (and on manual dispatch). Pica Preview installs side by side as Pica Preview.app
+# (com.flintwright.pica.preview) with its own Sparkle update feed under the rolling
+# `preview` prerelease tag so stable Pica users are never affected.
+#
+# Pull requests that touch this workflow, cmd/previewrelease, or the preview icons run
+# an unsigned dry-run build and keep the files as an artifact without publishing.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - '**/*.md'
+      - '.github/workflows/site.yml'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/preview.yml'
+      - 'cmd/previewrelease/**'
+      - 'assets/AppIcon-preview.icns'
+      - 'assets/Icon-preview.png'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SIGN_IDENTITY: 'Developer ID Application: Flintwright LLC (8M74L9JS4B)'
+  PREVIEW_TAG: preview
+  PREVIEW_APP_NAME: 'Pica Preview'
+  PREVIEW_BUNDLE_ID: com.flintwright.pica.preview
+
+jobs:
+  build:
+    name: Build (macOS Preview)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    # Signing secrets live in the `release` environment, which admits only v* tags and main.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
+    outputs:
+      preview_version: ${{ steps.meta.outputs.preview_version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Full history is required for monotonic commit-count build numbers and
+          # generating commit summaries since the last stable v* tag.
+          fetch-depth: 0
+
+      - name: Set up Go
+        id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Cache Go modules
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.go.outputs.GOMODCACHE }}
+          key: preview-go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+
+      - name: Compute preview version and build number
+        id: meta
+        run: |
+          base_version="$(sed -n 's/^version: *//p' nsgo.yaml)"
+          build_number="$(git rev-list --count HEAD)"
+          preview_version="${base_version}-preview.${build_number}"
+          {
+            echo "base_version=$base_version"
+            echo "build_number=$build_number"
+            echo "preview_version=$preview_version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building Pica Preview $preview_version (build $build_number)"
+
+      - name: Import the Developer ID and the notary key
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$NOTARY_KEY" ]; then
+            if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+              echo "::error::The release environment needs MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER (docs/releasing.md)."
+              exit 1
+            fi
+            echo "No signing secrets on pull_request: the Preview app is signed ad hoc and not notarized."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain" | grep -F "$SIGN_IDENTITY"
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          {
+            echo "SIGNING=1"
+            echo "NSGO_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+            echo "NSGO_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "NSGO_NOTARY_ISSUER=$NOTARY_ISSUER"
+          } >> "$GITHUB_ENV"
+
+      - name: Configure nsgo.yaml for Preview and generate release notes
+        env:
+          PREVIEW_VERSION: ${{ steps.meta.outputs.preview_version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          go run ./cmd/previewrelease config \
+            -in nsgo.yaml -out nsgo.yaml \
+            -locale locales/en.yaml \
+            -app-name "$PREVIEW_APP_NAME" \
+            -feed "https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/" \
+            -apple-icon assets/AppIcon-preview.icns \
+            -png-icon assets/Icon-preview.png \
+            -auto-downloads=true
+
+          go run ./cmd/previewrelease notes \
+            -version "$PREVIEW_VERSION" \
+            -build "$BUILD_NUMBER" \
+            -sha "$GITHUB_SHA" \
+            -repo "$GITHUB_REPOSITORY" \
+            -out "$RUNNER_TEMP/preview-notes.md"
+          cat "$RUNNER_TEMP/preview-notes.md"
+
+      - name: Build macOS Preview package
+        env:
+          NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
+          PREVIEW_VERSION: ${{ steps.meta.outputs.preview_version }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ -z "$NSGO_UPDATES_KEY" ]; then
+            echo "::error::The release environment needs NSGO_UPDATES_KEY (docs/releasing.md)."
+            exit 1
+          fi
+          args=(
+            -target macos_arm64
+            -name "$PREVIEW_APP_NAME"
+            -id "$PREVIEW_BUNDLE_ID"
+            -version "$PREVIEW_VERSION"
+            -build-number "$BUILD_NUMBER"
+            -output dist
+            -release-notes "$RUNNER_TEMP/preview-notes.md"
+          )
+          if [ "${SIGNING:-}" = 1 ]; then args+=(-sign "$SIGN_IDENTITY"); fi
+          go tool nsgo build "${args[@]}"
+
+          app_path="dist/${PREVIEW_APP_NAME}-${PREVIEW_VERSION}-macos_arm64/${PREVIEW_APP_NAME}.app"
+          if [ ! -f "$app_path/Contents/Frameworks/libpica_raw.dylib" ]; then
+            echo "::error::Missing bundled RAW library in $app_path"
+            exit 1
+          fi
+
+          # Verify Preview bundle identity and Sparkle feed configuration.
+          plist="$app_path/Contents/Info.plist"
+          got_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
+          got_display="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")"
+          got_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+          got_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist")"
+          got_auto="$(/usr/libexec/PlistBuddy -c 'Print :SUAutomaticallyUpdate' "$plist")"
+          want_feed="https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/appcast-macos_arm64.xml"
+          if [ "$got_id" != "$PREVIEW_BUNDLE_ID" ] || [ "$got_display" != "$PREVIEW_APP_NAME" ] || [ "$got_build" != "$BUILD_NUMBER" ] || [ "$got_feed" != "$want_feed" ] || [ "$got_auto" != "true" ]; then
+            echo "::error::Unexpected Info.plist values: id=$got_id display=$got_display build=$got_build feed=$got_feed auto=$got_auto"
+            exit 1
+          fi
+
+          # Retarget install.sh to the rolling preview release tag and drop Windows install.ps1.
+          go run ./cmd/previewrelease patch-install -in dist/releases/install.sh -tag "$PREVIEW_TAG"
+          rm -f dist/releases/install.ps1
+
+          # Provide a stable-URL alias DMG for website direct download buttons alongside the
+          # versioned DMG that Sparkle and install.sh reference.
+          versioned_dmg="dist/releases/pica-preview-${PREVIEW_VERSION}-macos-arm64.dmg"
+          alias_dmg="dist/releases/pica-preview-macos-arm64.dmg"
+          cp "$versioned_dmg" "$alias_dmg"
+          (cd dist/releases && shasum -a 256 "$(basename "$alias_dmg")" > "$(basename "$alias_dmg").sha256")
+
+          ls -l dist/releases
+          if [ -n "$NSGO_UPDATES_KEY" ]; then
+            ls dist/releases/appcast-macos_arm64.xml
+          fi
+
+      - name: Check the Mac's signature and notarization
+        if: env.SIGNING == '1'
+        env:
+          PREVIEW_VERSION: ${{ steps.meta.outputs.preview_version }}
+        run: |
+          app_path="dist/${PREVIEW_APP_NAME}-${PREVIEW_VERSION}-macos_arm64/${PREVIEW_APP_NAME}.app"
+          dmg="dist/releases/pica-preview-${PREVIEW_VERSION}-macos-arm64.dmg"
+          codesign --verify --deep --strict "$app_path"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature -vv "$dmg"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          fi
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Keep the preview release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-releases
+          path: dist/releases/*.*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the preview release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-notes
+          path: ${{ runner.temp }}/preview-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish (Rolling Preview)
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Fetch the preview release files
+        uses: actions/download-artifact@v8
+        with:
+          name: preview-releases
+          path: releases
+
+      - name: Fetch the preview release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: preview-notes
+          path: release-notes
+
+      - name: Publish the rolling GitHub Preview prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_VERSION: ${{ needs.build.outputs.preview_version }}
+        run: |
+          # Move the rolling preview tag to the exact commit just built.
+          git tag -f "$PREVIEW_TAG" "$GITHUB_SHA"
+          git push origin --force "refs/tags/$PREVIEW_TAG"
+
+          {
+            cat release-notes/preview-notes.md
+            cat <<EOF
+
+          ---
+
+          ### Install Pica Preview (macOS Apple silicon)
+
+          Download [\`pica-preview-macos-arm64.dmg\`](https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/pica-preview-macos-arm64.dmg) and drag **Pica Preview** to Applications, or install in Terminal:
+
+          \`\`\`sh
+          curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/install.sh | sh
+          \`\`\`
+
+          Once installed, Pica Preview automatically downloads new builds in the background via Sparkle and updates on restart (or anytime from **Pica Preview → Check for Updates…**).
+          EOF
+          } > notes.md
+
+          title="Pica Preview ($PREVIEW_VERSION)"
+          versioned_dmg="pica-preview-${PREVIEW_VERSION}-macos-arm64.dmg"
+
+          if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # 1. Upload the new versioned DMG first so any reader fetching the new appcast
+            #    always finds its enclosure asset already live.
+            gh release upload "$PREVIEW_TAG" \
+              "releases/${versioned_dmg}" \
+              "releases/${versioned_dmg}.sha256" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+
+            # 2. Atomically replace the appcast, installer script, and stable DMG alias.
+            gh release upload "$PREVIEW_TAG" \
+              releases/appcast-macos_arm64.xml \
+              releases/appcast-macos_arm64.xml.sha256 \
+              releases/install.sh \
+              releases/pica-preview-macos-arm64.dmg \
+              releases/pica-preview-macos-arm64.dmg.sha256 \
+              --repo "$GITHUB_REPOSITORY" --clobber
+
+            # 3. Refresh the prerelease title and notes (never mark as latest).
+            gh release edit "$PREVIEW_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --prerelease \
+              --latest=false \
+              --title "$title" \
+              --notes-file notes.md
+
+            # 4. Delete superseded versioned preview DMGs to keep the release tidy.
+            stale="$(gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[].name' | grep -E '^pica-preview-.+-macos-arm64\.dmg(\.sha256)?$' || true)"
+            for asset in $stale; do
+              if [ "$asset" = "$versioned_dmg" ] || [ "$asset" = "${versioned_dmg}.sha256" ]; then
+                continue
+              fi
+              gh release delete-asset "$PREVIEW_TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+            done
+          else
+            gh release create "$PREVIEW_TAG" releases/*.* \
+              --repo "$GITHUB_REPOSITORY" \
+              --prerelease \
+              --latest=false \
+              --title "$title" \
+              --notes-file notes.md
+          fi

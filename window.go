@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -14,13 +15,23 @@ import (
 // none, as in tests.
 var windowFile string
 
+// windowConfigDirName returns the per-app directory name used under the user's
+// config directory so side-by-side variants such as "Pica Preview" keep their
+// own window geometry without overwriting stable Pica's.
+func windowConfigDirName(appName string) string {
+	if name := strings.TrimSpace(appName); name != "" {
+		return name
+	}
+	return "Pica"
+}
+
 // windowFilePath returns where this user's window frame is kept.
 func windowFilePath() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "Pica", "window.json")
+	return filepath.Join(dir, windowConfigDirName(core.App().Name), "window.json")
 }
 
 // loadFrame reads the frame the window last had, or false for none.

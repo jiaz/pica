@@ -44,8 +44,8 @@ NSGo makes all of them with `go tool nsgo build`; the pinned NSGo's `docs/public
 ## Secrets
 
 The workflow's signing secrets live in the repository's `release` environment (Settings →
-Environments), whose deployment rule admits only `v*` tags, so neither branches nor pull requests can
-read them. Each one's original is in 1Password.
+Environments), whose deployment rule admits only `v*` tags and the `main` branch, so pull requests
+and feature branches cannot read them. Each one's original is in 1Password.
 
 | Secret | What |
 | --- | --- |
@@ -65,6 +65,33 @@ Installed copies read the latest release's appcast (`releases/latest/download/ap
 and install only what `NSGO_UPDATES_KEY` signed, so every release must carry its appcasts; drafts
 and prereleases never reach installed copies. Keep the secret key safe: installed copies accept
 updates signed with it, so losing it strands them on their version.
+
+## Preview releases (rolling builds from `main`)
+
+Every PR merged to `main` (excluding docs/site-only changes) automatically runs
+[`.github/workflows/preview.yml`](../.github/workflows/preview.yml) (also triggerable via
+`workflow_dispatch`) to build, sign, notarize, and publish **Pica Preview** for macOS (Apple
+silicon) under the rolling GitHub prerelease tag `preview` (`--prerelease --latest=false`, so
+stable `releases/latest` is never affected).
+
+- **Side-by-side app identity**: `Pica Preview.app` (`com.flintwright.pica.preview`), using the
+  mint-background preview icon ([`assets/AppIcon-preview.icns`](../assets/AppIcon-preview.icns) and
+  [`assets/Icon-preview.png`](../assets/Icon-preview.png)). Preferences, Sparkle state, and window
+  geometry (`window.json`) stay isolated from stable `Pica.app`.
+- **Versioning**: `-version <base>-preview.<commitCount>` and `-build-number <commitCount>`
+  (`git rev-list --count HEAD`), giving Sparkle a strictly monotonic `CFBundleVersion` on every
+  merge.
+- **Automatic background updates**: builds inject
+  `updates.feed: https://github.com/jiaz/pica/releases/download/preview/` and
+  `updates.automatic_downloads: true` into `nsgo.yaml` at build time via `cmd/previewrelease`, so
+  installed copies silently download new builds and update on restart (or immediately via
+  **Pica Preview → Check for Updates…**).
+- **One-line install**:
+  `curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh`
+- **Direct DMG**:
+  `https://github.com/jiaz/pica/releases/download/preview/pica-preview-macos-arm64.dmg`
+- **Signing secrets**: reuses the repository's `release` environment (whose deployment rule admits
+  `v*` tags and `main`, keeping secrets inaccessible to pull requests).
 
 ## Build a release by hand
 
