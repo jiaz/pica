@@ -66,6 +66,10 @@ they keep compiling.
 - `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
   stage; `internal/rawpreview`: the JPEG a camera embedded in a RAW file, turned upright;
   `internal/rawengine`: cross-platform `purego` bridge to `libpica_raw` (`native/pica-raw-ffi`).
+- `internal/rendercache`: developed RAW masters on disk (keys, invalidation, file format, and their
+  macOS codec: ImageIO JPEG and vImage high-quality shrinking); its package doc is the design.
+  `internal/diskcache`: the hex-keyed, atomically written, LRU-within-a-budget file store under it.
+  `TestCacheSpeedOnRAWs` times masters on real RAW files when `PICA_RENDER_BENCH` lists some.
 - `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
   file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
   builds ICC profiles.
