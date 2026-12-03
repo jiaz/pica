@@ -1033,6 +1033,8 @@ name = "pica-raw-ffi"
 version = "0.1.0"
 dependencies = [
  "rawmakase-core",
+ "rawmakase-decode",
+ "rawmakase-model",
 ]
 
 [[package]]

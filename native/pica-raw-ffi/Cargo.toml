@@ -17,6 +17,8 @@ gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 
 [dependencies]
 rawmakase-core = { git = "https://github.com/pch/rawmakase", rev = "6fe5edc95e5e57f0846f3a321b6d77ae0cae316f", default-features = false }
+rawmakase-decode = { git = "https://github.com/pch/rawmakase", rev = "6fe5edc95e5e57f0846f3a321b6d77ae0cae316f", default-features = false }
+rawmakase-model = { git = "https://github.com/pch/rawmakase", rev = "6fe5edc95e5e57f0846f3a321b6d77ae0cae316f", default-features = false }
 
 [profile.release]
 lto = "thin"
