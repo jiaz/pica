@@ -53,6 +53,10 @@ var Parameters = map[string][]string{
 	"ToolbarPosition":                {"current", "total"},
 	"ToolbarPercent":                 {"percent"},
 	"ToolbarShortcut":                {"label", "key"},
+	"HistogramClippedDetail":         {"label", "pct"},
+	"HistogramISO":                   {"iso"},
+	"HistogramLevelPct":              {"pct"},
+	"HistogramChannelPct":            {"pct"},
 	"InspectorLensfunDownloadingPct": {"pct"},
 	"InspectorHeaderSpecs":           {"format", "w", "h"},
 	"InfoPixels":                     {"w", "h", "mp"},
@@ -84,6 +88,10 @@ type Translation struct {
 	ToolbarPosition                func(current string, total string) string
 	ToolbarPercent                 func(percent string) string
 	ToolbarShortcut                func(label string, key string) string
+	HistogramClippedDetail         func(label string, pct string) string
+	HistogramISO                   func(iso string) string
+	HistogramLevelPct              func(pct string) string
+	HistogramChannelPct            func(pct string) string
 	InspectorLensfunDownloadingPct func(pct string) string
 	InspectorHeaderSpecs           func(format string, w string, h string) string
 	InfoPixels                     func(w string, h string, mp string) string
@@ -135,6 +143,7 @@ const (
 	textMenuSinglePhoto
 	textMenuGrid
 	textMenuFilmstrip
+	textMenuShowClipping
 	textMenuKeepToolbar
 	textMenuGroupPairs
 	textMenuPairPrefer
@@ -151,10 +160,23 @@ const (
 	textToolbarMore
 	textToolbarPair
 	textToolbarFit
+	textInspectorHistogram
 	textInspectorBasicAdjustment
 	textInspectorProfile
 	textInspectorLensCorrection
 	textInspectorInfo
+	textHistogramBlacks
+	textHistogramShadows
+	textHistogramExposure
+	textHistogramHighlights
+	textHistogramWhites
+	textHistogramShadowClipping
+	textHistogramHighlightClipping
+	textHistogramLoading
+	textHistogramUnavailable
+	textHistogramChannelR
+	textHistogramChannelG
+	textHistogramChannelB
 	textInspectorLensEnable
 	textInspectorLensSourceAdobe
 	textInspectorLensSourceBuiltin
@@ -300,6 +322,7 @@ var keyOfText = [numTexts]string{
 	"menuSinglePhoto",
 	"menuGrid",
 	"menuFilmstrip",
+	"menuShowClipping",
 	"menuKeepToolbar",
 	"menuGroupPairs",
 	"menuPairPrefer",
@@ -316,10 +339,23 @@ var keyOfText = [numTexts]string{
 	"toolbarMore",
 	"toolbarPair",
 	"toolbarFit",
+	"inspectorHistogram",
 	"inspectorBasicAdjustment",
 	"inspectorProfile",
 	"inspectorLensCorrection",
 	"inspectorInfo",
+	"histogramBlacks",
+	"histogramShadows",
+	"histogramExposure",
+	"histogramHighlights",
+	"histogramWhites",
+	"histogramShadowClipping",
+	"histogramHighlightClipping",
+	"histogramLoading",
+	"histogramUnavailable",
+	"histogramChannelR",
+	"histogramChannelG",
+	"histogramChannelB",
 	"inspectorLensEnable",
 	"inspectorLensSourceAdobe",
 	"inspectorLensSourceBuiltin",
@@ -463,6 +499,7 @@ var textsEn = i18n.NewTexts(""+
 	"Single Photo"+
 	"All Photos"+
 	"Filmstrip"+
+	"Show Clipping"+
 	"Keep Toolbar Visible"+
 	"Group RAW + JPEG"+
 	"Default in Pair"+
@@ -479,10 +516,23 @@ var textsEn = i18n.NewTexts(""+
 	"Photo Actions"+
 	"Switch RAW / JPEG"+
 	"Fit"+
+	"Histogram"+
 	"Basic Adjustment"+
 	"Profile"+
 	"Lens Correction"+
 	"Info"+
+	"Blacks"+
+	"Shadows"+
+	"Exposure"+
+	"Highlights"+
+	"Whites"+
+	"Show Shadow Clipping"+
+	"Show Highlight Clipping"+
+	"Analyzing…"+
+	"Unavailable"+
+	"R"+
+	"G"+
+	"B"+
 	"Enable Profile Corrections"+
 	"Adobe Profile"+
 	"Built-in"+
@@ -623,6 +673,7 @@ var textsEn = i18n.NewTexts(""+
 		12,
 		10,
 		9,
+		13,
 		20,
 		16,
 		15,
@@ -639,10 +690,23 @@ var textsEn = i18n.NewTexts(""+
 		13,
 		17,
 		3,
+		9,
 		16,
 		7,
 		15,
 		4,
+		6,
+		7,
+		8,
+		10,
+		6,
+		20,
+		23,
+		12,
+		11,
+		1,
+		1,
+		1,
 		26,
 		13,
 		8,
@@ -831,6 +895,18 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ToolbarShortcut != nil {
 		s.ToolbarShortcut = t.ToolbarShortcut
+	}
+	if t.HistogramClippedDetail != nil {
+		s.HistogramClippedDetail = t.HistogramClippedDetail
+	}
+	if t.HistogramISO != nil {
+		s.HistogramISO = t.HistogramISO
+	}
+	if t.HistogramLevelPct != nil {
+		s.HistogramLevelPct = t.HistogramLevelPct
+	}
+	if t.HistogramChannelPct != nil {
+		s.HistogramChannelPct = t.HistogramChannelPct
 	}
 	if t.InspectorLensfunDownloadingPct != nil {
 		s.InspectorLensfunDownloadingPct = t.InspectorLensfunDownloadingPct
@@ -1206,6 +1282,13 @@ func MenuFilmstrip(cx *core.Scope) string { return For(cx).MenuFilmstrip() }
 // MenuFilmstrip is the package's MenuFilmstrip in the language of msgs.
 func (msgs Messages) MenuFilmstrip() string { return msgs.text(textMenuFilmstrip) }
 
+// MenuShowClipping says "Show Clipping"
+// in the language the app shows under cx.
+func MenuShowClipping(cx *core.Scope) string { return For(cx).MenuShowClipping() }
+
+// MenuShowClipping is the package's MenuShowClipping in the language of msgs.
+func (msgs Messages) MenuShowClipping() string { return msgs.text(textMenuShowClipping) }
+
 // MenuKeepToolbar says "Keep Toolbar Visible"
 // in the language the app shows under cx.
 func MenuKeepToolbar(cx *core.Scope) string { return For(cx).MenuKeepToolbar() }
@@ -1411,6 +1494,13 @@ func (msgs Messages) ToolbarShortcut(label string, key string) string {
 	}
 }
 
+// InspectorHistogram says "Histogram"
+// in the language the app shows under cx.
+func InspectorHistogram(cx *core.Scope) string { return For(cx).InspectorHistogram() }
+
+// InspectorHistogram is the package's InspectorHistogram in the language of msgs.
+func (msgs Messages) InspectorHistogram() string { return msgs.text(textInspectorHistogram) }
+
 // InspectorBasicAdjustment says "Basic Adjustment"
 // in the language the app shows under cx.
 func InspectorBasicAdjustment(cx *core.Scope) string { return For(cx).InspectorBasicAdjustment() }
@@ -1440,6 +1530,174 @@ func InspectorInfo(cx *core.Scope) string { return For(cx).InspectorInfo() }
 
 // InspectorInfo is the package's InspectorInfo in the language of msgs.
 func (msgs Messages) InspectorInfo() string { return msgs.text(textInspectorInfo) }
+
+// HistogramBlacks says "Blacks"
+// in the language the app shows under cx.
+func HistogramBlacks(cx *core.Scope) string { return For(cx).HistogramBlacks() }
+
+// HistogramBlacks is the package's HistogramBlacks in the language of msgs.
+func (msgs Messages) HistogramBlacks() string { return msgs.text(textHistogramBlacks) }
+
+// HistogramShadows says "Shadows"
+// in the language the app shows under cx.
+func HistogramShadows(cx *core.Scope) string { return For(cx).HistogramShadows() }
+
+// HistogramShadows is the package's HistogramShadows in the language of msgs.
+func (msgs Messages) HistogramShadows() string { return msgs.text(textHistogramShadows) }
+
+// HistogramExposure says "Exposure"
+// in the language the app shows under cx.
+func HistogramExposure(cx *core.Scope) string { return For(cx).HistogramExposure() }
+
+// HistogramExposure is the package's HistogramExposure in the language of msgs.
+func (msgs Messages) HistogramExposure() string { return msgs.text(textHistogramExposure) }
+
+// HistogramHighlights says "Highlights"
+// in the language the app shows under cx.
+func HistogramHighlights(cx *core.Scope) string { return For(cx).HistogramHighlights() }
+
+// HistogramHighlights is the package's HistogramHighlights in the language of msgs.
+func (msgs Messages) HistogramHighlights() string { return msgs.text(textHistogramHighlights) }
+
+// HistogramWhites says "Whites"
+// in the language the app shows under cx.
+func HistogramWhites(cx *core.Scope) string { return For(cx).HistogramWhites() }
+
+// HistogramWhites is the package's HistogramWhites in the language of msgs.
+func (msgs Messages) HistogramWhites() string { return msgs.text(textHistogramWhites) }
+
+// HistogramShadowClipping says "Show Shadow Clipping"
+// in the language the app shows under cx.
+func HistogramShadowClipping(cx *core.Scope) string { return For(cx).HistogramShadowClipping() }
+
+// HistogramShadowClipping is the package's HistogramShadowClipping in the language of msgs.
+func (msgs Messages) HistogramShadowClipping() string { return msgs.text(textHistogramShadowClipping) }
+
+// HistogramHighlightClipping says "Show Highlight Clipping"
+// in the language the app shows under cx.
+func HistogramHighlightClipping(cx *core.Scope) string { return For(cx).HistogramHighlightClipping() }
+
+// HistogramHighlightClipping is the package's HistogramHighlightClipping in the language of msgs.
+func (msgs Messages) HistogramHighlightClipping() string {
+	return msgs.text(textHistogramHighlightClipping)
+}
+
+// HistogramClippedDetail says "{label} ({pct}% clipped)"
+// in the language the app shows under cx.
+func HistogramClippedDetail(cx *core.Scope, label string, pct string) string {
+	return For(cx).HistogramClippedDetail(label, pct)
+}
+
+// HistogramClippedDetail is the package's HistogramClippedDetail in the language of msgs.
+func (msgs Messages) HistogramClippedDetail(label string, pct string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HistogramClippedDetail(label, pct))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HistogramClippedDetail; f != nil {
+			return f(label, pct)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(label) + " (" + msgs.arg(pct) + "% clipped)"
+		}
+	}
+}
+
+// HistogramLoading says "Analyzing…"
+// in the language the app shows under cx.
+func HistogramLoading(cx *core.Scope) string { return For(cx).HistogramLoading() }
+
+// HistogramLoading is the package's HistogramLoading in the language of msgs.
+func (msgs Messages) HistogramLoading() string { return msgs.text(textHistogramLoading) }
+
+// HistogramUnavailable says "Unavailable"
+// in the language the app shows under cx.
+func HistogramUnavailable(cx *core.Scope) string { return For(cx).HistogramUnavailable() }
+
+// HistogramUnavailable is the package's HistogramUnavailable in the language of msgs.
+func (msgs Messages) HistogramUnavailable() string { return msgs.text(textHistogramUnavailable) }
+
+// HistogramISO says "ISO {iso}"
+// in the language the app shows under cx.
+func HistogramISO(cx *core.Scope, iso string) string { return For(cx).HistogramISO(iso) }
+
+// HistogramISO is the package's HistogramISO in the language of msgs.
+func (msgs Messages) HistogramISO(iso string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HistogramISO(iso))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HistogramISO; f != nil {
+			return f(iso)
+		}
+		switch lang {
+		case "", "en":
+			return "ISO " + msgs.arg(iso)
+		}
+	}
+}
+
+// HistogramLevelPct says "{pct}%"
+// in the language the app shows under cx.
+func HistogramLevelPct(cx *core.Scope, pct string) string { return For(cx).HistogramLevelPct(pct) }
+
+// HistogramLevelPct is the package's HistogramLevelPct in the language of msgs.
+func (msgs Messages) HistogramLevelPct(pct string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HistogramLevelPct(pct))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HistogramLevelPct; f != nil {
+			return f(pct)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(pct) + "%"
+		}
+	}
+}
+
+// HistogramChannelR says "R"
+// in the language the app shows under cx.
+func HistogramChannelR(cx *core.Scope) string { return For(cx).HistogramChannelR() }
+
+// HistogramChannelR is the package's HistogramChannelR in the language of msgs.
+func (msgs Messages) HistogramChannelR() string { return msgs.text(textHistogramChannelR) }
+
+// HistogramChannelG says "G"
+// in the language the app shows under cx.
+func HistogramChannelG(cx *core.Scope) string { return For(cx).HistogramChannelG() }
+
+// HistogramChannelG is the package's HistogramChannelG in the language of msgs.
+func (msgs Messages) HistogramChannelG() string { return msgs.text(textHistogramChannelG) }
+
+// HistogramChannelB says "B"
+// in the language the app shows under cx.
+func HistogramChannelB(cx *core.Scope) string { return For(cx).HistogramChannelB() }
+
+// HistogramChannelB is the package's HistogramChannelB in the language of msgs.
+func (msgs Messages) HistogramChannelB() string { return msgs.text(textHistogramChannelB) }
+
+// HistogramChannelPct says "{pct}%"
+// in the language the app shows under cx.
+func HistogramChannelPct(cx *core.Scope, pct string) string { return For(cx).HistogramChannelPct(pct) }
+
+// HistogramChannelPct is the package's HistogramChannelPct in the language of msgs.
+func (msgs Messages) HistogramChannelPct(pct string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HistogramChannelPct(pct))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HistogramChannelPct; f != nil {
+			return f(pct)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(pct) + "%"
+		}
+	}
+}
 
 // InspectorLensEnable says "Enable Profile Corrections"
 // in the language the app shows under cx.

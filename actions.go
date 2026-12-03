@@ -110,6 +110,7 @@ func (v *viewer) removed(path string) {
 	}
 	delete(v.sizes, path)
 	delete(v.turns, path)
+	v.removeHistogram(path)
 	v.cx.Batch(func() {
 		v.changes.Update(func(n uint64) uint64 { return n + 1 })
 		v.zoom.Set(viewport.View{})
@@ -157,6 +158,7 @@ func (v *viewer) copyPhoto() {
 func (v *viewer) clearCache() {
 	v.src.clear()
 	v.clearRaw()
+	v.clearHistogram()
 	v.cacheStatsGen++
 	v.cacheStats.Set(thumbcache.Stats{})
 	v.cacheStatsLoaded.Set(true)
@@ -189,6 +191,7 @@ func (v *viewer) bindActionKeys() {
 		"【":             func() { v.rotate(-1) },
 		"】":             func() { v.rotate(1) },
 		"f":             v.toggleFullScreen,
+		"j":             v.toggleClipping,
 		"p":             v.toggleRawStyle,
 		"r":             v.togglePairFileFromKey,
 		"escape":        v.escape,

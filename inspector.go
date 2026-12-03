@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/histogram"
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/locales"
@@ -111,6 +112,18 @@ func (v *viewer) setSectionExpanded(id string, open bool) {
 	if !open && id == inspectorSectionBasic && v.rawStyleMenuOpen.GetUntracked() {
 		v.rawStyleMenuOpen.Set(false)
 	}
+	if !open && id == inspectorSectionHistogram {
+		v.clearStageProbe()
+		if v.histHoverZone != nil {
+			v.histHoverZone.Set(histogram.ZoneNone)
+		}
+		if v.histHoverBin != nil {
+			v.histHoverBin.Set(-1)
+		}
+		if v.histClipHover != nil {
+			v.histClipHover.Set(histClipHoverNone)
+		}
+	}
 	if v.inspectorSectionSaved == nil {
 		v.inspectorSectionSaved = map[string]bool{}
 	}
@@ -129,8 +142,14 @@ func (v *viewer) toggleInspector() {
 		return
 	}
 	next := !core.Untracked(v.cx, v.infoShown.Get)
-	if !next && v.rawStyleMenuOpen.GetUntracked() {
-		v.rawStyleMenuOpen.Set(false)
+	if !next {
+		if v.rawStyleMenuOpen.GetUntracked() {
+			v.rawStyleMenuOpen.Set(false)
+		}
+		v.clearStageProbe()
+		if v.histClipHover != nil {
+			v.histClipHover.Set(histClipHoverNone)
+		}
 	}
 	_ = v.infoShown.Set(next)
 }
@@ -198,6 +217,13 @@ func (v *viewer) toggleRawStyle() {
 // the right sidebar.
 func (v *viewer) inspectorSections() []inspectorSection {
 	return []inspectorSection{
+		{
+			id:              inspectorSectionHistogram,
+			title:           locales.InspectorHistogram,
+			icon:            icons.Histogram,
+			defaultExpanded: true,
+			body:            v.histogramSectionBody,
+		},
 		{
 			id:              inspectorSectionBasic,
 			title:           locales.InspectorBasicAdjustment,

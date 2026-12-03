@@ -11,7 +11,7 @@ native views and one Go code base builds every target.
 | Phase | What it is |
 | --- | --- |
 | v1 | The everyday viewer below, polished on macOS. |
-| v2 | Culling for photographers: full RAW decoding, star ratings and pick/reject flags, two photos side by side with zoom kept in sync, a histogram. Planned in GitHub Issues, not in v1. |
+| v2 | Culling for photographers: star ratings and pick/reject flags, two photos side by side with zoom kept in sync. Planned in GitHub Issues, not in v1. |
 
 ## Platforms
 
@@ -150,6 +150,18 @@ matching the left Folders sidebar). Its top header shows the current photo's fil
 pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
 sections whose open/closed states persist between runs:
 
+- **Histogram**: Lightroom-style RGB + luminance histogram at the top of the right sidebar,
+  computed lazily only while visible (or while clipping warnings are active) from a color-managed
+  sRGB sample or directly from the developed RAW frame (recomputing live when switching RAW
+  profiles or toggling Lens Correction). Draws additive 7-color RGB overlap curves (Red, Green,
+  Blue, Yellow, Magenta, Cyan, neutral overlap) over a soft luminance silhouette across five tonal
+  zones (**Blacks**, **Shadows**, **Exposure**, **Highlights**, **Whites**). Corner shadow and
+  highlight clipping indicator triangles light up in the clipped channel color(s) (or white when
+  all three channels clip); clicking either triangle or pressing `J` (also `View > Show Clipping`)
+  toggles blue shadow / red highlight clipping overlays on the photo stage (hovering a triangle
+  temporarily previews its overlay). The strip beneath the graph displays the camera exposure
+  summary (`ISO`, focal length, aperture, shutter speed) at rest, live `R G B` percentages when
+  hovering the photo, and the hovered tonal zone and level when hovering the graph.
 - **Basic Adjustment** (`P` opens and expands): extensible photo adjustment controls, starting with
   a **Profile** dropdown on RAW photos grouped by source (`Built-in`, `Adobe Raw`, `Camera
   Matching`, `Custom`) that re-renders the current RAW on GPU in place and remembers the choice per
@@ -224,9 +236,9 @@ only as they scroll into view.
 - **Lens profiles**: shows whether the optional Lensfun fallback database is installed (with lens
   count and database date) alongside **Download** / **Update** / **Remove** controls. Nothing is
   bundled or fetched until the user asks.
-- View toggles (**Folders Sidebar**, **Inspector**, **All Photos**, **Filmstrip**, **Keep Toolbar
-  Visible**, **Group RAW + JPEG**, and **Default in Pair**) live in the **View** menu bar rather
-  than in Settings.
+- View toggles (**Folders Sidebar**, **Inspector**, **All Photos**, **Filmstrip**, **Show
+  Clipping**, **Keep Toolbar Visible**, **Group RAW + JPEG**, and **Default in Pair**) live in the
+  **View** menu bar rather than in Settings.
 
 ### Updates
 
