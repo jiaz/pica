@@ -520,13 +520,16 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 		}),
 	)
 	app.WaitUntil(3*time.Second, func() bool {
-		return app.Exists("id:toolbar-pair") && app.Exists("id:info-name") && app.Exists("id:inspector-switch-raw")
+		return app.Exists("id:toolbar-pair") && app.Exists("id:info-name")
 	})
 	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
 		t.Fatalf("initial toolbar-pair-text = %q, want JPEG", got)
 	}
 	if app.Exists("id:toolbar-profile") || app.Exists("id:toolbar-info") {
 		t.Fatal("toolbar-profile and toolbar-info should not appear in floating toolbar")
+	}
+	if app.Exists("id:basic-profile-row") {
+		t.Fatal("Profile option should not appear while viewing paired JPEG")
 	}
 
 	// Open the floating pair menu and capture it.
@@ -535,25 +538,24 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("pair-menu-open")
 
-	// Select RAW from the floating menu: RAW Style profiles populate in the right sidebar.
+	// Select RAW from the floating menu: Profile dropdown populates in Basic Adjustment.
 	app.Press("id:pair-option-raw")
-	app.WaitFor("id:profile:RAWmakase Color", 3*time.Second)
+	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
-			app.Find("id:inspector-section-summary:raw-style").Text == "RAWmakase Color" &&
+			app.Find("id:basic-profile-value").Text == "RAWmakase Color" &&
 			app.Find("id:info-name").Text == "DSC0001.ARW" &&
 			!app.Exists("id:message")
 	})
 	app.Settle()
 	app.Screenshot("pair-switched-raw")
 
-	// Press R to toggle back to JPEG: RAW Style shows non-RAW state with Switch to RAW button.
+	// Press R to toggle back to JPEG: Profile option hides cleanly.
 	app.Key("r")
-	app.WaitFor("id:inspector-switch-raw", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "JPEG" &&
 			app.Find("id:info-name").Text == "DSC0001.JPG" &&
-			!app.Exists("id:profile:RAWmakase Color")
+			!app.Exists("id:basic-profile-row")
 	})
 
 	// Open Settings and verify the Default in pair row is visible and interactive.
@@ -563,7 +565,7 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	settings.Settle()
 	settings.Screenshot("pair-settings")
 	settings.Press("id:settings-pair-prefer-raw")
-	app.WaitFor("id:profile:RAWmakase Color", 3*time.Second)
+	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
 	})

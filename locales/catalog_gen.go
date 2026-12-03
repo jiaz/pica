@@ -146,7 +146,8 @@ const (
 	textToolbarMore
 	textToolbarPair
 	textToolbarFit
-	textInspectorRawStyle
+	textInspectorBasicAdjustment
+	textInspectorProfile
 	textInspectorInfo
 	textInspectorProfileBuiltin
 	textInspectorProfileAdobe
@@ -154,7 +155,6 @@ const (
 	textInspectorProfileCustom
 	textInspectorRawLoading
 	textInspectorRawUnavailable
-	textInspectorRawOnlyHint
 	textInfoFile
 	textInfoFolder
 	textInfoSize
@@ -303,7 +303,8 @@ var keyOfText = [numTexts]string{
 	"toolbarMore",
 	"toolbarPair",
 	"toolbarFit",
-	"inspectorRawStyle",
+	"inspectorBasicAdjustment",
+	"inspectorProfile",
 	"inspectorInfo",
 	"inspectorProfileBuiltin",
 	"inspectorProfileAdobe",
@@ -311,7 +312,6 @@ var keyOfText = [numTexts]string{
 	"inspectorProfileCustom",
 	"inspectorRawLoading",
 	"inspectorRawUnavailable",
-	"inspectorRawOnlyHint",
 	"infoFile",
 	"infoFolder",
 	"infoSize",
@@ -458,15 +458,15 @@ var textsEn = i18n.NewTexts(""+
 	"Photo Actions"+
 	"Switch RAW / JPEG"+
 	"Fit"+
-	"RAW Style"+
+	"Basic Adjustment"+
+	"Profile"+
 	"Info"+
 	"BUILT-IN"+
 	"ADOBE RAW"+
 	"CAMERA MATCHING"+
 	"CUSTOM"+
-	"Loading RAW profiles…"+
-	"RAW profiles unavailable."+
-	"Available for RAW photos."+
+	"Loading…"+
+	"Unavailable"+
 	"FILE"+
 	"Folder"+
 	"Size"+
@@ -543,7 +543,7 @@ var textsEn = i18n.NewTexts(""+
 	"Filmstrip"+
 	"Show thumbnail strip along the bottom"+
 	"Inspector sidebar"+
-	"Show RAW style and photo info on the right"+
+	"Show basic adjustments and photo info on the right"+
 	"Group RAW + JPEG"+
 	"Show matching RAW and JPEG/HEIF pairs as one photo"+
 	"Default in pair"+
@@ -610,15 +610,15 @@ var textsEn = i18n.NewTexts(""+
 		13,
 		17,
 		3,
-		9,
+		16,
+		7,
 		4,
 		8,
 		9,
 		15,
 		6,
-		23,
-		25,
-		25,
+		10,
+		11,
 		4,
 		6,
 		4,
@@ -695,7 +695,7 @@ var textsEn = i18n.NewTexts(""+
 		9,
 		37,
 		17,
-		42,
+		50,
 		16,
 		50,
 		15,
@@ -1362,12 +1362,21 @@ func (msgs Messages) ToolbarShortcut(label string, key string) string {
 	}
 }
 
-// InspectorRawStyle says "RAW Style"
+// InspectorBasicAdjustment says "Basic Adjustment"
 // in the language the app shows under cx.
-func InspectorRawStyle(cx *core.Scope) string { return For(cx).InspectorRawStyle() }
+func InspectorBasicAdjustment(cx *core.Scope) string { return For(cx).InspectorBasicAdjustment() }
 
-// InspectorRawStyle is the package's InspectorRawStyle in the language of msgs.
-func (msgs Messages) InspectorRawStyle() string { return msgs.text(textInspectorRawStyle) }
+// InspectorBasicAdjustment is the package's InspectorBasicAdjustment in the language of msgs.
+func (msgs Messages) InspectorBasicAdjustment() string {
+	return msgs.text(textInspectorBasicAdjustment)
+}
+
+// InspectorProfile says "Profile"
+// in the language the app shows under cx.
+func InspectorProfile(cx *core.Scope) string { return For(cx).InspectorProfile() }
+
+// InspectorProfile is the package's InspectorProfile in the language of msgs.
+func (msgs Messages) InspectorProfile() string { return msgs.text(textInspectorProfile) }
 
 // InspectorInfo says "Info"
 // in the language the app shows under cx.
@@ -1404,26 +1413,19 @@ func InspectorProfileCustom(cx *core.Scope) string { return For(cx).InspectorPro
 // InspectorProfileCustom is the package's InspectorProfileCustom in the language of msgs.
 func (msgs Messages) InspectorProfileCustom() string { return msgs.text(textInspectorProfileCustom) }
 
-// InspectorRawLoading says "Loading RAW profiles…"
+// InspectorRawLoading says "Loading…"
 // in the language the app shows under cx.
 func InspectorRawLoading(cx *core.Scope) string { return For(cx).InspectorRawLoading() }
 
 // InspectorRawLoading is the package's InspectorRawLoading in the language of msgs.
 func (msgs Messages) InspectorRawLoading() string { return msgs.text(textInspectorRawLoading) }
 
-// InspectorRawUnavailable says "RAW profiles unavailable."
+// InspectorRawUnavailable says "Unavailable"
 // in the language the app shows under cx.
 func InspectorRawUnavailable(cx *core.Scope) string { return For(cx).InspectorRawUnavailable() }
 
 // InspectorRawUnavailable is the package's InspectorRawUnavailable in the language of msgs.
 func (msgs Messages) InspectorRawUnavailable() string { return msgs.text(textInspectorRawUnavailable) }
-
-// InspectorRawOnlyHint says "Available for RAW photos."
-// in the language the app shows under cx.
-func InspectorRawOnlyHint(cx *core.Scope) string { return For(cx).InspectorRawOnlyHint() }
-
-// InspectorRawOnlyHint is the package's InspectorRawOnlyHint in the language of msgs.
-func (msgs Messages) InspectorRawOnlyHint() string { return msgs.text(textInspectorRawOnlyHint) }
 
 // InspectorHeaderSpecs says "{format} · {w} × {h}"
 // in the language the app shows under cx.
@@ -2155,7 +2157,7 @@ func (msgs Messages) SettingsInterfaceInspector() string {
 	return msgs.text(textSettingsInterfaceInspector)
 }
 
-// SettingsInterfaceInspectorDetail says "Show RAW style and photo info on the right"
+// SettingsInterfaceInspectorDetail says "Show basic adjustments and photo info on the right"
 // in the language the app shows under cx.
 func SettingsInterfaceInspectorDetail(cx *core.Scope) string {
 	return For(cx).SettingsInterfaceInspectorDetail()

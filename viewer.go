@@ -136,6 +136,7 @@ type viewer struct {
 	inspectorSectionsPref *core.Persisted[string]
 	inspectorSectionSaved map[string]bool
 	inspectorSectionOpen  map[string]*core.Signal[bool]
+	rawStyleMenuOpen      *core.Signal[bool]
 	stripShown            *core.Persisted[bool]   // the filmstrip, kept between runs
 	sidebarShown          *core.Persisted[bool]   // the folder sidebar, kept between runs
 	groupPairs            *core.Persisted[bool]   // group matching RAW + JPEG/HEIF pairs
@@ -207,6 +208,7 @@ func newViewer(cx *core.Scope) *viewer {
 		cacheGen:  core.NewSignal(cx, uint64(0)),
 
 		infoShown:           core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
+		rawStyleMenuOpen:    core.NewSignal(cx, false),
 		stripShown:          core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
 		sidebarShown:        core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
 		groupPairs:          core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),

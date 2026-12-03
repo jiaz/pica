@@ -57,15 +57,15 @@ toolbarFit: Fit
 toolbarPercent: "{percent}%"
 toolbarShortcut: "{label}  {key}"
 
-inspectorRawStyle: RAW Style
+inspectorBasicAdjustment: Basic Adjustment
+inspectorProfile: Profile
 inspectorInfo: Info
 inspectorProfileBuiltin: BUILT-IN
 inspectorProfileAdobe: ADOBE RAW
 inspectorProfileCamera: CAMERA MATCHING
 inspectorProfileCustom: CUSTOM
-inspectorRawLoading: Loading RAW profiles…
-inspectorRawUnavailable: RAW profiles unavailable.
-inspectorRawOnlyHint: Available for RAW photos.
+inspectorRawLoading: Loading…
+inspectorRawUnavailable: Unavailable
 inspectorHeaderSpecs: "{format} · {w} × {h}"
 infoFile: FILE
 infoFolder: Folder
@@ -152,7 +152,7 @@ settingsInterfaceToolbarDetail: Keep floating controls visible instead of fading
 settingsInterfaceFilmstrip: Filmstrip
 settingsInterfaceFilmstripDetail: Show thumbnail strip along the bottom
 settingsInterfaceInspector: Inspector sidebar
-settingsInterfaceInspectorDetail: Show RAW style and photo info on the right
+settingsInterfaceInspectorDetail: Show basic adjustments and photo info on the right
 settingsInterfaceGroupPairs: Group RAW + JPEG
 settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
 settingsInterfacePairPrefer: Default in pair
