@@ -329,14 +329,14 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 		t.Fatalf("Windows titlebar nav-position = %q, want 1 / 2", got)
 	}
 
-	// Info panel sits below the title bar with standard 16pt top padding.
+	// Right inspector sidebar sits directly below the Windows title bar.
 	win.Key("i")
-	info := win.WaitFor("id:info", time.Second)
-	if y := windowY(info); y != windowsTitleBarHeight {
-		t.Fatalf("Windows info panel top y=%v, want %v", y, windowsTitleBarHeight)
+	rs := win.WaitFor("id:right-sidebar", time.Second)
+	if y := windowY(rs); y != windowsTitleBarHeight {
+		t.Fatalf("Windows right-sidebar top y=%v, want %v", y, windowsTitleBarHeight)
 	}
-	if nameY := windowY(win.Find("id:info-name")); nameY != windowsTitleBarHeight+16 {
-		t.Fatalf("Windows info-name y=%v, want %v", nameY, windowsTitleBarHeight+16)
+	if nameY := windowY(win.Find("id:info-name")); nameY != windowsTitleBarHeight+10 {
+		t.Fatalf("Windows info-name y=%v, want %v", nameY, windowsTitleBarHeight+10)
 	}
 
 	// Grid view keeps the mode switcher and folder menu in win-titlebar.
@@ -445,9 +445,9 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 		t.Fatalf("macOS sidebar-header height=%v, want %v", macHeader.Frame.Size.Height, titleBarHeight)
 	}
 	mac.Key("i")
-	mac.WaitFor("id:info", time.Second)
-	if nameY := windowY(mac.Find("id:info-name")); nameY != 16 {
-		t.Fatalf("macOS info-name y=%v, want 16", nameY)
+	macRightHeader := mac.WaitFor("id:right-sidebar-header", time.Second)
+	if macRightHeader.Frame.Size.Height != titleBarHeight {
+		t.Fatalf("macOS right-sidebar-header height=%v, want %v", macRightHeader.Frame.Size.Height, titleBarHeight)
 	}
 }
 

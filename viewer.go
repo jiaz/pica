@@ -129,21 +129,24 @@ type viewer struct {
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
-	// infoShown says whether the info panel shows, kept between runs;
-	// details are the photos' read for it, and detailsRead bumps as one
-	// is read.
-	infoShown    *core.Persisted[bool]
-	stripShown   *core.Persisted[bool]   // the filmstrip, kept between runs
-	sidebarShown *core.Persisted[bool]   // the folder sidebar, kept between runs
-	groupPairs   *core.Persisted[bool]   // group matching RAW + JPEG/HEIF pairs
-	pairPrefer   *core.Persisted[string] // default file shown for grouped pairs ("jpeg" or "raw")
-	pairSwapped  map[string]bool         // stems flipped from pairPrefer in the open folder
-	gridShown    *core.Signal[bool]
-	gridWidth    float64
-	gridHeight   float64
-	gridScroll   gridScrollState
-	details      map[string]details
-	detailsRead  *core.Signal[uint64]
+	// infoShown says whether the right inspector sidebar shows, kept between
+	// runs; details are the photos' metadata read for its Info section, and
+	// inspectorSectionsPref remembers each section's expand/collapse state.
+	infoShown             *core.Persisted[bool]
+	inspectorSectionsPref *core.Persisted[string]
+	inspectorSectionSaved map[string]bool
+	inspectorSectionOpen  map[string]*core.Signal[bool]
+	stripShown            *core.Persisted[bool]   // the filmstrip, kept between runs
+	sidebarShown          *core.Persisted[bool]   // the folder sidebar, kept between runs
+	groupPairs            *core.Persisted[bool]   // group matching RAW + JPEG/HEIF pairs
+	pairPrefer            *core.Persisted[string] // default file shown for grouped pairs ("jpeg" or "raw")
+	pairSwapped           map[string]bool         // stems flipped from pairPrefer in the open folder
+	gridShown             *core.Signal[bool]
+	gridWidth             float64
+	gridHeight            float64
+	gridScroll            gridScrollState
+	details               map[string]details
+	detailsRead           *core.Signal[uint64]
 
 	// Folder browsing and startup preferences.
 	neighbors            *core.Signal[folder.Neighbors]
@@ -178,7 +181,6 @@ type viewer struct {
 	navHover        *core.Signal[bool]
 	toolbarMenuOpen *core.Signal[bool]
 	pairMenuOpen    *core.Signal[bool]
-	profileMenuOpen *core.Signal[bool]
 	navMenuOpen     *core.Signal[bool]
 	appMenuOpen     *core.Signal[bool]
 	contextMenuOpen *core.Signal[bool]
@@ -235,7 +237,6 @@ func newViewer(cx *core.Scope) *viewer {
 		navHover:        core.NewSignal(cx, false),
 		toolbarMenuOpen: core.NewSignal(cx, false),
 		pairMenuOpen:    core.NewSignal(cx, false),
-		profileMenuOpen: core.NewSignal(cx, false),
 		navMenuOpen:     core.NewSignal(cx, false),
 		appMenuOpen:     core.NewSignal(cx, false),
 		contextMenuOpen: core.NewSignal(cx, false),
@@ -243,6 +244,7 @@ func newViewer(cx *core.Scope) *viewer {
 		navFocused:      core.NewSignal(cx, false),
 	}
 	v.initRaw()
+	v.initInspector()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelScrubSettle)
 	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
@@ -944,20 +946,19 @@ func (v *viewer) view() core.Node {
 			core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
 				core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
 				core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
-						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-							v.stageContextMenu(v.cx, v.stageView()),
-							v.topScrim(v.cx),
-							core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
-						}},
-						core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.info},
+					core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+						v.stageContextMenu(v.cx, v.stageView()),
+						v.topScrim(v.cx),
+						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
 					}},
 					core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
 					core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoShown.Get() }, Then: v.closedRightSidebarToggle},
 				}},
+				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.rightSidebar},
 			}},
 			v.settingsDialog(v.cx),
 			v.releaseNotesDialog(v.cx),

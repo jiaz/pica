@@ -188,7 +188,7 @@ func (v *viewer) bindActionKeys() {
 		"【":             func() { v.rotate(-1) },
 		"】":             func() { v.rotate(1) },
 		"f":             v.toggleFullScreen,
-		"p":             v.toggleProfileMenu,
+		"p":             v.toggleRawStyle,
 		"r":             v.togglePairFileFromKey,
 		"escape":        v.escape,
 		"mod+backspace": v.trash,
@@ -285,7 +285,7 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 	}
 	items = append(items,
 		desktop.MenuItem{Separator: true},
-		desktop.MenuItem{Label: tr.MenuShowInfo(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), OnSelect: v.toggleInfo},
+		desktop.MenuItem{Label: tr.MenuInspector(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), Disabled: none, OnSelect: v.toggleInspector},
 		desktop.MenuItem{Label: v.revealLabel(tr), Disabled: none, OnSelect: v.reveal},
 		desktop.MenuItem{Label: tr.MenuTrash(), Shortcut: "mod+backspace", Disabled: none, OnSelect: v.trash},
 	)

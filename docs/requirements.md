@@ -53,10 +53,11 @@ color management for free.
      Camera Raw `Adobe Raw` and `Camera Matching` profiles when installed). Background thumbnail
      workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
-     full-resolution dimensions. When a RAW has multiple profiles, a Profile picker appears in the
-     floating photo toolbar (also `P` and `Photo > RAW Profile`) and re-renders directly on GPU
-     from the cached decode; the selected profile is remembered per camera model across runs and
-     used by directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
+     full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **RAW Style**
+     section (also `P` and `Photo > RAW Profile`) lists them grouped by source (`Built-in`,
+     `Adobe Raw`, `Camera Matching`, `Custom`) for one-click GPU re-rendering from the cached
+     decode; the selected profile is remembered per camera model across runs and used by
+     directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
      a bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
      (promoting an in-flight prefetch if the user steps onto it) so stepping forward and back is
      often instant.
@@ -135,17 +136,28 @@ color management for free.
   data, so Finder pastes a copy and other apps paste the picture; elsewhere JPEG, PNG, GIF and WebP
   as an image.
 
-### Info panel
+### Right sidebar (Inspector)
 
-`I` shows and hides a side panel with what the file says about itself:
+`I` (or Command+`I`, or the circular glass toggle button at the top-right—floating beside the stage
+when closed and anchored in the exact same spot inside the sidebar header when open) shows and hides
+a full-height, Lightroom-style extensible right sidebar (`280 pt`, using macOS sidebar vibrancy
+matching the left Folders sidebar). Its top header shows the current photo's filename, format, and
+pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
+sections whose open/closed states persist between runs:
 
-- File: name, folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
-  enabled), color profile (the embedded ICC profile's name, or the color space a HEIC, AVIF or PNG
-  names).
-- Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
-  flash.
-- When: date taken (with its time zone when the file has one).
-- Where: GPS coordinates when present.
+- **RAW Style** (`P` opens and expands): grouped one-click camera profile selector (`Built-in`,
+  `Adobe Raw`, `Camera Matching`, `Custom`) with an active profile readout in the section header
+  that re-renders the current RAW on GPU in place and remembers the choice per camera model. On
+  non-RAW photos it shows a quiet note (with a one-click **Switch to RAW** button when viewing a
+  grouped RAW + JPEG pair).
+- **Info**: what the file says about itself:
+  - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
+    enabled), RAW profile, color profile (the embedded ICC profile's name, or the color space a
+    HEIC, AVIF or PNG names).
+  - Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
+    flash.
+  - When: date taken (with its time zone when the file has one).
+  - Where: GPS coordinates when present.
 
 ### Filmstrip
 
@@ -193,9 +205,9 @@ only as they scroll into view.
   are unavailable).
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
-- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, Info panel,
-  and Group RAW + JPEG (plus a **Default in pair** `JPEG` / `RAW` selector shown when grouping is
-  enabled).
+- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, Inspector
+  sidebar, and Group RAW + JPEG (plus a **Default in pair** `JPEG` / `RAW` selector shown when
+  grouping is enabled).
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
@@ -227,15 +239,15 @@ into two floating glass pills plus matching menus:
   switcher (`G`) and a folder and position button (`Folder · 3 / 24` in photo view,
   `Folder · 24 photos` in grid view) that opens a Navigation & View menu (Parent Folder,
   Previous/Next Folder, Sibling Folders, Subfolders, Single Photo, All Photos, Folders Sidebar,
-  Filmstrip, Show Info, Full Screen, Keep Toolbar Visible, First/Last Photo, Open, Open Folder,
+  Inspector, Filmstrip, Full Screen, Keep Toolbar Visible, First/Last Photo, Open, Open Folder,
   Settings).
 - **Bottom photo toolbar**: centered near the bottom of the photo stage (centered under the photo
-  when the info panel is open, and above the filmstrip when it is open). It holds previous/next
+  when either sidebar is open, and above the filmstrip when it is open). It holds previous/next
   navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, a paired RAW ↔ JPEG/HEIF
-  switcher menu (`R`) when viewing a grouped pair, a RAW Profile picker (`P`) when a RAW exposes
-  multiple profiles, quick toggles for filmstrip and info, and a photo actions menu (`•••`) with
-  Copy, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow windows fold rotate into
-  `•••` so the bar never overflows.
+  switcher menu (`R`) when viewing a grouped pair, a quick toggle for the filmstrip, and a photo
+  actions menu (`•••`) with Copy, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
+  windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
+  the right Inspector sidebar rather than the floating bottom bar.
 - Tooltips on buttons and rows in the menus show their keyboard shortcuts.
 - In single-photo view, both floating pills fade in together on pointer movement over the stage and
   fade out after 2 seconds of stillness (leaving zero timers running while idle), stay visible

@@ -134,15 +134,11 @@ func (v *viewer) topDragBar(cx *core.Scope) core.Node {
 		OnMouseLeave: v.stageMouseLeave,
 		OnFileDrop:   v.handleFileDrop,
 		StyleFunc: func() core.Style {
-			var right core.Points
-			if v.infoShown.Get() && v.current() != "" && !v.gridShown.Get() {
-				right = infoWidth
-			}
 			return core.Style{
 				Position: core.Absolute,
 				Top:      core.Pt(0),
 				Left:     core.Pt(0),
-				Right:    core.Pt(right),
+				Right:    core.Pt(0),
 				Height:   core.Pt(titleBarTop(cx)),
 			}
 		},

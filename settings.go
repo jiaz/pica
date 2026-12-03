@@ -471,11 +471,11 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				},
 			},
 			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceInfo(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceInfoDetail(cx) },
+				TitleFunc:  func() string { return locales.SettingsInterfaceInspector(cx) },
+				DetailFunc: func() string { return locales.SettingsInterfaceInspectorDetail(cx) },
 				Control: ui.Switch{
 					TestID:    "settings-switch-info",
-					LabelFunc: func() string { return locales.SettingsInterfaceInfo(cx) },
+					LabelFunc: func() string { return locales.SettingsInterfaceInspector(cx) },
 					Checked:   v.infoShown.Get,
 					OnChange:  func(on bool) { _ = v.infoShown.Set(on) },
 				},

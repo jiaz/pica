@@ -401,23 +401,22 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	app.DropFiles("id:stage", fileURL(aPath))
 	shown(t, app, "a.arw")
 
-	// Wait for Stage 1 RAW render and verify profile picker & Info panel show default profile.
-	app.WaitFor("id:toolbar-profile", 2*time.Second)
-	app.Key("i")
-	app.WaitFor("id:info", time.Second)
+	// Press 'p' to open the right sidebar's RAW Style section and pick "Camera FL".
+	// Floating toolbar must not show a profile button.
+	app.Key("p")
+	app.WaitFor("id:right-sidebar", time.Second)
+	if app.Exists("id:toolbar-profile") || app.Exists("id:toolbar-info") {
+		t.Fatal("floating toolbar must not render removed RAW profile or info buttons")
+	}
+	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		return strings.Contains(strings.Join(app.Texts(), "\n"), "RAWmakase Color")
 	})
-
-	// Press 'p' to open the RAW Profile menu and pick "Camera FL".
-	app.Key("p")
-	app.WaitFor("id:profile:Camera FL", time.Second)
 	app.Press("id:profile:Camera FL")
 
 	// Current photo immediately re-renders with Camera FL and updates UI.
 	app.WaitUntil(2*time.Second, func() bool {
-		txt := strings.Join(app.Texts(), "\n")
-		return strings.Contains(txt, "Camera FL")
+		return app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
 	})
 
 	// Stepping to b.arw (same camera) renders with the remembered Camera FL profile.
@@ -433,12 +432,13 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 		return false
 	})
 
-	// Stepping to non-RAW c.png hides the RAW profile picker.
+	// Stepping to non-RAW c.png shows the non-RAW hint instead of profile buttons.
 	app.Key("right")
 	shown(t, app, "c.png")
-	app.WaitUntil(2*time.Second, func() bool {
-		return !app.Exists("id:toolbar-profile")
-	})
+	app.WaitFor("id:raw-style-empty", 2*time.Second)
+	if app.Exists("id:profile:Camera FL") {
+		t.Fatal("RAW profile options should not show on non-RAW photo")
+	}
 }
 
 func TestPairSwitchToRawShowsRawProfilePickerAndInfo(t *testing.T) {
@@ -489,42 +489,44 @@ func TestPairSwitchToRawShowsRawProfilePickerAndInfo(t *testing.T) {
 	app.DropFiles("id:stage", fileURL(jpgPath))
 	shown(t, app, "DSC0001.JPG")
 	app.WaitFor("id:toolbar-pair", 2*time.Second)
-	if app.Exists("id:toolbar-profile") {
-		t.Fatal("toolbar-profile should not show while viewing paired JPEG")
+	app.WaitFor("id:right-sidebar", time.Second)
+	if app.Exists("id:toolbar-profile") || app.Exists("id:toolbar-info") {
+		t.Fatal("toolbar-profile and toolbar-info must not mount in floating toolbar")
 	}
+	app.WaitFor("id:inspector-switch-raw", time.Second)
 
-	// Switch to RAW via floating pair menu: Stage 1 RAW develops and RAW Profile picker appears alongside pair menu.
+	// Switch to RAW via floating pair menu: Stage 1 RAW develops and RAW Style
+	// profiles appear in the right sidebar.
 	app.Press("id:toolbar-pair")
 	app.WaitFor("id:pair-option-raw", time.Second)
 	app.Press("id:pair-option-raw")
-	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	app.WaitFor("id:profile:RAWmakase Color", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
-			app.Find("id:toolbar-profile-text").Text == "RAWmakase Color" &&
+			app.Find("id:inspector-section-summary:raw-style").Text == "RAWmakase Color" &&
 			strings.Contains(strings.Join(app.Texts(), "\n"), "RAW profile")
 	})
 
-	// Switch RAW profile via toolbar picker.
-	app.Press("id:toolbar-profile")
-	app.WaitFor("id:profile:Camera FL", time.Second)
+	// Switch RAW profile directly from the right sidebar RAW Style section.
 	app.Press("id:profile:Camera FL")
 	app.WaitUntil(2*time.Second, func() bool {
-		return app.Find("id:toolbar-profile-text").Text == "Camera FL"
+		return app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
 	})
 
-	// Press R to switch back to JPEG: RAW profile picker hides.
+	// Press R to switch back to JPEG: RAW profiles hide and Switch to RAW returns.
 	app.Key("r")
 	shown(t, app, "DSC0001.JPG")
+	app.WaitFor("id:inspector-switch-raw", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
-		return app.Find("id:toolbar-pair-text").Text == "JPEG" && !app.Exists("id:toolbar-profile")
+		return app.Find("id:toolbar-pair-text").Text == "JPEG" && !app.Exists("id:profile:Camera FL")
 	})
 
-	// Press R again to return to RAW (from LRU): RAW profile picker reappears immediately with Camera FL.
-	app.Key("r")
-	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	// Click Switch to RAW inside the RAW Style section: returns to RAW from LRU with Camera FL.
+	app.Press("id:inspector-switch-raw")
+	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
-			app.Find("id:toolbar-profile-text").Text == "Camera FL"
+			app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
 	})
 }
 
@@ -569,20 +571,16 @@ func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
 	}
 	app.DropFiles("id:stage", fileURL(paths[0]))
 	shown(t, app, "a.arw")
-	app.WaitFor("id:toolbar-profile", 2*time.Second)
+	app.Key("p")
+	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 
-	// Open Profile menu by clicking the toolbar trigger button (which focuses it
-	// inside base.Toolbar) and pick "Camera FL".
-	app.Hover("id:stage")
-	app.Press("id:toolbar-profile")
-	app.WaitFor("id:profile:Camera FL", time.Second)
+	// Pick "Camera FL" directly inside the right sidebar's RAW Style section.
 	app.Press("id:profile:Camera FL")
 	app.WaitUntil(2*time.Second, func() bool {
-		return strings.Contains(strings.Join(app.Texts(), "\n"), "Camera FL")
+		return app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
 	})
 
-	// Immediately pressing Right must step to b.arw (not get captured by
-	// base.Toolbar roving focus) and display b.arw visibly.
+	// Immediately pressing Right must step to b.arw and display b.arw visibly.
 	app.Key("right")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Exists("id:photo:b.arw") && app.Find("id:photo:b.arw").Style.Opacity == 1
@@ -659,25 +657,18 @@ func TestRealRawProgressiveOnMac(t *testing.T) {
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
 		app.Screenshot("raw-fit-" + stem)
 		if idx == len(files)-1 {
-			// Verify RAW profile menu opens and switching profile re-renders in place.
-			if app.Exists("id:toolbar-profile") {
-				app.Key("p")
-				app.Settle()
-				time.Sleep(150 * time.Millisecond)
-				app.Settle()
-				app.Screenshot("raw-profile-menu-" + stem)
-				for _, candidate := range []string{"Camera FL", "Camera VV", "Adobe Vivid", "RAWmakase Standard"} {
-					if app.Exists("id:profile:" + candidate) {
-						tSwitch := time.Now()
-						app.Press("id:profile:" + candidate)
-						app.WaitUntil(3*time.Second, func() bool {
-							return strings.Contains(strings.Join(app.Texts(), "\n"), candidate)
-						})
-						t.Logf("switched %s to %q in %v", name, candidate, time.Since(tSwitch).Round(time.Millisecond))
-						app.Settle()
-						app.Screenshot("raw-profile-switched-" + stem)
-						break
-					}
+			// Verify RAW profile switching works directly inside the right sidebar.
+			for _, candidate := range []string{"Camera FL", "Camera VV", "Adobe Vivid", "RAWmakase Standard"} {
+				if app.Exists("id:profile:" + candidate) {
+					tSwitch := time.Now()
+					app.Press("id:profile:" + candidate)
+					app.WaitUntil(3*time.Second, func() bool {
+						return app.Find("id:inspector-section-summary:raw-style").Text == candidate
+					})
+					t.Logf("switched %s to %q in %v", name, candidate, time.Since(tSwitch).Round(time.Millisecond))
+					app.Settle()
+					app.Screenshot("raw-profile-switched-" + stem)
+					break
 				}
 			}
 			// Verify 100% zoom refinement on the last photo (e.g. Sony ARW).

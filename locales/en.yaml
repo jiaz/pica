@@ -32,7 +32,7 @@ menuShowInFinder: Show in Finder
 menuShowInExplorer: Show in Explorer
 menuShowInFolder: Show in Folder
 menuTrash: Move to Trash
-menuShowInfo: Show Info
+menuInspector: Inspector
 menuSinglePhoto: Single Photo
 menuGrid: All Photos
 menuFilmstrip: Filmstrip
@@ -52,12 +52,21 @@ navLabel: Navigation and view
 toolbarLabel: Photo controls
 toolbarMore: Photo Actions
 toolbarPair: Switch RAW / JPEG
-toolbarProfile: RAW Profile
 toolbarPosition: "{current} / {total}"
 toolbarFit: Fit
 toolbarPercent: "{percent}%"
 toolbarShortcut: "{label}  {key}"
 
+inspectorRawStyle: RAW Style
+inspectorInfo: Info
+inspectorProfileBuiltin: BUILT-IN
+inspectorProfileAdobe: ADOBE RAW
+inspectorProfileCamera: CAMERA MATCHING
+inspectorProfileCustom: CUSTOM
+inspectorRawLoading: Loading RAW profiles…
+inspectorRawUnavailable: RAW profiles unavailable.
+inspectorRawOnlyHint: Available for RAW photos.
+inspectorHeaderSpecs: "{format} · {w} × {h}"
 infoFile: FILE
 infoFolder: Folder
 infoSize: Size
@@ -142,8 +151,8 @@ settingsInterfaceToolbar: Keep toolbar visible
 settingsInterfaceToolbarDetail: Keep floating controls visible instead of fading out
 settingsInterfaceFilmstrip: Filmstrip
 settingsInterfaceFilmstripDetail: Show thumbnail strip along the bottom
-settingsInterfaceInfo: Info panel
-settingsInterfaceInfoDetail: Show photo details panel on the right
+settingsInterfaceInspector: Inspector sidebar
+settingsInterfaceInspectorDetail: Show RAW style and photo info on the right
 settingsInterfaceGroupPairs: Group RAW + JPEG
 settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
 settingsInterfacePairPrefer: Default in pair

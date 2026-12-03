@@ -217,7 +217,12 @@ func TestToolbarNavigationZoomRotateAndPanels(t *testing.T) {
 		t.Fatalf("rotation = %v, want 0", r)
 	}
 
-	// Filmstrip & Info panel toggles, checking the pill never overlaps either.
+	// Info and RAW Profile buttons moved to the right sidebar and must not appear in the floating bar.
+	if app.Exists("id:toolbar-info") || app.Exists("id:toolbar-profile") {
+		t.Fatal("toolbar-info and toolbar-profile should be removed from floating toolbar")
+	}
+
+	// Filmstrip & Right sidebar toggles, checking the pill never overlaps either.
 	app.Press("id:toolbar-filmstrip")
 	strip := app.WaitFor("id:filmstrip", time.Second).Frame
 	pill := app.Find("id:toolbar-pill").Frame
@@ -225,14 +230,14 @@ func TestToolbarNavigationZoomRotateAndPanels(t *testing.T) {
 		t.Fatalf("toolbar pill %+v overlaps filmstrip at y=%v", pill, strip.Origin.Y)
 	}
 
-	app.Press("id:toolbar-info")
-	info := app.WaitFor("id:info", time.Second).Frame
+	app.Press("id:right-sidebar-toggle")
+	rs := app.WaitFor("id:right-sidebar", time.Second).Frame
 	pill = app.Find("id:toolbar-pill").Frame
-	if pill.Origin.X+pill.Size.Width > info.Origin.X {
-		t.Fatalf("toolbar pill %+v overlaps info panel at x=%v", pill, info.Origin.X)
+	if pill.Origin.X+pill.Size.Width > rs.Origin.X {
+		t.Fatalf("toolbar pill %+v overlaps right sidebar at x=%v", pill, rs.Origin.X)
 	}
-	app.Press("id:toolbar-info")
-	app.WaitForGone("id:info", time.Second)
+	app.Press("id:right-sidebar-toggle")
+	app.WaitForGone("id:right-sidebar", time.Second)
 	app.Press("id:toolbar-filmstrip")
 	app.WaitForGone("id:filmstrip", time.Second)
 }
@@ -290,8 +295,8 @@ func TestStageContextMenuActions(t *testing.T) {
 	}
 
 	app.RightClick("id:stage")
-	app.Press("role:menuitem Show Info")
-	app.WaitFor("id:info", time.Second)
+	app.Press("role:menuitem Inspector")
+	app.WaitFor("id:right-sidebar", time.Second)
 
 	app.RightClick("id:stage")
 	app.Press("role:menuitem Move to Trash")
@@ -515,13 +520,13 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 		}),
 	)
 	app.WaitUntil(3*time.Second, func() bool {
-		return app.Exists("id:toolbar-pair") && app.Exists("id:info-name")
+		return app.Exists("id:toolbar-pair") && app.Exists("id:info-name") && app.Exists("id:inspector-switch-raw")
 	})
 	if got := app.Find("id:toolbar-pair-text").Text; got != "JPEG" {
 		t.Fatalf("initial toolbar-pair-text = %q, want JPEG", got)
 	}
-	if app.Exists("id:toolbar-profile") {
-		t.Fatal("toolbar-profile should be hidden while viewing paired JPEG")
+	if app.Exists("id:toolbar-profile") || app.Exists("id:toolbar-info") {
+		t.Fatal("toolbar-profile and toolbar-info should not appear in floating toolbar")
 	}
 
 	// Open the floating pair menu and capture it.
@@ -530,24 +535,25 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("pair-menu-open")
 
-	// Select RAW from the floating menu: both RAW pair switcher and RAW Profile picker appear.
+	// Select RAW from the floating menu: RAW Style profiles populate in the right sidebar.
 	app.Press("id:pair-option-raw")
-	app.WaitFor("id:toolbar-profile", 3*time.Second)
+	app.WaitFor("id:profile:RAWmakase Color", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
-			app.Find("id:toolbar-profile-text").Text == "RAWmakase Color" &&
+			app.Find("id:inspector-section-summary:raw-style").Text == "RAWmakase Color" &&
 			app.Find("id:info-name").Text == "DSC0001.ARW" &&
 			!app.Exists("id:message")
 	})
 	app.Settle()
 	app.Screenshot("pair-switched-raw")
 
-	// Press R to toggle back to JPEG: RAW Profile picker hides again.
+	// Press R to toggle back to JPEG: RAW Style shows non-RAW state with Switch to RAW button.
 	app.Key("r")
+	app.WaitFor("id:inspector-switch-raw", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "JPEG" &&
 			app.Find("id:info-name").Text == "DSC0001.JPG" &&
-			!app.Exists("id:toolbar-profile")
+			!app.Exists("id:profile:RAWmakase Color")
 	})
 
 	// Open Settings and verify the Default in pair row is visible and interactive.
@@ -557,7 +563,7 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	settings.Settle()
 	settings.Screenshot("pair-settings")
 	settings.Press("id:settings-pair-prefer-raw")
-	app.WaitFor("id:toolbar-profile", 3*time.Second)
+	app.WaitFor("id:profile:RAWmakase Color", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
 	})

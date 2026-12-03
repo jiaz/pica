@@ -170,6 +170,58 @@ func (v *viewer) winSidebarToggle(cx *core.Scope) core.Node {
 	}
 }
 
+// winRightSidebarToggle is the Fluent right-sidebar toggle button in the
+// Windows title bar.
+func (v *viewer) winRightSidebarToggle(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	tints := ui.TintsOf(cx)
+	ink := func() core.Color {
+		if v.infoShown.Get() {
+			return colors.Accent()
+		}
+		return colors.Text()
+	}
+	return ui.Tooltip{
+		Placement: core.PlaceBottom,
+		TextFunc:  func() string { return shortcutHint(cx, locales.MenuInspector(cx), "i") },
+		Trigger: base.Toggle{
+			TestID:   "right-sidebar-toggle",
+			Label:    locales.MenuInspector(cx),
+			Pressed:  v.infoShown.Get,
+			OnChange: func(bool) { v.toggleInspector() },
+			Style: core.Style{
+				Width:          core.Pt(32),
+				Height:         core.Pt(winControlHeight),
+				CornerRadius:   winControlRadius,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if v.infoShown.Get() {
+					return core.Style{
+						Background:   tints.Accent(),
+						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
+						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
+						FocusVisible: ui.FocusRing(cx, -2),
+					}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.infoShown.Get() {
+					return icons.PanelRightFill()
+				}
+				return icons.PanelRight()
+			}, 15, ink)},
+		},
+	}
+}
+
 // winModeSegment is one half of the Windows title bar's Single Photo / All
 // Photos segmented switcher.
 func winModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, active func() bool, onPress func()) core.Node {
@@ -436,6 +488,16 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			leftControls,
 			titleArea,
+			core.Show{
+				When: func() bool { return v.current() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+						Style:    core.Style{Margin: core.Edges{Right: 6}, FlexShrink: core.NoShrink},
+						Children: []core.Node{v.winRightSidebarToggle(cx)},
+					}
+				},
+			},
 			core.Show{When: func() bool { return simulatingWindows(cx) }, Then: v.winCaptionButtons},
 		},
 	}
@@ -816,6 +878,52 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 		},
 	}
 
+	inspectorInk := func() core.Color {
+		if v.infoShown.Get() {
+			return colors.Accent()
+		}
+		return colors.Text()
+	}
+	rightSidebarToggle := ui.Tooltip{
+		Placement: core.PlaceBottom,
+		TextFunc:  func() string { return shortcutHint(cx, locales.MenuInspector(cx), "i") },
+		Trigger: base.Toggle{
+			TestID:   "right-sidebar-toggle",
+			Label:    locales.MenuInspector(cx),
+			Pressed:  v.infoShown.Get,
+			OnChange: func(bool) { v.toggleInspector() },
+			Style: core.Style{
+				Width:          core.Pt(linuxControlHeight),
+				Height:         core.Pt(linuxControlHeight),
+				CornerRadius:   winControlRadius,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if v.infoShown.Get() {
+					return core.Style{
+						Background:   tints.Accent(),
+						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
+						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
+						FocusVisible: ui.FocusRing(cx, -2),
+					}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{ui.IconOf(func() *core.SVG {
+				if v.infoShown.Get() {
+					return icons.PanelRightFill()
+				}
+				return icons.PanelRight()
+			}, 16, inspectorInk)},
+		},
+	}
+
 	rightControls := core.View{
 		TestID:  "linux-headerbar-right",
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
@@ -826,6 +934,10 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
+			core.Show{
+				When: func() bool { return v.current() != "" },
+				Then: func(*core.Scope) core.Node { return rightSidebarToggle },
+			},
 			menuBtn,
 			windowControls,
 		},
