@@ -108,14 +108,14 @@ color management for free.
 - The two photos on each side of the current one are decoded ahead, so moving to them shows no blank
   frame.
 - Animated pictures play.
-- **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and Settings)
+- **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and context menu)
   collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing either the
-  JPEG/HEIF (default) or the RAW file (configurable via **Default in pair** once grouping is
-  enabled, persisted) so cameras set to RAW+JPEG don't duplicate every frame while stepping,
-  browsing the filmstrip, or viewing the grid. On any grouped pair, a floating pair switcher menu in
-  the bottom photo toolbar (`JPEG` / `HEIC` / `RAW`), the Photo and context menus, and `R` toggle
-  that photo in place between its RAW and JPEG/HEIF files. Trashing the displayed file removes only
-  that file and reveals its unpaired companion.
+  JPEG/HEIF (default) or the RAW file (configurable via **Default in Pair** in the View menu and
+  navigation menu once grouping is enabled, persisted) so cameras set to RAW+JPEG don't duplicate
+  every frame while stepping, browsing the filmstrip, or viewing the grid. On any grouped pair, a
+  floating pair switcher menu in the bottom photo toolbar (`JPEG` / `HEIC` / `RAW`), the Photo and
+  context menus, and `R` toggle that photo in place between its RAW and JPEG/HEIF files. Trashing
+  the displayed file removes only that file and reveals its unpaired companion.
 
 ### Zoom and pan
 
@@ -204,12 +204,12 @@ only as they scroll into view.
   are unavailable).
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
-- **Interface**: live toggles for Folders sidebar, Keep toolbar visible, Filmstrip, Inspector
-  sidebar, and Group RAW + JPEG (plus a **Default in pair** `JPEG` / `RAW` selector shown when
-  grouping is enabled).
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
+- View toggles (**Folders Sidebar**, **Inspector**, **All Photos**, **Filmstrip**, **Keep Toolbar
+  Visible**, **Group RAW + JPEG**, and **Default in Pair**) live in the **View** menu bar rather
+  than in Settings.
 
 ### Updates
 

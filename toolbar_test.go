@@ -558,17 +558,22 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 			!app.Exists("id:basic-profile-row")
 	})
 
-	// Open Settings and verify the Default in pair row is visible and interactive.
-	app.Key("mod+,")
-	settings := app.Surface("title:Settings")
-	settings.WaitFor("id:settings-pair-prefer-row", 2*time.Second)
-	settings.Settle()
-	settings.Screenshot("pair-settings")
-	settings.Press("id:settings-pair-prefer-raw")
+	// Switch Default in Pair to RAW via the View menu bar and verify live update.
+	app.ChooseMenu("View", "Default in Pair", "RAW")
 	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
 	})
+
+	// Open Settings and verify it only contains Startup and Thumbnail cache (no Interface section).
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.WaitFor("id:settings-window", 2*time.Second)
+	if settings.Exists("text:Interface") || settings.Exists("text:Default in pair") {
+		t.Fatal("Settings window should not show moved Interface toggles")
+	}
+	settings.Settle()
+	settings.Screenshot("pair-settings")
 	settings.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool { return len(app.Surfaces()) == 1 })
 }

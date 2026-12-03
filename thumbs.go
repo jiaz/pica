@@ -378,7 +378,7 @@ func (v *viewer) selectedRing(index func() int) core.Style {
 }
 
 // toggleStrip shows or hides the filmstrip, kept between runs.
-func (v *viewer) toggleStrip() { _ = v.stripShown.Set(!v.stripShown.Get()) }
+func (v *viewer) toggleStrip() { _ = v.stripShown.Set(!core.Untracked(v.cx, v.stripShown.Get)) }
 
 // strip is the filmstrip: the folder's photos in a row under the photo,
 // the current one outlined and kept in view.

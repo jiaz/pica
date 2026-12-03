@@ -144,21 +144,6 @@ settingsStartupEmptyDetail: Start with the Open a photo screen
 settingsChooseFolder: Choose…
 settingsUsePictures: Pictures
 settingsDefaultFolderPickerTitle: Choose a default startup folder
-settingsInterfaceSection: Interface
-settingsInterfaceSidebar: Folders sidebar
-settingsInterfaceSidebarDetail: Show the folder browser on the left
-settingsInterfaceToolbar: Keep toolbar visible
-settingsInterfaceToolbarDetail: Keep floating controls visible instead of fading out
-settingsInterfaceFilmstrip: Filmstrip
-settingsInterfaceFilmstripDetail: Show thumbnail strip along the bottom
-settingsInterfaceInspector: Inspector sidebar
-settingsInterfaceInspectorDetail: Show basic adjustments and photo info on the right
-settingsInterfaceGroupPairs: Group RAW + JPEG
-settingsInterfaceGroupPairsDetail: Show matching RAW and JPEG/HEIF pairs as one photo
-settingsInterfacePairPrefer: Default in pair
-settingsInterfacePairPreferDetail: Choose whether grouped pairs open as JPEG/HEIF or RAW
-settingsInterfacePairPreferJpeg: JPEG
-settingsInterfacePairPreferRaw: RAW
 settingsCacheSection: Thumbnail cache
 settingsCacheFooter: Thumbnails are stored locally to speed up browsing large or network folders.
 settingsCacheUsage: Disk usage
