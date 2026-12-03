@@ -158,11 +158,11 @@ func (v *viewer) openSettings() {
 		Key:    "settings",
 		Title:  locales.SettingsTitle(v.cx),
 		Width:  520,
-		Height: 730,
+		Height: 440,
 		Parent: desktop.CurrentWindow(v.cx),
 		Constraints: desktop.WindowConstraints{
 			MinWidth:   460,
-			MinHeight:  440,
+			MinHeight:  380,
 			NoMaximize: true,
 		},
 	}, v.settingsWindow)
@@ -230,7 +230,7 @@ func (v *viewer) chooseStartupFolder(cx *core.Scope) {
 	})
 }
 
-// settingsContent renders the Startup and Interface preference sections,
+// settingsContent renders the Startup and Thumbnail cache preference sections,
 // shared between the standalone Settings window and its modal fallback.
 func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -361,157 +361,6 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
-	curPairPrefer := func() string {
-		return normalizePairPrefer(v.pairPrefer.Get())
-	}
-	pairPreferOption := func(testID, value string, label func() string) core.Node {
-		active := func() bool { return curPairPrefer() == value }
-		return base.Button{
-			TestID:    testID,
-			LabelFunc: label,
-			Selected:  active,
-			OnPress:   func(core.PressEvent) { v.setPairPrefer(value) },
-			Style: core.Style{
-				Height:         core.Pt(24),
-				Padding:        core.Symmetric(0, 10),
-				CornerRadius:   6,
-				BorderCurve:    core.BorderCurveContinuous,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			},
-			StyleFunc: func() core.Style {
-				if active() {
-					return core.Style{
-						Background:   colors.AccentFill(),
-						FocusVisible: ui.FocusRing(cx, -2),
-					}
-				}
-				return core.Style{
-					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
-					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
-				}
-			},
-			Children: []core.Node{
-				core.Text{
-					ContentFunc: label,
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						col := colors.Muted()
-						weight := core.FontWeightNormal
-						if active() {
-							col = colors.OnAccent()
-							weight = core.FontWeightMedium
-						}
-						return core.Style{
-							FontSize:   12,
-							FontWeight: weight,
-							Color:      col,
-						}
-					},
-				},
-			},
-		}
-	}
-	pairPreferControl := core.View{
-		TestID: "settings-pair-prefer",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          2,
-				Padding:      core.All(2),
-				CornerRadius: 8,
-				BorderCurve:  core.BorderCurveContinuous,
-				Background:   ui.Alpha(colors.Text(), 0.06),
-			}
-		},
-		Children: []core.Node{
-			pairPreferOption("settings-pair-prefer-jpeg", pairPreferJPEG, func() string { return locales.SettingsInterfacePairPreferJpeg(cx) }),
-			pairPreferOption("settings-pair-prefer-raw", pairPreferRAW, func() string { return locales.SettingsInterfacePairPreferRaw(cx) }),
-		},
-	}
-
-	interfaceSection := ui.FormSection{
-		TitleFunc: func() string { return locales.SettingsInterfaceSection(cx) },
-		Children: []core.Node{
-			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceSidebar(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceSidebarDetail(cx) },
-				Control: ui.Switch{
-					TestID:    "settings-switch-sidebar",
-					LabelFunc: func() string { return locales.SettingsInterfaceSidebar(cx) },
-					Checked:   v.sidebarShown.Get,
-					OnChange:  func(on bool) { _ = v.sidebarShown.Set(on) },
-				},
-			},
-			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceToolbar(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceToolbarDetail(cx) },
-				Control: ui.Switch{
-					TestID:    "settings-switch-toolbar",
-					LabelFunc: func() string { return locales.SettingsInterfaceToolbar(cx) },
-					Checked:   v.toolbarPinned.Get,
-					OnChange: func(on bool) {
-						_ = v.toolbarPinned.Set(on)
-						if on {
-							v.cancelToolbarHide()
-						}
-					},
-				},
-			},
-			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceFilmstrip(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceFilmstripDetail(cx) },
-				Control: ui.Switch{
-					TestID:    "settings-switch-filmstrip",
-					LabelFunc: func() string { return locales.SettingsInterfaceFilmstrip(cx) },
-					Checked:   v.stripShown.Get,
-					OnChange:  func(on bool) { _ = v.stripShown.Set(on) },
-				},
-			},
-			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceInspector(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceInspectorDetail(cx) },
-				Control: ui.Switch{
-					TestID:    "settings-switch-info",
-					LabelFunc: func() string { return locales.SettingsInterfaceInspector(cx) },
-					Checked:   v.infoShown.Get,
-					OnChange:  func(on bool) { _ = v.infoShown.Set(on) },
-				},
-			},
-			ui.FormRow{
-				TitleFunc:  func() string { return locales.SettingsInterfaceGroupPairs(cx) },
-				DetailFunc: func() string { return locales.SettingsInterfaceGroupPairsDetail(cx) },
-				Control: ui.Switch{
-					TestID:    "settings-switch-group-pairs",
-					LabelFunc: func() string { return locales.SettingsInterfaceGroupPairs(cx) },
-					Checked:   v.groupPairs.Get,
-					OnChange:  v.setGroupPairs,
-				},
-			},
-			// Use core.Each so ui.FormSection attaches and hides the hairline
-			// cleanly as this conditional row appears and disappears.
-			core.Each(
-				func() []bool {
-					if v.groupPairs.Get() {
-						return []bool{true}
-					}
-					return nil
-				},
-				func(bool) string { return "pair-prefer" },
-				func(cx *core.Scope, _ func() bool, _ func() int) core.Node {
-					return ui.FormRow{
-						TestID:     "settings-pair-prefer-row",
-						TitleFunc:  func() string { return locales.SettingsInterfacePairPrefer(cx) },
-						DetailFunc: func() string { return locales.SettingsInterfacePairPreferDetail(cx) },
-						Control:    pairPreferControl,
-					}
-				},
-			),
-		},
-	}
-
 	curLimit := func() int {
 		return normalizeCacheLimitMB(v.cacheLimitMB.Get())
 	}
@@ -610,7 +459,7 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 
 	return core.View{
 		Style:    core.Style{Gap: 18},
-		Children: []core.Node{startupSection, interfaceSection, cacheSection},
+		Children: []core.Node{startupSection, cacheSection},
 	}
 }
 

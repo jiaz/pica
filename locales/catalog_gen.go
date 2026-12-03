@@ -223,21 +223,6 @@ const (
 	textSettingsChooseFolder
 	textSettingsUsePictures
 	textSettingsDefaultFolderPickerTitle
-	textSettingsInterfaceSection
-	textSettingsInterfaceSidebar
-	textSettingsInterfaceSidebarDetail
-	textSettingsInterfaceToolbar
-	textSettingsInterfaceToolbarDetail
-	textSettingsInterfaceFilmstrip
-	textSettingsInterfaceFilmstripDetail
-	textSettingsInterfaceInspector
-	textSettingsInterfaceInspectorDetail
-	textSettingsInterfaceGroupPairs
-	textSettingsInterfaceGroupPairsDetail
-	textSettingsInterfacePairPrefer
-	textSettingsInterfacePairPreferDetail
-	textSettingsInterfacePairPreferJpeg
-	textSettingsInterfacePairPreferRaw
 	textSettingsCacheSection
 	textSettingsCacheFooter
 	textSettingsCacheUsage
@@ -380,21 +365,6 @@ var keyOfText = [numTexts]string{
 	"settingsChooseFolder",
 	"settingsUsePictures",
 	"settingsDefaultFolderPickerTitle",
-	"settingsInterfaceSection",
-	"settingsInterfaceSidebar",
-	"settingsInterfaceSidebarDetail",
-	"settingsInterfaceToolbar",
-	"settingsInterfaceToolbarDetail",
-	"settingsInterfaceFilmstrip",
-	"settingsInterfaceFilmstripDetail",
-	"settingsInterfaceInspector",
-	"settingsInterfaceInspectorDetail",
-	"settingsInterfaceGroupPairs",
-	"settingsInterfaceGroupPairsDetail",
-	"settingsInterfacePairPrefer",
-	"settingsInterfacePairPreferDetail",
-	"settingsInterfacePairPreferJpeg",
-	"settingsInterfacePairPreferRaw",
 	"settingsCacheSection",
 	"settingsCacheFooter",
 	"settingsCacheUsage",
@@ -535,21 +505,6 @@ var textsEn = i18n.NewTexts(""+
 	"Choose…"+
 	"Pictures"+
 	"Choose a default startup folder"+
-	"Interface"+
-	"Folders sidebar"+
-	"Show the folder browser on the left"+
-	"Keep toolbar visible"+
-	"Keep floating controls visible instead of fading out"+
-	"Filmstrip"+
-	"Show thumbnail strip along the bottom"+
-	"Inspector sidebar"+
-	"Show basic adjustments and photo info on the right"+
-	"Group RAW + JPEG"+
-	"Show matching RAW and JPEG/HEIF pairs as one photo"+
-	"Default in pair"+
-	"Choose whether grouped pairs open as JPEG/HEIF or RAW"+
-	"JPEG"+
-	"RAW"+
 	"Thumbnail cache"+
 	"Thumbnails are stored locally to speed up browsing large or network folders."+
 	"Disk usage"+
@@ -687,21 +642,6 @@ var textsEn = i18n.NewTexts(""+
 		9,
 		8,
 		31,
-		9,
-		15,
-		35,
-		20,
-		52,
-		9,
-		37,
-		17,
-		50,
-		16,
-		50,
-		15,
-		53,
-		4,
-		3,
 		15,
 		76,
 		10,
@@ -2077,157 +2017,6 @@ func SettingsDefaultFolderPickerTitle(cx *core.Scope) string {
 // SettingsDefaultFolderPickerTitle is the package's SettingsDefaultFolderPickerTitle in the language of msgs.
 func (msgs Messages) SettingsDefaultFolderPickerTitle() string {
 	return msgs.text(textSettingsDefaultFolderPickerTitle)
-}
-
-// SettingsInterfaceSection says "Interface"
-// in the language the app shows under cx.
-func SettingsInterfaceSection(cx *core.Scope) string { return For(cx).SettingsInterfaceSection() }
-
-// SettingsInterfaceSection is the package's SettingsInterfaceSection in the language of msgs.
-func (msgs Messages) SettingsInterfaceSection() string {
-	return msgs.text(textSettingsInterfaceSection)
-}
-
-// SettingsInterfaceSidebar says "Folders sidebar"
-// in the language the app shows under cx.
-func SettingsInterfaceSidebar(cx *core.Scope) string { return For(cx).SettingsInterfaceSidebar() }
-
-// SettingsInterfaceSidebar is the package's SettingsInterfaceSidebar in the language of msgs.
-func (msgs Messages) SettingsInterfaceSidebar() string {
-	return msgs.text(textSettingsInterfaceSidebar)
-}
-
-// SettingsInterfaceSidebarDetail says "Show the folder browser on the left"
-// in the language the app shows under cx.
-func SettingsInterfaceSidebarDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfaceSidebarDetail()
-}
-
-// SettingsInterfaceSidebarDetail is the package's SettingsInterfaceSidebarDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceSidebarDetail() string {
-	return msgs.text(textSettingsInterfaceSidebarDetail)
-}
-
-// SettingsInterfaceToolbar says "Keep toolbar visible"
-// in the language the app shows under cx.
-func SettingsInterfaceToolbar(cx *core.Scope) string { return For(cx).SettingsInterfaceToolbar() }
-
-// SettingsInterfaceToolbar is the package's SettingsInterfaceToolbar in the language of msgs.
-func (msgs Messages) SettingsInterfaceToolbar() string {
-	return msgs.text(textSettingsInterfaceToolbar)
-}
-
-// SettingsInterfaceToolbarDetail says "Keep floating controls visible instead of fading out"
-// in the language the app shows under cx.
-func SettingsInterfaceToolbarDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfaceToolbarDetail()
-}
-
-// SettingsInterfaceToolbarDetail is the package's SettingsInterfaceToolbarDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceToolbarDetail() string {
-	return msgs.text(textSettingsInterfaceToolbarDetail)
-}
-
-// SettingsInterfaceFilmstrip says "Filmstrip"
-// in the language the app shows under cx.
-func SettingsInterfaceFilmstrip(cx *core.Scope) string { return For(cx).SettingsInterfaceFilmstrip() }
-
-// SettingsInterfaceFilmstrip is the package's SettingsInterfaceFilmstrip in the language of msgs.
-func (msgs Messages) SettingsInterfaceFilmstrip() string {
-	return msgs.text(textSettingsInterfaceFilmstrip)
-}
-
-// SettingsInterfaceFilmstripDetail says "Show thumbnail strip along the bottom"
-// in the language the app shows under cx.
-func SettingsInterfaceFilmstripDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfaceFilmstripDetail()
-}
-
-// SettingsInterfaceFilmstripDetail is the package's SettingsInterfaceFilmstripDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceFilmstripDetail() string {
-	return msgs.text(textSettingsInterfaceFilmstripDetail)
-}
-
-// SettingsInterfaceInspector says "Inspector sidebar"
-// in the language the app shows under cx.
-func SettingsInterfaceInspector(cx *core.Scope) string { return For(cx).SettingsInterfaceInspector() }
-
-// SettingsInterfaceInspector is the package's SettingsInterfaceInspector in the language of msgs.
-func (msgs Messages) SettingsInterfaceInspector() string {
-	return msgs.text(textSettingsInterfaceInspector)
-}
-
-// SettingsInterfaceInspectorDetail says "Show basic adjustments and photo info on the right"
-// in the language the app shows under cx.
-func SettingsInterfaceInspectorDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfaceInspectorDetail()
-}
-
-// SettingsInterfaceInspectorDetail is the package's SettingsInterfaceInspectorDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceInspectorDetail() string {
-	return msgs.text(textSettingsInterfaceInspectorDetail)
-}
-
-// SettingsInterfaceGroupPairs says "Group RAW + JPEG"
-// in the language the app shows under cx.
-func SettingsInterfaceGroupPairs(cx *core.Scope) string { return For(cx).SettingsInterfaceGroupPairs() }
-
-// SettingsInterfaceGroupPairs is the package's SettingsInterfaceGroupPairs in the language of msgs.
-func (msgs Messages) SettingsInterfaceGroupPairs() string {
-	return msgs.text(textSettingsInterfaceGroupPairs)
-}
-
-// SettingsInterfaceGroupPairsDetail says "Show matching RAW and JPEG/HEIF pairs as one photo"
-// in the language the app shows under cx.
-func SettingsInterfaceGroupPairsDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfaceGroupPairsDetail()
-}
-
-// SettingsInterfaceGroupPairsDetail is the package's SettingsInterfaceGroupPairsDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceGroupPairsDetail() string {
-	return msgs.text(textSettingsInterfaceGroupPairsDetail)
-}
-
-// SettingsInterfacePairPrefer says "Default in pair"
-// in the language the app shows under cx.
-func SettingsInterfacePairPrefer(cx *core.Scope) string { return For(cx).SettingsInterfacePairPrefer() }
-
-// SettingsInterfacePairPrefer is the package's SettingsInterfacePairPrefer in the language of msgs.
-func (msgs Messages) SettingsInterfacePairPrefer() string {
-	return msgs.text(textSettingsInterfacePairPrefer)
-}
-
-// SettingsInterfacePairPreferDetail says "Choose whether grouped pairs open as JPEG/HEIF or RAW"
-// in the language the app shows under cx.
-func SettingsInterfacePairPreferDetail(cx *core.Scope) string {
-	return For(cx).SettingsInterfacePairPreferDetail()
-}
-
-// SettingsInterfacePairPreferDetail is the package's SettingsInterfacePairPreferDetail in the language of msgs.
-func (msgs Messages) SettingsInterfacePairPreferDetail() string {
-	return msgs.text(textSettingsInterfacePairPreferDetail)
-}
-
-// SettingsInterfacePairPreferJpeg says "JPEG"
-// in the language the app shows under cx.
-func SettingsInterfacePairPreferJpeg(cx *core.Scope) string {
-	return For(cx).SettingsInterfacePairPreferJpeg()
-}
-
-// SettingsInterfacePairPreferJpeg is the package's SettingsInterfacePairPreferJpeg in the language of msgs.
-func (msgs Messages) SettingsInterfacePairPreferJpeg() string {
-	return msgs.text(textSettingsInterfacePairPreferJpeg)
-}
-
-// SettingsInterfacePairPreferRaw says "RAW"
-// in the language the app shows under cx.
-func SettingsInterfacePairPreferRaw(cx *core.Scope) string {
-	return For(cx).SettingsInterfacePairPreferRaw()
-}
-
-// SettingsInterfacePairPreferRaw is the package's SettingsInterfacePairPreferRaw in the language of msgs.
-func (msgs Messages) SettingsInterfacePairPreferRaw() string {
-	return msgs.text(textSettingsInterfacePairPreferRaw)
 }
 
 // SettingsCacheSection says "Thumbnail cache"
