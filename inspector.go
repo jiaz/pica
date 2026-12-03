@@ -23,8 +23,8 @@ const (
 	// infoWidth aliases rightSidebarWidth for layout geometry calculations.
 	infoWidth = rightSidebarWidth
 
-	inspectorSectionRawStyle = "raw-style"
-	inspectorSectionInfo     = "info"
+	inspectorSectionBasic = "basic-adjustment"
+	inspectorSectionInfo  = "info"
 )
 
 // inspectorSection describes one collapsible module inside the right sidebar.
@@ -34,7 +34,6 @@ type inspectorSection struct {
 	id              string
 	title           func(*core.Scope) string
 	icon            func() *core.SVG
-	summary         func(*core.Scope) string // optional compact readout shown on the right of the header
 	defaultExpanded bool
 	visible         func() bool // nil means always visible
 	body            func(*core.Scope) core.Node
@@ -45,6 +44,15 @@ type inspectorSection struct {
 func (v *viewer) initInspector() {
 	v.inspectorSectionsPref = core.NewPersisted(v.cx, "inspector.sections", "{}", core.PersistOptions{})
 	v.inspectorSectionSaved = parseSectionStates(core.Untracked(v.cx, v.inspectorSectionsPref.Get))
+	// Migrate legacy section keys to "basic-adjustment" if not yet set.
+	if _, hasNew := v.inspectorSectionSaved[inspectorSectionBasic]; !hasNew {
+		for _, legacyKey := range []string{"styling", "raw-style"} {
+			if legacy, hasOld := v.inspectorSectionSaved[legacyKey]; hasOld {
+				v.inspectorSectionSaved[inspectorSectionBasic] = legacy
+				break
+			}
+		}
+	}
 	v.inspectorSectionOpen = map[string]*core.Signal[bool]{}
 }
 
@@ -99,6 +107,9 @@ func (v *viewer) sectionExpandedUntracked(id string, defaultOpen bool) bool {
 func (v *viewer) setSectionExpanded(id string, open bool) {
 	sig := v.sectionSignal(id, open)
 	sig.Set(open)
+	if !open && id == inspectorSectionBasic && v.rawStyleMenuOpen.GetUntracked() {
+		v.rawStyleMenuOpen.Set(false)
+	}
 	if v.inspectorSectionSaved == nil {
 		v.inspectorSectionSaved = map[string]bool{}
 	}
@@ -116,7 +127,11 @@ func (v *viewer) toggleInspector() {
 	if v.currentUntracked() == "" {
 		return
 	}
-	_ = v.infoShown.Set(!core.Untracked(v.cx, v.infoShown.Get))
+	next := !core.Untracked(v.cx, v.infoShown.Get)
+	if !next && v.rawStyleMenuOpen.GetUntracked() {
+		v.rawStyleMenuOpen.Set(false)
+	}
+	_ = v.infoShown.Set(next)
 }
 
 // toggleInfo handles the I / Cmd+I shortcut: opens the right sidebar and
@@ -136,28 +151,43 @@ func (v *viewer) toggleInfo() {
 		v.setSectionExpanded(inspectorSectionInfo, true)
 		return
 	}
+	if v.rawStyleMenuOpen.GetUntracked() {
+		v.rawStyleMenuOpen.Set(false)
+	}
 	_ = v.infoShown.Set(false)
 }
 
 // toggleRawStyle handles the P shortcut: opens the right sidebar and expands
-// RAW Style if closed or collapsed; collapses RAW Style (or closes the right
-// sidebar when no other section is open) if already expanded.
+// Basic Adjustment (opening the Profile dropdown on RAW photos with profiles),
+// or toggles the dropdown / section when already open.
 func (v *viewer) toggleRawStyle() {
-	if v.currentUntracked() == "" {
+	path := v.currentUntracked()
+	if path == "" {
 		return
 	}
+	hasProfiles := len(core.Untracked(v.cx, func() []rawengine.ProfileOption { return v.rawProfiles(path) })) > 0
 	shown := core.Untracked(v.cx, v.infoShown.Get)
 	if !shown {
-		v.setSectionExpanded(inspectorSectionRawStyle, true)
+		v.setSectionExpanded(inspectorSectionBasic, true)
 		_ = v.infoShown.Set(true)
+		if hasProfiles {
+			v.rawStyleMenuOpen.Set(true)
+		}
 		return
 	}
-	if !v.sectionExpandedUntracked(inspectorSectionRawStyle, true) {
-		v.setSectionExpanded(inspectorSectionRawStyle, true)
+	if !v.sectionExpandedUntracked(inspectorSectionBasic, true) {
+		v.setSectionExpanded(inspectorSectionBasic, true)
+		if hasProfiles {
+			v.rawStyleMenuOpen.Set(true)
+		}
+		return
+	}
+	if hasProfiles {
+		v.rawStyleMenuOpen.Set(!v.rawStyleMenuOpen.GetUntracked())
 		return
 	}
 	if v.sectionExpandedUntracked(inspectorSectionInfo, true) {
-		v.setSectionExpanded(inspectorSectionRawStyle, false)
+		v.setSectionExpanded(inspectorSectionBasic, false)
 		return
 	}
 	_ = v.infoShown.Set(false)
@@ -168,35 +198,18 @@ func (v *viewer) toggleRawStyle() {
 func (v *viewer) inspectorSections() []inspectorSection {
 	return []inspectorSection{
 		{
-			id:              inspectorSectionRawStyle,
-			title:           locales.InspectorRawStyle,
+			id:              inspectorSectionBasic,
+			title:           locales.InspectorBasicAdjustment,
 			icon:            icons.Palette,
 			defaultExpanded: true,
-			summary: func(cx *core.Scope) string {
-				return validUTF8(v.rawProfileName(v.current()))
-			},
-			body: v.rawStyleSectionBody,
+			body:            v.basicAdjustmentSectionBody,
 		},
 		{
 			id:              inspectorSectionInfo,
 			title:           locales.InspectorInfo,
 			icon:            icons.Info,
 			defaultExpanded: true,
-			summary: func(cx *core.Scope) string {
-				if v.sectionExpanded(inspectorSectionInfo, true) {
-					return ""
-				}
-				p := v.current()
-				if p == "" {
-					return ""
-				}
-				v.changes.Get()
-				if px, ok := v.sizes[p]; ok && px.W > 0 && px.H > 0 {
-					return megapixels(int(px.W), int(px.H)) + " MP"
-				}
-				return strings.ToUpper(strings.TrimPrefix(filepath.Ext(p), "."))
-			},
-			body: v.infoSectionBody,
+			body:            v.infoSectionBody,
 		},
 	}
 }
@@ -420,8 +433,7 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 }
 
 // renderInspectorSection renders one Lightroom-style collapsible module with
-// a disclosure triangle, icon, title, optional summary readout, and animated
-// collapsible body.
+// a disclosure triangle, icon, title, and animated collapsible body.
 func (v *viewer) renderInspectorSection(cx *core.Scope, sec inspectorSection) core.Node {
 	colors := ui.ColorsOf(cx)
 	isOpen := func() bool { return v.sectionExpanded(sec.id, sec.defaultExpanded) }
@@ -463,27 +475,6 @@ func (v *viewer) renderInspectorSection(cx *core.Scope, sec inspectorSection) co
 			}
 		},
 	})
-	if sec.summary != nil {
-		headerChildren = append(headerChildren, core.Show{
-			When: func() bool { return sec.summary(cx) != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Text{
-					TestID:        "inspector-section-summary:" + sec.id,
-					ContentFunc:   func() string { return sec.summary(cx) },
-					MaxLines:      1,
-					EllipsizeMode: core.EllipsizeTail,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							MaxWidth:   core.Pt(118),
-							FlexShrink: core.Shrink(1),
-							FontSize:   11.5,
-							Color:      colors.Muted(),
-						}
-					},
-				}
-			},
-		})
-	}
 
 	trigger := base.Button{
 		TestID:    "inspector-section-toggle:" + sec.id,
@@ -574,166 +565,171 @@ func rawProfileGroupLabel(cx *core.Scope, g rawengine.ProfileGroup) string {
 	}
 }
 
-// rawStyleSectionBody renders the RAW Style module inside the right sidebar:
-// grouped one-click Lightroom-style camera profiles for RAW files, and a quiet
-// hint (with a one-click Switch to RAW button on grouped pairs) for non-RAWs.
-func (v *viewer) rawStyleSectionBody(cx *core.Scope) core.Node {
+// adjustmentFieldRow renders one labeled control row inside the Basic
+// Adjustment section (e.g. Profile dropdown and future style controls).
+func adjustmentFieldRow(cx *core.Scope, testID string, label func() string, control core.Node) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.View{
+		TestID: testID,
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        8,
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: label,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:      core.Pt(60),
+						FlexShrink: core.NoShrink,
+						FontSize:   12,
+						Color:      colors.Muted(),
+					}
+				},
+			},
+			core.View{
+				Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+				Children: []core.Node{control},
+			},
+		},
+	}
+}
+
+// basicAdjustmentSectionBody renders the extensible Basic Adjustment module
+// inside the right sidebar. On RAW photos it shows the grouped Profile
+// dropdown; on non-RAW photos the Profile option is omitted (leaving room for
+// future non-RAW adjustments).
+func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 
+	profileControl := core.Show{
+		When: func() bool { return len(v.rawProfiles(v.current())) > 0 },
+		Then: func(cx *core.Scope) core.Node {
+			cx.Cleanup(func() {
+				if v.rawStyleMenuOpen.GetUntracked() {
+					v.rawStyleMenuOpen.Set(false)
+				}
+			})
+			return ui.Menu{
+				TestID: "basic-profile-dropdown",
+				Open:   v.rawStyleMenuOpen.Get,
+				OnOpenChange: func(open bool, _ base.Reason) {
+					v.rawStyleMenuOpen.Set(open)
+					if !open {
+						v.cx.Post(func() {
+							if ref := core.FocusedRef(v.cx); ref != nil {
+								ref.Blur()
+							}
+						})
+					}
+				},
+				Placement: core.PlaceBottom,
+				Align:     core.AlignEnd,
+				MaxHeight: 360,
+				LabelFunc: func() string { return locales.InspectorProfile(cx) },
+				Trigger:   ui.Button{Style: core.Style{Width: core.Pct(100), CornerRadius: sidebarRowRadius(cx)}},
+				Face: core.View{
+					Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+					Style: core.Style{
+						Width:        core.Pct(100),
+						Direction:    core.Row,
+						AlignItems:   core.AlignCenter,
+						Height:       core.Pt(28),
+						Padding:      core.Symmetric(0, 9),
+						Gap:          6,
+						BorderWidth:  1,
+						CornerRadius: sidebarRowRadius(cx),
+						BorderCurve:  core.BorderCurveContinuous,
+					},
+					StyleFunc: func() core.Style {
+						if v.rawStyleMenuOpen.Get() {
+							return core.Style{
+								Background:  core.RGBA(0xffffff, 0.14),
+								BorderColor: core.RGBA(0xffffff, 0.18),
+							}
+						}
+						return core.Style{
+							Background:  core.RGBA(0xffffff, 0.07),
+							BorderColor: core.RGBA(0xffffff, 0.12),
+							GroupStyle: &core.GroupStyle{
+								Hover:  &core.Style{Background: core.RGBA(0xffffff, 0.11)},
+								Active: &core.Style{Background: core.RGBA(0xffffff, 0.15)},
+							},
+						}
+					},
+					Children: []core.Node{
+						core.Text{
+							TestID:        "basic-profile-value",
+							ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.current())) },
+							MaxLines:      1,
+							EllipsizeMode: core.EllipsizeTail,
+							StyleFunc: func() core.Style {
+								return core.Style{
+									FlexGrow: 1,
+									MinWidth: core.Pt(0),
+									FontSize: 12.5,
+									Color:    colors.Text(),
+								}
+							},
+						},
+						ui.Icon(icons.ChevronDown, 12, colors.Muted),
+					},
+				},
+				Children: []core.Node{
+					core.Each(
+						v.rawProfileRows,
+						func(r rawProfileRow) string { return r.key },
+						func(cx *core.Scope, item func() rawProfileRow, _ func() int) core.Node {
+							row := item()
+							if row.header {
+								label := ui.MenuLabel{Text: rawProfileGroupLabel(cx, row.group)}
+								if row.first {
+									return label
+								}
+								return core.Group{ui.MenuSeparator{}, label}
+							}
+							name := row.name
+							return ui.MenuItem{
+								TestID: "profile:" + name,
+								Text:   validUTF8(name),
+								Checked: func() bool {
+									return strings.EqualFold(v.rawProfileName(v.current()), name)
+								},
+								OnSelect: func() { v.setRawProfile(name) },
+							}
+						},
+					),
+				},
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.Text{
+				TestID: "basic-profile-status",
+				ContentFunc: func() string {
+					p := v.current()
+					v.rawSync.Get()
+					if v.raw != nil && v.raw.Available() && !v.rawFailed[p] {
+						return locales.InspectorRawLoading(cx)
+					}
+					return locales.InspectorRawUnavailable(cx)
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 12, Color: colors.Muted()}
+				},
+			}
+		},
+	}
+
 	return core.View{
-		TestID: "raw-style-panel",
-		Style:  core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 12, Left: 10}, Gap: 2},
+		TestID: "basic-adjustment-panel",
+		Style:  core.Style{Padding: core.Edges{Top: 4, Right: 14, Bottom: 12, Left: 14}, Gap: 8},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return rawengine.IsRAW(v.current()) },
 				Then: func(cx *core.Scope) core.Node {
-					return core.Show{
-						When: func() bool { return len(v.rawProfiles(v.current())) > 0 },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{Gap: 2},
-								Children: []core.Node{
-									core.Each(
-										v.rawProfileRows,
-										func(r rawProfileRow) string { return r.key },
-										func(cx *core.Scope, item func() rawProfileRow, _ func() int) core.Node {
-											row := item()
-											if row.header {
-												top := core.Points(8)
-												if row.first {
-													top = 2
-												}
-												return core.Text{
-													ContentFunc: func() string { return rawProfileGroupLabel(cx, row.group) },
-													StyleFunc: func() core.Style {
-														return core.Style{
-															FontSize:      10.5,
-															FontWeight:    core.FontWeightSemibold,
-															LetterSpacing: 0.6,
-															Color:         colors.Muted(),
-															Padding:       core.Edges{Left: 8, Right: 8},
-															Margin:        core.Edges{Top: top, Bottom: 2},
-														}
-													},
-												}
-											}
-											name := row.name
-											isActive := func() bool {
-												return strings.EqualFold(v.rawProfileName(v.current()), name)
-											}
-											return base.Button{
-												TestID:   "profile:" + name,
-												Label:    validUTF8(name),
-												Selected: isActive,
-												OnPress:  func(core.PressEvent) { v.setRawProfile(name) },
-												Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOff},
-												Style: core.Style{
-													Direction:    core.Row,
-													AlignItems:   core.AlignCenter,
-													Height:       core.Pt(28),
-													Padding:      core.Symmetric(0, 7),
-													Gap:          6,
-													BorderWidth:  1,
-													CornerRadius: sidebarRowRadius(cx),
-													BorderCurve:  core.BorderCurveContinuous,
-												},
-												StyleFunc: func() core.Style {
-													if isActive() {
-														return core.Style{
-															Background:   core.RGBA(0xffffff, 0.16),
-															BorderColor:  core.RGBA(0xffffff, 0.14),
-															Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 0.5}, Blur: 1.5, Color: core.RGBA(0x000000, 0.18)}},
-															Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.21)},
-															Active:       &core.Style{Background: core.RGBA(0xffffff, 0.26)},
-															FocusVisible: ui.FocusRing(cx, -2),
-														}
-													}
-													return core.Style{
-														BorderColor:  core.Transparent,
-														Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
-														Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-														FocusVisible: ui.FocusRing(cx, -2),
-													}
-												},
-												Children: []core.Node{
-													core.Text{
-														Content:       validUTF8(name),
-														MaxLines:      1,
-														EllipsizeMode: core.EllipsizeTail,
-														StyleFunc: func() core.Style {
-															weight := core.FontWeightNormal
-															if isActive() {
-																weight = core.FontWeightMedium
-															}
-															return core.Style{
-																FlexGrow:   1,
-																MinWidth:   core.Pt(0),
-																FontSize:   12.5,
-																FontWeight: weight,
-																Color:      colors.Text(),
-															}
-														},
-													},
-													core.Show{
-														When: isActive,
-														Then: func(cx *core.Scope) core.Node {
-															return ui.Icon(icons.Check, 13, colors.Text)
-														},
-													},
-												},
-											}
-										},
-									),
-								},
-							}
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return core.Text{
-								TestID: "raw-style-status",
-								ContentFunc: func() string {
-									p := v.current()
-									v.rawSync.Get()
-									if v.raw != nil && v.raw.Available() && !v.rawFailed[p] {
-										return locales.InspectorRawLoading(cx)
-									}
-									return locales.InspectorRawUnavailable(cx)
-								},
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize: 12,
-										Color:    colors.Muted(),
-										Padding:  core.Edges{Top: 2, Right: 4, Bottom: 2, Left: 4},
-									}
-								},
-							}
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Padding: core.Edges{Top: 2, Right: 4, Bottom: 2, Left: 4}, Gap: 8},
-						Children: []core.Node{
-							core.Text{
-								TestID:      "raw-style-empty",
-								ContentFunc: func() string { return locales.InspectorRawOnlyHint(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, Color: colors.Muted()}
-								},
-							},
-							core.Show{
-								When: func() bool { return v.canSwitchPair(v.current()) },
-								Then: func(cx *core.Scope) core.Node {
-									return ui.Button{
-										TestID:   "inspector-switch-raw",
-										TextFunc: func() string { return locales.MenuSwitchToRaw(cx) },
-										Variant:  ui.ButtonSecondary,
-										Size:     ui.SizeSmall,
-										OnPress:  func() { v.selectPairRAW(true) },
-									}
-								},
-							},
-						},
-					}
+					return adjustmentFieldRow(cx, "basic-profile-row", func() string { return locales.InspectorProfile(cx) }, profileControl)
 				},
 			},
 		},

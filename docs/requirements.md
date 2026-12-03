@@ -53,11 +53,11 @@ color management for free.
      Camera Raw `Adobe Raw` and `Camera Matching` profiles when installed). Background thumbnail
      workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
-     full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **RAW Style**
-     section (also `P` and `Photo > RAW Profile`) lists them grouped by source (`Built-in`,
-     `Adobe Raw`, `Camera Matching`, `Custom`) for one-click GPU re-rendering from the cached
-     decode; the selected profile is remembered per camera model across runs and used by
-     directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
+     full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
+     Adjustment** section provides a **Profile** dropdown (also `P` and `Photo > RAW Profile`)
+     grouping them by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`) for GPU
+     re-rendering from the cached decode; the selected profile is remembered per camera model
+     across runs and used by directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
      a bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
      (promoting an in-flight prefetch if the user steps onto it) so stepping forward and back is
      often instant.
@@ -145,11 +145,10 @@ matching the left Folders sidebar). Its top header shows the current photo's fil
 pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
 sections whose open/closed states persist between runs:
 
-- **RAW Style** (`P` opens and expands): grouped one-click camera profile selector (`Built-in`,
-  `Adobe Raw`, `Camera Matching`, `Custom`) with an active profile readout in the section header
-  that re-renders the current RAW on GPU in place and remembers the choice per camera model. On
-  non-RAW photos it shows a quiet note (with a one-click **Switch to RAW** button when viewing a
-  grouped RAW + JPEG pair).
+- **Basic Adjustment** (`P` opens and expands): extensible photo adjustment controls, starting with
+  a **Profile** dropdown on RAW photos grouped by source (`Built-in`, `Adobe Raw`, `Camera
+  Matching`, `Custom`) that re-renders the current RAW on GPU in place and remembers the choice per
+  camera model. On non-RAW photos the **Profile** option is omitted.
 - **Info**: what the file says about itself:
   - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
     enabled), RAW profile, color profile (the embedded ICC profile's name, or the color space a

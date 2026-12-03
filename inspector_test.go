@@ -88,35 +88,37 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 		t.Fatal("floating toolbar should not contain toolbar-info or toolbar-profile")
 	}
 
-	// Both RAW Style and Info sections start expanded and populated.
-	app.WaitFor("id:profile:Camera FL", 2*time.Second)
-	if !app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("raw-style section should start expanded")
+	// Both Basic Adjustment and Info sections start expanded, with no right-side header summary text.
+	app.WaitFor("id:basic-profile-dropdown", 2*time.Second)
+	if !app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("basic-adjustment section should start expanded")
 	}
 	if !app.Find("id:inspector-section-toggle:info").Props.Expanded {
 		t.Fatal("info section should start expanded")
+	}
+	if app.Exists("id:inspector-section-summary:basic-adjustment") || app.Exists("id:inspector-section-summary:info") {
+		t.Fatal("section headers should not render right-side summary text")
+	}
+	if got := app.Find("id:basic-profile-value").Text; got != "RAWmakase Color" {
+		t.Fatalf("initial basic-profile-value = %q, want RAWmakase Color", got)
 	}
 	if !app.Exists("id:info") {
 		t.Fatal("info section body should be mounted when expanded")
 	}
 
-	// Collapse RAW Style: its body unmounts while its header summary keeps showing active profile,
-	// and Info remains expanded.
-	app.Press("id:inspector-section-toggle:raw-style")
-	if app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("raw-style section did not collapse")
+	// Collapse Basic Adjustment: its body hides while Info remains expanded.
+	app.Press("id:inspector-section-toggle:basic-adjustment")
+	if app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("basic-adjustment section did not collapse")
 	}
-	if app.Exists("id:profile:Camera FL") {
-		t.Fatal("raw-style body should hide when collapsed")
-	}
-	if got := app.Find("id:inspector-section-summary:raw-style").Text; got != "RAWmakase Color" {
-		t.Fatalf("raw-style summary while collapsed = %q, want RAWmakase Color", got)
+	if app.Exists("id:basic-profile-dropdown") {
+		t.Fatal("basic-adjustment body should hide when collapsed")
 	}
 	if !app.Find("id:inspector-section-toggle:info").Props.Expanded || !app.Exists("id:info") {
-		t.Fatal("collapsing raw-style should leave info expanded")
+		t.Fatal("collapsing basic-adjustment should leave info expanded")
 	}
 
-	// Collapse Info: its body hides and header shows compact MP summary.
+	// Collapse Info: its body hides cleanly with no header summary.
 	app.Press("id:inspector-section-toggle:info")
 	if app.Find("id:inspector-section-toggle:info").Props.Expanded {
 		t.Fatal("info section did not collapse")
@@ -124,16 +126,18 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 	if app.Exists("id:info") {
 		t.Fatal("info body should hide when collapsed")
 	}
-	if got := app.Find("id:inspector-section-summary:info").Text; got != "14.2 MP" {
-		t.Fatalf("info summary while collapsed = %q, want 14.2 MP", got)
+	if app.Exists("id:inspector-section-summary:info") {
+		t.Fatal("collapsed info header should not show right-side summary")
 	}
 
-	// Expand RAW Style again and switch profile.
-	app.Press("id:inspector-section-toggle:raw-style")
+	// Expand Basic Adjustment again, open the Profile dropdown, and pick Camera FL.
+	app.Press("id:inspector-section-toggle:basic-adjustment")
+	app.WaitFor("id:basic-profile-dropdown", time.Second)
+	app.Press("id:basic-profile-dropdown")
 	app.WaitFor("id:profile:Camera FL", time.Second)
 	app.Press("id:profile:Camera FL")
 	app.WaitUntil(2*time.Second, func() bool {
-		return app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
+		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
 
 	// Closing and reopening via right-sidebar-toggle preserves each section's expand/collapse state.
@@ -141,8 +145,8 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 	app.WaitForGone("id:right-sidebar", time.Second)
 	app.Press("id:right-sidebar-toggle")
 	app.WaitFor("id:right-sidebar", time.Second)
-	if !app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("raw-style expanded state was not preserved across sidebar toggle")
+	if !app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("basic-adjustment expanded state was not preserved across sidebar toggle")
 	}
 	if app.Find("id:inspector-section-toggle:info").Props.Expanded {
 		t.Fatal("info collapsed state was not preserved across sidebar toggle")
@@ -168,7 +172,7 @@ func TestRightSidebarSectionStatesPersistAcrossRunsAndShortcuts(t *testing.T) {
 		}),
 		nsgotest.Storage(map[string]string{
 			"info.shown":         persistedJSON(t, true),
-			"inspector.sections": persistedJSON(t, `{"raw-style":false,"info":false}`),
+			"inspector.sections": persistedJSON(t, `{"basic-adjustment":false,"info":false}`),
 		}),
 	)
 	app.ImageSizes = map[string]core.Size{
@@ -179,8 +183,8 @@ func TestRightSidebarSectionStatesPersistAcrossRunsAndShortcuts(t *testing.T) {
 	app.WaitFor("id:right-sidebar", time.Second)
 
 	// Both sections restore their persisted collapsed states.
-	if app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("raw-style should restore persisted collapsed state")
+	if app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("basic-adjustment should restore persisted collapsed state")
 	}
 	if app.Find("id:inspector-section-toggle:info").Props.Expanded {
 		t.Fatal("info should restore persisted collapsed state")
@@ -195,14 +199,18 @@ func TestRightSidebarSectionStatesPersistAcrossRunsAndShortcuts(t *testing.T) {
 		t.Fatal("right-sidebar should remain open after expanding info")
 	}
 
-	// Pressing 'p' expands collapsed RAW Style; pressing 'p' again collapses RAW Style while Info stays open.
+	// Pressing 'p' expands collapsed Basic Adjustment (empty on JPEG: no Profile row);
+	// pressing 'p' again collapses Basic Adjustment while Info stays open.
 	app.Key("p")
-	if !app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("pressing p should expand collapsed raw-style section")
+	if !app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("pressing p should expand collapsed basic-adjustment section")
+	}
+	if app.Exists("id:basic-profile-row") {
+		t.Fatal("Profile row must not show for JPEG photos")
 	}
 	app.Key("p")
-	if app.Find("id:inspector-section-toggle:raw-style").Props.Expanded {
-		t.Fatal("pressing p again should collapse raw-style while info is open")
+	if app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
+		t.Fatal("pressing p again should collapse basic-adjustment on JPEG while info is open")
 	}
 	if !app.Exists("id:right-sidebar") {
 		t.Fatal("right-sidebar should stay open while info is expanded")
@@ -246,8 +254,11 @@ func TestRightSidebarVisualOnMac(t *testing.T) {
 		camera: "Sony ILCE-7M4",
 		profiles: []rawengine.ProfileOption{
 			{Name: "RAWmakase Color", Group: rawengine.ProfileBuiltin},
+			{Name: "RAWmakase Standard", Group: rawengine.ProfileBuiltin},
 			{Name: "Adobe Color", Group: rawengine.ProfileAdobe},
 			{Name: "Adobe Vivid", Group: rawengine.ProfileAdobe},
+			{Name: "Adobe Landscape", Group: rawengine.ProfileAdobe},
+			{Name: "Adobe Portrait", Group: rawengine.ProfileAdobe},
 			{Name: "Camera FL", Group: rawengine.ProfileCamera},
 			{Name: "Camera VV", Group: rawengine.ProfileCamera},
 		},
@@ -286,23 +297,29 @@ func TestRightSidebarVisualOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("right-sidebar-closed")
 
-	// Open the right sidebar via the top-right glass toggle.
+	// Open the right sidebar via the top-right glass toggle: Basic Adjustment Profile dropdown + Info.
 	app.Press("id:right-sidebar-toggle")
-	app.WaitFor("id:profile:Camera FL", 3*time.Second)
+	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
 	app.Settle()
 	app.Screenshot("right-sidebar-open-both")
 
-	// Select Camera FL inside RAW Style.
+	// Open the Profile dropdown menu to show grouped camera profiles.
+	app.Press("id:basic-profile-dropdown")
+	app.WaitFor("id:profile:Camera FL", 2*time.Second)
+	app.Settle()
+	app.Screenshot("right-sidebar-dropdown-open")
+
+	// Pick Camera FL and capture the settled state.
 	app.Press("id:profile:Camera FL")
 	app.WaitUntil(2*time.Second, func() bool {
-		return app.Find("id:inspector-section-summary:raw-style").Text == "Camera FL"
+		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
 	app.Settle()
 	app.Screenshot("right-sidebar-profile-selected")
 
-	// Collapse RAW Style to inspect collapsed header summary + expanded Info.
-	app.Press("id:inspector-section-toggle:raw-style")
+	// Collapse Basic Adjustment to verify clean header without right-side info.
+	app.Press("id:inspector-section-toggle:basic-adjustment")
 	time.Sleep(350 * time.Millisecond)
 	app.Settle()
-	app.Screenshot("right-sidebar-raw-collapsed")
+	app.Screenshot("right-sidebar-basic-collapsed")
 }
