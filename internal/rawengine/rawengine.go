@@ -75,6 +75,10 @@ const (
 	LensSourceLensfun
 )
 
+// DataDirs returns the folders the RAW engine reads camera profiles, lens
+// profiles and the Lensfun database from, Pica's own first.
+func DataDirs() []string { return defaultDataDirs() }
+
 // LensfunDir returns the directory where Pica installs the optional Lensfun
 // fallback database (<primaryDataDir>/lensfun), matching the directory watched
 // live by rawmakase-core's lensfun::installed::Handle.

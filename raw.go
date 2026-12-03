@@ -15,14 +15,18 @@ import (
 
 	"github.com/jiaz/pica/internal/lensfun"
 	"github.com/jiaz/pica/internal/rawengine"
+	"github.com/jiaz/pica/internal/rawmaster"
+	"github.com/jiaz/pica/internal/rendercache"
 	"github.com/jiaz/pica/internal/viewport"
 )
 
 const (
 	// rawMinRenderEdge avoids wasting a decode on tiny transient layout sizes.
 	rawMinRenderEdge = 512
-	// rawMaxFitEdge caps Stage 1 Fit rendering to a crisp display edge so
-	// Decode::Half + GPU rendering stays fast even on 4K/5K Retina screens.
+	// rawMaxFitEdge caps Stage 1 Fit rendering when frames come straight from
+	// the engine (no masters), so Decode::Half + GPU rendering stays fast even
+	// on 4K/5K Retina screens. Frames shrunk from cached masters go up to
+	// rendercache.MasterEdge, which fits 5K and 6K displays.
 	rawMaxFitEdge = 2560
 	// rawMaxWholeEdge caps a single Stage 2 zoomed RGBA upload so medium-format
 	// RAWs never allocate unbounded staging buffers.
@@ -32,17 +36,52 @@ const (
 	rawEdgeBucket = 64
 	// rawSharpenRatio matches NSGo's 1.25× re-decode threshold when zooming in.
 	rawSharpenRatio = 1.25
-	// rawFrameBudget bounds the rendered RAW RGBA LRU cache (typically 5–8
-	// fitted RAWs) so stepping back and prefetching ahead feel instant while
-	// memory stays flat across long folders.
-	rawFrameBudget = 96 << 20
+	// rawFrameBudget bounds the rendered RAW RGBA LRU cache (4–8 fitted RAWs:
+	// a 4096-pixel fit is 45 MB, a 2560-pixel one 17 MB) so stepping back and
+	// prefetching ahead feel instant while memory stays flat across long
+	// folders.
+	rawFrameBudget = 192 << 20
 	// rawMaxKeepBytes is the largest single frame retained in the LRU after
-	// stepping away; larger Stage 2 zoomed frames are released immediately.
-	rawMaxKeepBytes = 32 << 20
+	// stepping away (a 4096-pixel fit); larger Stage 2 zoomed frames are
+	// released immediately.
+	rawMaxKeepBytes = 48 << 20
+	// rawHoldMax is the longest a RAW photo's embedded preview waits for its
+	// cached master before showing anyway.
+	rawHoldMax = 250 * time.Millisecond
 )
 
-// newRawEngine creates the progressive RAW renderer; tests may replace it.
-var newRawEngine = func() rawengine.Engine { return rawengine.NewNative() }
+// onRawFrame, when set (tests), hears each developed frame as it is installed.
+var onRawFrame func(path string)
+
+// newRawEngine creates the progressive RAW renderer, serving frames from
+// cached masters where it can; tests may replace it.
+var newRawEngine = func() rawengine.Engine {
+	return rawmaster.New(rawengine.NewNative(), rendercache.Default(), rawmaster.DefaultEnv)
+}
+
+// rawMasters is an engine serving frames from cached masters
+// (rawmaster.Engine).
+type rawMasters interface {
+	Masters() bool
+	Probe(path, profile string, lensCorrection bool) bool
+	InvalidateEnv()
+}
+
+// rawMasterEngine returns v's engine when it serves frames from masters.
+func (v *viewer) rawMasterEngine() rawMasters {
+	if m, ok := v.raw.(rawMasters); ok && m.Masters() {
+		return m
+	}
+	return nil
+}
+
+// rawFitCap is the largest fitted frame v develops.
+func (v *viewer) rawFitCap() int {
+	if v.rawMasterEngine() != nil {
+		return rendercache.MasterEdge
+	}
+	return rawMaxFitEdge
+}
 
 // Lensfun database hooks; tests may replace them.
 var (
@@ -105,6 +144,7 @@ func (v *viewer) initRaw() {
 	v.rawSignals = map[string]*core.Signal[uint64]{}
 	v.rawSync = core.NewSignal(v.cx, uint64(0))
 	v.rawHeroBusy = core.NewSignal(v.cx, false)
+	v.rawHoldTick = core.NewSignal(v.cx, uint64(0))
 	v.rawLensCorrection = core.NewPersisted(v.cx, "raw.lensCorrection", true, core.PersistOptions{})
 	v.lensfunState = core.NewSignal(v.cx, lensfunUIState{})
 	v.rawCameraProfiles = core.NewPersisted(v.cx, "raw.cameraProfiles", "{}", core.PersistOptions{})
@@ -161,6 +201,7 @@ func (v *viewer) closeRaw() {
 	v.cancelLensfunDownload()
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.stopRawHold()
 	clear(v.rawFrames)
 	v.rawOrder = nil
 	v.rawBytes = 0
@@ -174,6 +215,7 @@ func (v *viewer) closeRaw() {
 func (v *viewer) clearRaw() {
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.releaseRawHold("")
 	v.rawHeroBusy.Set(false)
 	clear(v.rawFrames)
 	v.rawOrder = nil
@@ -457,6 +499,9 @@ func (v *viewer) reloadRawAfterLensfunChange() {
 	if v.raw != nil {
 		v.raw.Evict("")
 	}
+	if m := v.rawMasterEngine(); m != nil {
+		m.InvalidateEnv() // the Lensfun database is part of every master's key
+	}
 	v.rawLensfunGen++
 	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
 }
@@ -527,6 +572,71 @@ func (v *viewer) setRawProfile(profileName string) {
 		v.rawProfileOf[path] = profileName
 	}
 	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// rawPreviewHeld reports whether path's embedded preview waits for its
+// cached master, which shows in about 40 ms, so a photo developed before shows
+// its developed look first instead of flashing the camera's. A photo decides
+// once each time it becomes current, when its view first asks what to show,
+// before its preview can load: it holds only when nothing of it shows yet,
+// the user is not stepping fast or scrubbing, and its master is most likely
+// cached. The hold ends when its frame arrives, its development fails, it
+// stops being current, or after rawHoldMax.
+func (v *viewer) rawPreviewHeld(path string) bool {
+	if v.rawHoldTick == nil {
+		return false
+	}
+	v.rawHoldTick.Get()
+	if path != v.rawHeld {
+		if path != v.currentUntracked() {
+			return false
+		}
+		v.rawHeld = path
+		v.rawHoldUntil = time.Time{}
+		if v.shouldHoldRaw(path) {
+			v.rawHoldUntil = time.Now().Add(rawHoldMax)
+			v.stopRawHold()
+			timer := time.AfterFunc(rawHoldMax, func() { v.cx.Post(v.bumpRawHold) })
+			v.rawHoldStop = timer.Stop
+		}
+	}
+	return !v.rawHoldUntil.IsZero() && time.Now().Before(v.rawHoldUntil)
+}
+
+func (v *viewer) shouldHoldRaw(path string) bool {
+	m := v.rawMasterEngine()
+	if m == nil || !rawengine.IsRAW(path) || v.rawFailed[path] || v.isLoaded(path) {
+		return false
+	}
+	if v.gridShown.GetUntracked() || v.scrubbing.GetUntracked() || v.fastSteps > 0 {
+		return false
+	}
+	wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
+	return m.Probe(path, v.desiredRawProfile(path), wantLens)
+}
+
+// releaseRawHold ends path's hold ("" for any photo's) and lets its preview
+// show.
+func (v *viewer) releaseRawHold(path string) {
+	if v.rawHoldUntil.IsZero() || (path != "" && path != v.rawHeld) {
+		return
+	}
+	v.rawHoldUntil = time.Time{}
+	v.stopRawHold()
+	v.bumpRawHold()
+}
+
+func (v *viewer) stopRawHold() {
+	if v.rawHoldStop != nil {
+		v.rawHoldStop()
+		v.rawHoldStop = nil
+	}
+}
+
+func (v *viewer) bumpRawHold() {
+	if v.rawHoldTick != nil {
+		v.rawHoldTick.Update(func(n uint64) uint64 { return n + 1 })
+	}
 }
 
 func (v *viewer) cancelRawTimer() {
@@ -654,7 +764,7 @@ func (v *viewer) rawFitEdge(path string, stage viewport.Size, ratio float64) int
 			want = math.Ceil(max(r.W, r.H) * ratio)
 		}
 	}
-	return bucketRawEdge(int(want), rawMinRenderEdge, rawMaxFitEdge)
+	return bucketRawEdge(int(want), rawMinRenderEdge, v.rawFitCap())
 }
 
 // rawMatchesInFlight reports whether the currently running RAW job already
@@ -736,7 +846,14 @@ func (v *viewer) syncRawUpgrade() {
 	v.touchRawFrame(path)
 	v.evictRawFrames(path)
 
+	if path != v.rawHeld {
+		// Another photo became current without its view asking what to show
+		// (it was decoded ahead): a hold for the last one ends.
+		v.releaseRawHold("")
+		v.rawHeld = ""
+	}
 	if path == "" || grid || scrub {
+		v.releaseRawHold("")
 		v.rawHeroBusy.Set(false)
 		v.cancelRawTimer()
 		v.cancelRawJob()
@@ -930,6 +1047,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 			if err != nil {
 				if !errors.Is(err, context.Canceled) {
 					log.Printf("rawengine: %s: %v", filepath.Base(key.path), err)
+					v.releaseRawHold(key.path)
 					v.rawFailed[key.path] = true
 					if isCurrent {
 						v.rawHeroBusy.Set(false)
@@ -980,6 +1098,9 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, lensfunGen ui
 		}
 	}
 	nbytes := len(frame.Image.Pix)
+	if onRawFrame != nil {
+		onRawFrame(path)
+	}
 	v.rawVersion++
 	v.rawFrames[path] = rawRender{
 		src:            core.ImageSource{Pixels: frame.Image, Version: v.rawVersion},
@@ -1015,6 +1136,7 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, lensfunGen ui
 			}
 		}
 		v.sizes[path] = newPic
+		v.releaseRawHold(path)
 		if isCurrent {
 			v.loaded[path] = true
 			delete(v.broken, path)

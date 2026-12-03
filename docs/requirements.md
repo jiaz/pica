@@ -41,12 +41,23 @@ color management for free.
   while delivering full Lightroom-style RAW rendering:
   1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
      at once so cold launches and rapid arrow-key stepping never wait for demosaicing.
-  2. **Viewport-resolution RAW upgrade, camera profile switching & directional prefetch**: on
-     deliberate opens or settled steps (deferring briefly only during rapid stepping, and never
-     during scrubbing), `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt
-     `libpica_raw` shared library and `purego`, with Metal/DX12/Vulkan GPU acceleration) develops
-     the RAW using fast half-size mosaic decoding (auto-detecting full-resolution linear DNGs such
-     as Apple ProRAW) at the photo's exact fitted display size (capped at 2560 px) with
+  2. **Developed masters, camera profile switching & directional prefetch**: on deliberate opens
+     or settled steps (deferring briefly only during rapid stepping, and never during scrubbing),
+     `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library
+     and `purego`, with Metal/DX12/Vulkan GPU acceleration) develops each RAW once, from its
+     full-resolution decode, into a **master** 4096 px on its long side (the photo's own size when
+     smaller). `internal/rawmaster` keeps masters on disk (`internal/rendercache`: a JPEG of 1.3–5
+     MB each, 4 GiB by default, the least recently used dropped first) and shrinks one to the
+     photo's exact fitted display size (up to 4096 px, enough for 5K and 6K displays) with vImage's
+     high-quality resampling: at fit that keeps 0.97–0.98 of the fine detail Lightroom Classic
+     shows, where developing directly at screen size kept 0.84–0.92. A photo developed before shows
+     from its master in about 40 ms without the engine, and when nothing of it shows yet its
+     embedded preview waits for the master, up to 250 ms, so the camera's look doesn't flash
+     first (not while stepping fast or scrubbing). A master stays valid when its file is renamed,
+     moved or copied: its key is the file's size and first and last 64 KiB, with the profile,
+     lens correction, engine library, and the installed Adobe and Pica profiles, lens profiles
+     and Lensfun database it was developed with. Outside macOS, frames come from the engine (a
+     half-size decode at up to 2560 px). Developments use
      Adobe-calibrated baseline exposure (Sony A7 V lossless-compressed and uncompressed ARWs take
      Adobe's +0.35 EV, which matches Lightroom Classic, in place of rawmakase's fitted +0.5 EV;
      compressed RAW 2 files keep +0.5 EV), per-unit white balance, automatic lens distortion and
@@ -58,20 +69,21 @@ color management for free.
      Color`/`Standard`, embedded DNG profiles, user-installed `.dcp`/`.xmp` profiles in Pica's
      `camera-profiles` folder, plus auto-discovered local Adobe Camera Raw `Adobe Raw` and
      `Camera Matching` profiles when installed). Background thumbnail
-     workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
+     workers pause while the hero RAW develops so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
      full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
      Adjustment** section provides a **Profile** dropdown (also `P` and `Photo > RAW Profile`)
-     grouping them by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`) for GPU
-     re-rendering from the cached decode; the selected profile is remembered per camera model
-     across runs and used by directional prefetching. Once Stage 1 finishes, Pica keeps recent fitted RAW frames in
-     a bounded 96 MiB LRU and quietly prefetches the next 1–2 RAWs in the user's travel direction
-     (promoting an in-flight prefetch if the user steps onto it) so stepping forward and back is
-     often instant.
-  3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels immediately cancels
-     any background prefetch, lazily triggers a full-resolution demosaic, and sharpens in place,
-     releasing oversized zoomed frames on navigation and retaining at most one active decoded RAW so
-     memory stays flat across large folders.
+     grouping them by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`); each profile
+     has its own master, developed from the decode the engine keeps for the current photo; the
+     selected profile is remembered per camera model across runs and used by directional
+     prefetching. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
+     prefetches the next 1–2 RAWs in the user's travel direction (from their masters, or developing
+     them; promoting an in-flight prefetch if the user steps onto it) so stepping forward and back
+     is often instant.
+  3. **Full-resolution zoom refinement**: zooming past 1.25× the rendered pixels shrinks the master
+     again, up to its 4096 px; past that it immediately cancels any background prefetch, lazily
+     triggers a full-resolution demosaic, and sharpens in place, releasing oversized zoomed frames
+     on navigation and retaining at most one active decoded RAW.
   When the prebuilt `libpica_raw` library is not bundled (e.g., headless tests or unsupported
   targets), Pica falls back cleanly to embedded previews.
 - Photos turn upright as their EXIF orientation says.
@@ -303,6 +315,23 @@ an M5 Pro on 2026-11-26.
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
+
+Camera RAW photos are measured with `TestRawMasterSpeedOnRAWs` (headless, the viewer's own
+scheduling with the real engine; `PICA_RAW_PERF` lists RAWs, `PICA_RAW_PERF_BASELINE=1` measures
+without masters): 33-megapixel Sony A7 V ARWs read from a NAS over SMB, in a 1512×900 window at 2×
+(fits of about 2730 px), on an M5 Pro on 2026-12-03. "Before" is the same run without masters
+(half-size developments at up to 2560 px, as before 2026-12-03). Every first read of a file is cold.
+
+| What | Target | Measured with masters | Before masters |
+| --- | --- | --- | --- |
+| RAW developed before (its master cached), first photo at launch | ≤ 150 ms | 101–105 ms | 517 ms (developed again) |
+| RAW developed before, stepping on as soon as the last one shows | ≤ 150 ms | 0–118 ms (median 41–44) | 432–436 ms |
+| Next RAW after a moment on the current one | ≤ one frame | 0–10 ms: developed ahead | 0 ms |
+| RAW never developed, first photo at launch | ≤ 1.5 s to the developed photo; its preview at once | 1.30–1.56 s, sharp | 1.06 s, softer |
+| Stepping through RAWs every 100–300 ms, cached | each shows developed as it lands | 4 of 4 developed as they landed; the last 0 ms after the last step | none developed while stepping; the last 505–519 ms after it |
+| Stepping through RAWs every 100–300 ms, never developed | previews while stepping; the last developed after the last step | the last 1.25–1.30 s after it | the last 1.00–1.27 s after it |
+| Memory while developing new RAWs | flat | 3.2–3.8 GB physical footprint, held by the engine across photos and not given back when one is released | 1.2–1.5 GB |
+| Memory while browsing cached RAWs | flat | 0.56 GB physical footprint | 1.2–1.5 GB |
 
 ## Not in v1
 

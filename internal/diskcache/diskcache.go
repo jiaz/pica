@@ -138,6 +138,15 @@ func (s *Store) Read(key string) ([]byte, error) {
 	return data, nil
 }
 
+// Has reports whether the cache holds a file for key, without reading it.
+func (s *Store) Has(key string) bool {
+	if s.dir == "" || !validKey(key) {
+		return false
+	}
+	_, err := os.Stat(s.Path(key))
+	return err == nil
+}
+
 // Write stores data under key, replacing any file it had, and prunes in the
 // background when the cache outgrows its budget.
 func (s *Store) Write(key string, data []byte) error {

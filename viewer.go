@@ -133,6 +133,13 @@ type viewer struct {
 	rawJobGen           uint64
 	rawInFlight         rawJobKey
 	rawInFlightPrefetch bool
+	// rawHeld is the current photo that last decided whether its embedded
+	// preview waits for its cached master (rawPreviewHeld), until rawHoldUntil;
+	// rawHoldTick changes when a hold ends, so the photo shows its preview.
+	rawHeld      string
+	rawHoldUntil time.Time
+	rawHoldTick  *core.Signal[uint64]
+	rawHoldStop  func() bool
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -1134,6 +1141,9 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 		SourceFunc: func() core.ImageSource {
 			if src, ok := v.rawSource(path); ok {
 				return src
+			}
+			if v.rawPreviewHeld(path) {
+				return core.ImageSource{} // its cached master shows in a moment
 			}
 			src, _ := v.src.of(path, sourceFull)
 			return src

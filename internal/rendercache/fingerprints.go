@@ -107,6 +107,16 @@ func (f *fingerprints) get(path string, size, mod int64) (Fingerprint, bool) {
 	return m.fp, true
 }
 
+// peek returns path's remembered fingerprint whatever the file's size and
+// modification time are now.
+func (f *fingerprints) peek(path string) (Fingerprint, bool) {
+	f.load()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.memos[path]
+	return m.fp, ok
+}
+
 // put remembers path's fingerprint and adds it to the log.
 func (f *fingerprints) put(path string, m memo) {
 	f.load()
