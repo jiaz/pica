@@ -697,13 +697,13 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 					Children: []core.Node{
 						ui.MenuItem{
 							TestID:   "nav-pair-prefer-jpeg",
-							TextFunc: func() string { return locales.SettingsInterfacePairPreferJpeg(cx) },
+							TextFunc: func() string { return locales.PairFormatJpeg(cx) },
 							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferJPEG },
 							OnSelect: func() { v.setPairPrefer(pairPreferJPEG) },
 						},
 						ui.MenuItem{
 							TestID:   "nav-pair-prefer-raw",
-							TextFunc: func() string { return locales.SettingsInterfacePairPreferRaw(cx) },
+							TextFunc: func() string { return locales.PairFormatRaw(cx) },
 							Checked:  func() bool { return normalizePairPrefer(v.pairPrefer.Get()) == pairPreferRAW },
 							OnSelect: func() { v.setPairPrefer(pairPreferRAW) },
 						},

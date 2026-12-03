@@ -146,7 +146,37 @@ func TestLaunchPathOverridesStartupFolder(t *testing.T) {
 	shown(t, app, "new.png")
 }
 
-func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
+func lookupMenuItem(items []nsgotest.MenuItem, path ...string) (nsgotest.MenuItem, bool) {
+	cur := items
+	for i, label := range path {
+		found := false
+		for _, it := range cur {
+			if it.Label == label {
+				if i == len(path)-1 {
+					return it, true
+				}
+				cur = it.Items
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nsgotest.MenuItem{}, false
+		}
+	}
+	return nsgotest.MenuItem{}, false
+}
+
+func findMenuItem(t *testing.T, items []nsgotest.MenuItem, path ...string) nsgotest.MenuItem {
+	t.Helper()
+	it, ok := lookupMenuItem(items, path...)
+	if !ok {
+		t.Fatalf("menu item not found in path %q", path)
+	}
+	return it
+}
+
+func TestSettingsWindowControlsStartupPreferences(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("headless multi-window test with mocked directory picker")
 	}
@@ -173,6 +203,21 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	settings := app.Surface("title:Settings")
 	settings.Find("id:settings-window")
 
+	// View/interface toggles live in the View menu bar, not in Settings.
+	for _, absent := range []string{
+		"text:Interface",
+		"text:Folders sidebar",
+		"text:Keep toolbar visible",
+		"text:Filmstrip",
+		"text:Inspector sidebar",
+		"text:Group RAW + JPEG",
+		"text:Default in pair",
+	} {
+		if settings.Exists(absent) {
+			t.Fatalf("Settings window should not contain %s", absent)
+		}
+	}
+
 	// Default startup option is "Last opened folder".
 	if !settings.Find("id:settings-startup-last").Props.Checked {
 		t.Fatal("default startup option should be Last opened folder")
@@ -191,18 +236,97 @@ func TestSettingsWindowControlsStartupAndInterfacePreferences(t *testing.T) {
 	settings.Press("id:settings-reset-folder")
 	settings.WaitForGone("id:settings-reset-folder", time.Second)
 
-	// Interface toggles update the main window live.
-	settings.Press("id:settings-switch-sidebar")
-	app.WaitFor("id:sidebar", time.Second)
-	settings.Press("id:settings-switch-sidebar")
-	app.WaitForGone("id:sidebar", time.Second)
-
 	// Closing the Settings window returns to just the main window.
 	if !settings.Close() {
 		t.Fatal("Close() did not close Settings window")
 	}
 	if n := len(app.Surfaces()); n != 1 {
 		t.Fatalf("after Close: got %d open surfaces, want 1", n)
+	}
+}
+
+func TestViewMenuBarControlsInterfaceToggles(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless test with manual clock advancement")
+	}
+	app, _ := toolbarApp(t, 900, 600, 2)
+
+	// Folders Sidebar toggle in View menu and keyboard shortcut stay in sync.
+	if it := findMenuItem(t, app.Menu, "View", "Folders Sidebar"); !it.Checkable || it.Checked {
+		t.Fatalf("Folders Sidebar = %+v, want Checkable and unchecked", it)
+	}
+	app.ChooseMenu("View", "Folders Sidebar")
+	app.WaitFor("id:sidebar", time.Second)
+	if !findMenuItem(t, app.Menu, "View", "Folders Sidebar").Checked {
+		t.Fatal("Folders Sidebar should be checked after choosing menu item")
+	}
+	app.Key("b")
+	app.WaitForGone("id:sidebar", time.Second)
+	if findMenuItem(t, app.Menu, "View", "Folders Sidebar").Checked {
+		t.Fatal("Folders Sidebar should uncheck after pressing B")
+	}
+
+	// Inspector toggle in View menu and keyboard shortcut stay in sync.
+	if it := findMenuItem(t, app.Menu, "View", "Inspector"); !it.Checkable || it.Checked {
+		t.Fatalf("Inspector = %+v, want Checkable and unchecked", it)
+	}
+	app.ChooseMenu("View", "Inspector")
+	app.WaitFor("id:right-sidebar", time.Second)
+	if !findMenuItem(t, app.Menu, "View", "Inspector").Checked {
+		t.Fatal("Inspector should be checked after choosing menu item")
+	}
+	app.Key("i")
+	app.WaitForGone("id:right-sidebar", time.Second)
+	if findMenuItem(t, app.Menu, "View", "Inspector").Checked {
+		t.Fatal("Inspector should uncheck after pressing I")
+	}
+
+	// All Photos toggle in View menu and keyboard shortcut stay in sync.
+	if it := findMenuItem(t, app.Menu, "View", "All Photos"); !it.Checkable || it.Checked {
+		t.Fatalf("All Photos = %+v, want Checkable and unchecked", it)
+	}
+	app.Key("g")
+	app.WaitFor("id:grid", time.Second)
+	if !findMenuItem(t, app.Menu, "View", "All Photos").Checked {
+		t.Fatal("All Photos should check after pressing G")
+	}
+	app.ChooseMenu("View", "All Photos")
+	app.WaitForGone("id:grid", time.Second)
+	if findMenuItem(t, app.Menu, "View", "All Photos").Checked {
+		t.Fatal("All Photos should uncheck after choosing menu item")
+	}
+
+	// Filmstrip toggle in View menu and keyboard shortcut stay in sync.
+	if it := findMenuItem(t, app.Menu, "View", "Filmstrip"); !it.Checkable || it.Checked {
+		t.Fatalf("Filmstrip = %+v, want Checkable and unchecked", it)
+	}
+	app.ChooseMenu("View", "Filmstrip")
+	app.WaitFor("id:filmstrip", time.Second)
+	if !findMenuItem(t, app.Menu, "View", "Filmstrip").Checked {
+		t.Fatal("Filmstrip should be checked after choosing menu item")
+	}
+	app.Key("t")
+	app.WaitForGone("id:filmstrip", time.Second)
+	if findMenuItem(t, app.Menu, "View", "Filmstrip").Checked {
+		t.Fatal("Filmstrip should uncheck after pressing T")
+	}
+
+	// Keep Toolbar Visible toggle in View menu and nav menu stay in sync.
+	if it := findMenuItem(t, app.Menu, "View", "Keep Toolbar Visible"); !it.Checkable || it.Checked {
+		t.Fatalf("Keep Toolbar Visible = %+v, want Checkable and unchecked", it)
+	}
+	app.ChooseMenu("View", "Keep Toolbar Visible")
+	if !findMenuItem(t, app.Menu, "View", "Keep Toolbar Visible").Checked {
+		t.Fatal("Keep Toolbar Visible should be checked after choosing menu item")
+	}
+	app.Advance(toolbarIdleDelay + time.Second)
+	if app.Find("id:toolbar").Style.Opacity != 1 {
+		t.Fatal("toolbar should remain visible when Keep Toolbar Visible is enabled")
+	}
+	app.Press("id:nav-menu")
+	app.Press("role:menuitem Keep Toolbar Visible")
+	if findMenuItem(t, app.Menu, "View", "Keep Toolbar Visible").Checked {
+		t.Fatal("Keep Toolbar Visible should uncheck after toggling off in nav menu")
 	}
 }
 
@@ -319,20 +443,30 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 		t.Fatal("Paired file row should not show when Group RAW + JPEG is off")
 	}
 
-	// Toggle Group RAW + JPEG on in Settings: collapses to 2 items, reveals the
-	// Default in pair option (JPEG selected), and shows companion RAW in Info.
-	app.Key("mod+,")
-	settings := app.Surface("title:Settings")
-	if settings.Exists("id:settings-pair-prefer-row") {
-		t.Fatal("Default in pair option should be hidden while Group RAW + JPEG is off")
+	// Default in Pair lives in View menu, hidden while Group RAW + JPEG is off.
+	if it := findMenuItem(t, app.Menu, "View", "Group RAW + JPEG"); !it.Checkable || it.Checked {
+		t.Fatalf("Group RAW + JPEG = %+v, want Checkable and unchecked", it)
 	}
-	settings.Press("id:settings-switch-group-pairs")
-	settings.WaitFor("id:settings-pair-prefer-row", time.Second)
-	if !settings.Find("id:settings-pair-prefer-jpeg").Props.Selected {
-		t.Fatal("JPEG should be selected by default in Default in pair")
+	if _, ok := lookupMenuItem(app.Menu, "View", "Default in Pair"); ok {
+		t.Fatal("Default in Pair should be hidden while Group RAW + JPEG is off")
 	}
-	if settings.Find("id:settings-pair-prefer-raw").Props.Selected {
-		t.Fatal("RAW should not be selected by default in Default in pair")
+
+	// Toggle Group RAW + JPEG on in the View menu: collapses to 2 items, reveals
+	// Default in Pair (JPEG checked), and shows companion RAW in Info.
+	app.ChooseMenu("View", "Group RAW + JPEG")
+	if !findMenuItem(t, app.Menu, "View", "Group RAW + JPEG").Checked {
+		t.Fatal("Group RAW + JPEG should be checked after choosing menu item")
+	}
+	if findMenuItem(t, app.Menu, "View", "Default in Pair").Disabled {
+		t.Fatal("Default in Pair should be enabled while Group RAW + JPEG is on")
+	}
+	jpegItem := findMenuItem(t, app.Menu, "View", "Default in Pair", "JPEG")
+	rawItem := findMenuItem(t, app.Menu, "View", "Default in Pair", "RAW")
+	if !jpegItem.Radio || !jpegItem.Checked {
+		t.Fatalf("JPEG menu item = %+v, want Radio and Checked", jpegItem)
+	}
+	if !rawItem.Radio || rawItem.Checked {
+		t.Fatalf("RAW menu item = %+v, want Radio and unchecked", rawItem)
 	}
 	app.WaitUntil(time.Second, func() bool {
 		return app.Find("id:nav-position").Text == "1 / 2"
@@ -342,9 +476,9 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 
 	// Choosing RAW as the default switches the grouped pair live to DSC0001.ARW
 	// with DSC0001.JPG as its paired file.
-	settings.Press("id:settings-pair-prefer-raw")
-	if !settings.Find("id:settings-pair-prefer-raw").Props.Selected {
-		t.Fatal("RAW should be selected after pressing settings-pair-prefer-raw")
+	app.ChooseMenu("View", "Default in Pair", "RAW")
+	if !findMenuItem(t, app.Menu, "View", "Default in Pair", "RAW").Checked {
+		t.Fatal("RAW should be checked after choosing Default in Pair > RAW")
 	}
 	shown(t, app, "DSC0001.ARW")
 	app.WaitUntil(time.Second, func() bool {
@@ -353,7 +487,10 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 	app.WaitFor("text:DSC0001.JPG", time.Second)
 
 	// Switching default back to JPEG restores DSC0001.JPG live.
-	settings.Press("id:settings-pair-prefer-jpeg")
+	app.ChooseMenu("View", "Default in Pair", "JPEG")
+	if !findMenuItem(t, app.Menu, "View", "Default in Pair", "JPEG").Checked {
+		t.Fatal("JPEG should be checked after choosing Default in Pair > JPEG")
+	}
 	shown(t, app, "DSC0001.JPG")
 	app.WaitUntil(time.Second, func() bool {
 		return app.Find("id:info-name").Text == "DSC0001.JPG"
@@ -366,9 +503,11 @@ func TestGroupRawJpegTogglesLiveAndShowsPairedFileInInfo(t *testing.T) {
 		t.Fatalf("grouped next nav position = %q, want 2 / 2", got)
 	}
 
-	// Toggling off hides Default in pair and ungroups live while keeping DSC0002.JPG selected.
-	settings.Press("id:settings-switch-group-pairs")
-	settings.WaitForGone("id:settings-pair-prefer-row", time.Second)
+	// Toggling off hides Default in Pair and ungroups live while keeping DSC0002.JPG selected.
+	app.ChooseMenu("View", "Group RAW + JPEG")
+	if _, ok := lookupMenuItem(app.Menu, "View", "Default in Pair"); ok {
+		t.Fatal("Default in Pair should be hidden after turning off Group RAW + JPEG")
+	}
 	app.WaitUntil(time.Second, func() bool {
 		return app.Find("id:nav-position").Text == "3 / 3"
 	})
