@@ -21,6 +21,13 @@ func (l *lazyIcon) get(src string) *core.SVG {
 	return l.svg
 }
 
+// Aperture returns a Pierre-matched 16px camera lens / aperture (1.25px stroke) icon.
+func Aperture() *core.SVG {
+	return cacheAperture.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6.25\" stroke=\"currentColor\" stroke-width=\"1.25\"/><path d=\"M9.8 5.2L13.1 10.9M6.2 5.2H12.8M4.4 8L7.7 2.3M6.2 10.8L2.9 5.1M9.8 10.8H3.2M11.6 8L8.3 13.7\" stroke=\"currentColor\" stroke-width=\"1.15\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheAperture lazyIcon
+
 // Check returns the Pierre v2 Beta IconCheck (outline-16px) icon.
 func Check() *core.SVG {
 	return cacheCheck.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M13.0068 3.11635C13.2187 2.844 13.6113 2.79509 13.8837 3.00698C14.1561 3.21892 14.205 3.61151 13.9931 3.88393L6.99312 12.8839C6.8831 13.0253 6.71778 13.113 6.53902 13.1242C6.36009 13.1353 6.18433 13.0683 6.05757 12.9415L2.05757 8.94155C1.81395 8.69745 1.81368 8.30169 2.05757 8.05776C2.30165 7.81368 2.69826 7.81368 2.94234 8.05776L6.44136 11.5568L13.0068 3.11635Z\" fill=\"currentColor\"/></svg>")

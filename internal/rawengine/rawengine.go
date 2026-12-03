@@ -65,26 +65,51 @@ type ProfileOption struct {
 	Group ProfileGroup
 }
 
+// LensSource identifies where a RAW photo's automatic lens correction comes from.
+type LensSource uint8
+
+const (
+	LensSourceNone LensSource = iota
+	LensSourceAdobe
+	LensSourceBuiltin
+	LensSourceLensfun
+)
+
+// LensfunDir returns the directory where Pica installs the optional Lensfun
+// fallback database (<primaryDataDir>/lensfun), matching the directory watched
+// live by rawmakase-core's lensfun::installed::Handle.
+func LensfunDir() string {
+	dirs := defaultDataDirs()
+	if len(dirs) == 0 || dirs[0] == "" {
+		return ""
+	}
+	return filepath.Join(dirs[0], "lensfun")
+}
+
 // Request describes a single RAW render pass.
 type Request struct {
-	Path    string
-	MaxEdge int    // long edge in physical pixels; 0 renders full resolution
-	Full    bool   // force full-resolution demosaic instead of a half-size draft
-	Profile string // desired camera profile name; "" uses the photo's default
+	Path           string
+	MaxEdge        int    // long edge in physical pixels; 0 renders full resolution
+	Full           bool   // force full-resolution demosaic instead of a half-size draft
+	Profile        string // desired camera profile name; "" uses the photo's default
+	LensCorrection bool   // apply automatic lens distortion & vignetting correction
 }
 
 // Frame is a rendered 8-bit sRGB RGBA image ready for display alongside the
-// photo's true upright full-resolution pixel dimensions and available camera
-// profiles.
+// photo's true upright full-resolution pixel dimensions, available camera
+// profiles, and matched lens correction metadata.
 type Frame struct {
-	Image      *image.RGBA
-	FullWidth  int
-	FullHeight int
-	Full       bool
-	Camera     string
-	Profile    string
-	Profiles   []ProfileOption
-	OnGPU      bool
+	Image          *image.RGBA
+	FullWidth      int
+	FullHeight     int
+	Full           bool
+	Camera         string
+	Profile        string
+	Profiles       []ProfileOption
+	LensCorrection bool
+	LensProfile    string
+	LensSource     LensSource
+	OnGPU          bool
 }
 
 // Engine renders camera RAW files progressively and supports cancellation and

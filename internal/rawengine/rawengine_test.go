@@ -202,7 +202,7 @@ func TestNativeEngineOptionalSmoke(t *testing.T) {
 		t.Skip("PICA_RAW_TEST_FILE not set; native library loaded cleanly from " + LibraryPath())
 	}
 
-	f1, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200})
+	f1, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200, LensCorrection: true})
 	if err != nil {
 		t.Fatalf("half/fit render failed: %v", err)
 	}
@@ -212,9 +212,22 @@ func TestNativeEngineOptionalSmoke(t *testing.T) {
 	if f1.FullWidth <= 0 || f1.FullHeight <= 0 {
 		t.Fatalf("invalid full dimensions: %dx%d", f1.FullWidth, f1.FullHeight)
 	}
-	t.Logf("%s (%s) -> fit=%dx%d full=%dx%d isFull=%v gpu=%v profile=%q (%d profiles: %v)",
+	t.Logf("%s (%s) -> fit=%dx%d full=%dx%d isFull=%v gpu=%v profile=%q lens=%q (src=%d on=%v) (%d profiles: %v)",
 		filepath.Base(sample), f1.Camera, f1.Image.Rect.Dx(), f1.Image.Rect.Dy(),
-		f1.FullWidth, f1.FullHeight, f1.Full, f1.OnGPU, f1.Profile, len(f1.Profiles), f1.Profiles)
+		f1.FullWidth, f1.FullHeight, f1.Full, f1.OnGPU, f1.Profile,
+		f1.LensProfile, f1.LensSource, f1.LensCorrection, len(f1.Profiles), f1.Profiles)
+
+	if f1.LensSource != LensSourceNone {
+		t0 := time.Now()
+		fOff, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200, LensCorrection: false})
+		if err != nil {
+			t.Fatalf("disable lens correction failed: %v", err)
+		}
+		if fOff.LensCorrection {
+			t.Fatalf("LensCorrection = true, want false")
+		}
+		t.Logf("toggled lens correction off in %v (pixels changed=%v)", time.Since(t0).Round(time.Millisecond), !bytes.Equal(f1.Image.Pix, fOff.Image.Pix))
+	}
 
 	if len(f1.Profiles) > 1 {
 		alt := ""
@@ -226,7 +239,7 @@ func TestNativeEngineOptionalSmoke(t *testing.T) {
 		}
 		if alt != "" {
 			t0 := time.Now()
-			f2, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200, Profile: alt})
+			f2, err := e.Render(context.Background(), Request{Path: sample, MaxEdge: 1200, Profile: alt, LensCorrection: true})
 			if err != nil {
 				t.Fatalf("switch profile %q failed: %v", alt, err)
 			}

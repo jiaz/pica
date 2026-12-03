@@ -23,8 +23,9 @@ const (
 	// infoWidth aliases rightSidebarWidth for layout geometry calculations.
 	infoWidth = rightSidebarWidth
 
-	inspectorSectionBasic = "basic-adjustment"
-	inspectorSectionInfo  = "info"
+	inspectorSectionBasic          = "basic-adjustment"
+	inspectorSectionLensCorrection = "lens-correction"
+	inspectorSectionInfo           = "info"
 )
 
 // inspectorSection describes one collapsible module inside the right sidebar.
@@ -203,6 +204,14 @@ func (v *viewer) inspectorSections() []inspectorSection {
 			icon:            icons.Palette,
 			defaultExpanded: true,
 			body:            v.basicAdjustmentSectionBody,
+		},
+		{
+			id:              inspectorSectionLensCorrection,
+			title:           locales.InspectorLensCorrection,
+			icon:            icons.Aperture,
+			defaultExpanded: true,
+			visible:         func() bool { return rawengine.IsRAW(v.current()) },
+			body:            v.lensCorrectionSectionBody,
 		},
 		{
 			id:              inspectorSectionInfo,
@@ -396,12 +405,14 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 	sectionNodes := make([]core.Node, 0, len(sections))
 	for _, sec := range sections {
 		sec := sec
-		node := v.renderInspectorSection(cx, sec)
+		var node core.Node
 		if sec.visible != nil {
 			node = core.Show{
 				When: sec.visible,
-				Then: func(*core.Scope) core.Node { return node },
+				Then: func(cx *core.Scope) core.Node { return v.renderInspectorSection(cx, sec) },
 			}
+		} else {
+			node = v.renderInspectorSection(cx, sec)
 		}
 		sectionNodes = append(sectionNodes, node)
 	}
@@ -730,6 +741,257 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 				When: func() bool { return rawengine.IsRAW(v.current()) },
 				Then: func(cx *core.Scope) core.Node {
 					return adjustmentFieldRow(cx, "basic-profile-row", func() string { return locales.InspectorProfile(cx) }, profileControl)
+				},
+			},
+		},
+	}
+}
+
+func lensSourceLabel(cx *core.Scope, src rawengine.LensSource) string {
+	switch src {
+	case rawengine.LensSourceAdobe:
+		return locales.InspectorLensSourceAdobe(cx)
+	case rawengine.LensSourceBuiltin:
+		return locales.InspectorLensSourceBuiltin(cx)
+	case rawengine.LensSourceLensfun:
+		return locales.InspectorLensSourceLensfun(cx)
+	default:
+		return ""
+	}
+}
+
+func lensfunDownloadingText(cx *core.Scope, st lensfunUIState) string {
+	if st.total > 0 {
+		pct := int(st.done * 100 / st.total)
+		if pct > 100 {
+			pct = 100
+		}
+		return locales.InspectorLensfunDownloadingPct(cx, strconv.Itoa(pct))
+	}
+	return locales.InspectorLensfunDownloading(cx)
+}
+
+// lensCorrectionSectionBody renders the Lens Correction module inside the
+// right sidebar for RAW photos: a persisted Enable Profile Corrections switch
+// plus the matched Adobe LCP, camera built-in, or Lensfun fallback profile
+// readout (and an on-demand Lensfun download card when no profile matches).
+func (v *viewer) lensCorrectionSectionBody(cx *core.Scope) core.Node {
+	v.ensureLensfunStatus()
+	colors := ui.ColorsOf(cx)
+
+	return core.View{
+		TestID: "lens-correction-panel",
+		Style:  core.Style{Padding: core.Edges{Top: 4, Right: 14, Bottom: 12, Left: 14}, Gap: 8},
+		Children: []core.Node{
+			core.View{
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        8,
+				},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc:   func() string { return locales.InspectorLensEnable(cx) },
+						MaxLines:      1,
+						EllipsizeMode: core.EllipsizeTail,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexGrow: 1,
+								MinWidth: core.Pt(0),
+								FontSize: 12,
+								Color:    colors.Text(),
+							}
+						},
+					},
+					ui.Switch{
+						TestID:    "lens-correction-toggle",
+						LabelFunc: func() string { return locales.InspectorLensEnable(cx) },
+						Checked:   v.rawLensCorrectionEnabled,
+						OnChange:  v.setRawLensCorrection,
+					},
+				},
+			},
+			core.Show{
+				When: func() bool {
+					_, _, _, loaded := v.rawLensInfo(v.current())
+					return loaded
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return core.Show{
+						When: func() bool {
+							_, src, _, _ := v.rawLensInfo(v.current())
+							return src != rawengine.LensSourceNone
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								TestID: "lens-correction-card",
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Padding:      core.Edges{Top: 7, Right: 9, Bottom: 7, Left: 9},
+										Gap:          2,
+										CornerRadius: sidebarRowRadius(cx),
+										BorderCurve:  core.BorderCurveContinuous,
+										Background:   core.RGBA(0xffffff, 0.05),
+										BorderWidth:  1,
+										BorderColor:  core.RGBA(0xffffff, 0.09),
+									}
+								},
+								Children: []core.Node{
+									core.Text{
+										TestID: "lens-correction-profile",
+										ContentFunc: func() string {
+											name, _, _, _ := v.rawLensInfo(v.current())
+											return validUTF8(name)
+										},
+										MaxLines:      2,
+										EllipsizeMode: core.EllipsizeTail,
+										StyleFunc: func() core.Style {
+											col := colors.Text()
+											if !v.rawLensCorrectionEnabled() {
+												col = colors.Muted()
+											}
+											return core.Style{
+												FontSize:   12,
+												FontWeight: core.FontWeightMedium,
+												Color:      col,
+											}
+										},
+									},
+									core.Text{
+										TestID: "lens-correction-source",
+										ContentFunc: func() string {
+											_, src, _, _ := v.rawLensInfo(v.current())
+											if !v.rawLensCorrectionEnabled() {
+												return locales.InspectorLensDisabledHint(cx)
+											}
+											return lensSourceLabel(cx, src)
+										},
+										MaxLines: 2,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize: 11,
+												Color:    colors.Muted(),
+											}
+										},
+									},
+								},
+							}
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Gap: 8},
+								Children: []core.Node{
+									core.Text{
+										TestID: "lens-correction-empty-profile",
+										ContentFunc: func() string {
+											if !v.rawLensCorrectionEnabled() {
+												return locales.InspectorLensDisabledHint(cx)
+											}
+											return locales.InspectorLensNoProfile(cx)
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize: 12,
+												Color:    colors.Muted(),
+											}
+										},
+									},
+									core.Show{
+										When: func() bool {
+											if !v.rawLensCorrectionEnabled() || v.lensfunState == nil {
+												return false
+											}
+											st := v.lensfunState.Get()
+											return !st.installed || st.busy || st.err != ""
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												TestID: "lensfun-fallback-card",
+												StyleFunc: func() core.Style {
+													return core.Style{
+														Padding:      core.Edges{Top: 8, Right: 9, Bottom: 8, Left: 9},
+														Gap:          8,
+														CornerRadius: sidebarRowRadius(cx),
+														BorderCurve:  core.BorderCurveContinuous,
+														Background:   core.RGBA(0xffffff, 0.05),
+														BorderWidth:  1,
+														BorderColor:  core.RGBA(0xffffff, 0.09),
+													}
+												},
+												Children: []core.Node{
+													core.Text{
+														TestID: "lensfun-fallback-hint",
+														ContentFunc: func() string {
+															st := v.lensfunState.Get()
+															if st.busy {
+																return lensfunDownloadingText(cx, st)
+															}
+															if st.err != "" {
+																return validUTF8(st.err)
+															}
+															return locales.InspectorLensfunHint(cx)
+														},
+														StyleFunc: func() core.Style {
+															return core.Style{
+																FontSize: 11.5,
+																Color:    colors.Muted(),
+															}
+														},
+													},
+													core.Show{
+														When: func() bool { return v.lensfunState.Get().busy },
+														Then: func(cx *core.Scope) core.Node {
+															return ui.Button{
+																TestID:   "lensfun-cancel",
+																TextFunc: func() string { return locales.InspectorLensfunCancel(cx) },
+																Variant:  ui.ButtonSecondary,
+																Size:     ui.SizeSmall,
+																OnPress:  v.cancelLensfunDownload,
+															}
+														},
+														Else: func(cx *core.Scope) core.Node {
+															return ui.Button{
+																TestID: "lensfun-download",
+																TextFunc: func() string {
+																	if v.lensfunState.Get().err != "" {
+																		return locales.InspectorLensfunRetry(cx)
+																	}
+																	return locales.InspectorLensfunDownload(cx)
+																},
+																Variant: ui.ButtonSecondary,
+																Size:    ui.SizeSmall,
+																OnPress: v.startLensfunDownload,
+															}
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							}
+						},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Text{
+						TestID: "lens-correction-status",
+						ContentFunc: func() string {
+							p := v.current()
+							v.rawSync.Get()
+							if v.raw != nil && v.raw.Available() && !v.rawFailed[p] {
+								return locales.InspectorLensLoading(cx)
+							}
+							return locales.InspectorLensUnavailable(cx)
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize: 12,
+								Color:    colors.Muted(),
+							}
+						},
+					}
 				},
 			},
 		},

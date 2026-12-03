@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/internal/viewport"
 	"github.com/jiaz/pica/locales"
@@ -263,6 +264,7 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 			desktop.MenuItem{Label: label, Shortcut: "r", OnSelect: func() { v.togglePairFile() }},
 		)
 	}
+	addedRawSep := false
 	if opts := v.rawProfiles(p); len(opts) > 1 {
 		active := v.rawProfileName(p)
 		sub := make([]desktop.MenuItem, 0, len(opts)+3)
@@ -282,6 +284,18 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 			desktop.MenuItem{Separator: true},
 			desktop.MenuItem{Label: tr.MenuRawProfile(), Items: sub},
 		)
+		addedRawSep = true
+	}
+	if rawengine.IsRAW(p) && v.raw != nil && v.raw.Available() {
+		if !addedRawSep {
+			items = append(items, desktop.MenuItem{Separator: true})
+		}
+		items = append(items, desktop.MenuItem{
+			Label:     tr.MenuLensCorrection(),
+			Checkable: true,
+			Checked:   v.rawLensCorrectionEnabled(),
+			OnSelect:  v.toggleRawLensCorrection,
+		})
 	}
 	items = append(items,
 		desktop.MenuItem{Separator: true},

@@ -154,6 +154,7 @@ func (v *viewer) openStartup() {
 func (v *viewer) openSettings() {
 	v.closeMenus()
 	v.refreshCacheStats()
+	v.refreshLensfunStatus()
 	w := desktop.OpenWindow(v.cx, desktop.WindowOptions{
 		Key:    "settings",
 		Title:  locales.SettingsTitle(v.cx),
@@ -608,9 +609,85 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
+	lensfunControl := core.Show{
+		When: func() bool { return v.lensfunState != nil && v.lensfunState.Get().busy },
+		Then: func(cx *core.Scope) core.Node {
+			return ui.Button{
+				TestID:   "settings-lensfun-cancel",
+				TextFunc: func() string { return locales.InspectorLensfunCancel(cx) },
+				Variant:  ui.ButtonSecondary,
+				Size:     ui.SizeSmall,
+				OnPress:  v.cancelLensfunDownload,
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.Show{
+				When: func() bool { return v.lensfunState != nil && v.lensfunState.Get().installed },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+						Children: []core.Node{
+							ui.Button{
+								TestID:   "settings-lensfun-remove",
+								TextFunc: func() string { return locales.SettingsLensfunRemove(cx) },
+								Variant:  ui.ButtonGhost,
+								Size:     ui.SizeSmall,
+								OnPress:  v.removeLensfunDatabase,
+							},
+							ui.Button{
+								TestID:   "settings-lensfun-update",
+								TextFunc: func() string { return locales.SettingsLensfunUpdate(cx) },
+								Variant:  ui.ButtonSecondary,
+								Size:     ui.SizeSmall,
+								OnPress:  v.startLensfunDownload,
+							},
+						},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return ui.Button{
+						TestID:   "settings-lensfun-download",
+						TextFunc: func() string { return locales.SettingsLensfunDownload(cx) },
+						Variant:  ui.ButtonSecondary,
+						Size:     ui.SizeSmall,
+						OnPress:  v.startLensfunDownload,
+					}
+				},
+			}
+		},
+	}
+
+	lensSection := ui.FormSection{
+		TitleFunc:  func() string { return locales.SettingsLensSection(cx) },
+		FooterFunc: func() string { return locales.SettingsLensFooter(cx) },
+		Children: []core.Node{
+			ui.FormRow{
+				TestID:    "settings-lensfun-row",
+				TitleFunc: func() string { return locales.SettingsLensfunTitle(cx) },
+				DetailFunc: func() string {
+					if v.lensfunState == nil {
+						return locales.SettingsLensfunNotInstalled(cx)
+					}
+					st := v.lensfunState.Get()
+					if st.busy {
+						return lensfunDownloadingText(cx, st)
+					}
+					if st.err != "" {
+						return validUTF8(st.err)
+					}
+					if st.installed {
+						return locales.SettingsLensfunInstalled(cx, st.manifest.Lenses, st.manifest.Date())
+					}
+					return locales.SettingsLensfunNotInstalled(cx)
+				},
+				Control: lensfunControl,
+			},
+		},
+	}
+
 	return core.View{
 		Style:    core.Style{Gap: 18},
-		Children: []core.Node{startupSection, interfaceSection, cacheSection},
+		Children: []core.Node{startupSection, interfaceSection, cacheSection, lensSection},
 	}
 }
 

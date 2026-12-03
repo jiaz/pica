@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/meta"
+	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -104,6 +105,9 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 	}
 	if prof := v.rawProfileName(p); prof != "" {
 		add(tr.InfoRawProfile(), prof)
+	}
+	if lp, src, enabled, loaded := v.rawLensInfo(p); loaded && enabled && src != rawengine.LensSourceNone && lp != "" {
+		add(tr.InfoLensCorrection(), lp)
 	}
 	add(tr.InfoColorProfile(), m.Profile)
 

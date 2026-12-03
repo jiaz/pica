@@ -44,27 +44,29 @@ func For(cx *core.Scope) Messages {
 // its method, for the TSX declarations of the messages
 // (tsx.RegisterMessages).
 var Parameters = map[string][]string{
-	"CannotShow":            {"name"},
-	"CannotOpen":            {"name"},
-	"NoPictures":            {"name"},
-	"CannotTrash":           {"name"},
-	"MenuSwitchToProcessed": {"format"},
-	"GridCount":             {"count"},
-	"ToolbarPosition":       {"current", "total"},
-	"ToolbarPercent":        {"percent"},
-	"ToolbarShortcut":       {"label", "key"},
-	"InspectorHeaderSpecs":  {"format", "w", "h"},
-	"InfoPixels":            {"w", "h", "mp"},
-	"InfoPreviewPixels":     {"w", "h"},
-	"InfoMillimeters":       {"mm"},
-	"InfoFocal35":           {"mm", "mm35"},
-	"InfoSeconds":           {"s_"},
-	"InfoEV":                {"ev"},
-	"SidebarParentName":     {"name"},
-	"SettingsCacheSummary":  {"size", "count"},
-	"SettingsCacheSizeMB":   {"mb"},
-	"SettingsCacheSizeGB":   {"gb"},
-	"ReleaseNotesVersion":   {"version"},
+	"CannotShow":                     {"name"},
+	"CannotOpen":                     {"name"},
+	"NoPictures":                     {"name"},
+	"CannotTrash":                    {"name"},
+	"MenuSwitchToProcessed":          {"format"},
+	"GridCount":                      {"count"},
+	"ToolbarPosition":                {"current", "total"},
+	"ToolbarPercent":                 {"percent"},
+	"ToolbarShortcut":                {"label", "key"},
+	"InspectorLensfunDownloadingPct": {"pct"},
+	"InspectorHeaderSpecs":           {"format", "w", "h"},
+	"InfoPixels":                     {"w", "h", "mp"},
+	"InfoPreviewPixels":              {"w", "h"},
+	"InfoMillimeters":                {"mm"},
+	"InfoFocal35":                    {"mm", "mm35"},
+	"InfoSeconds":                    {"s_"},
+	"InfoEV":                         {"ev"},
+	"SidebarParentName":              {"name"},
+	"SettingsCacheSummary":           {"size", "count"},
+	"SettingsCacheSizeMB":            {"mb"},
+	"SettingsCacheSizeGB":            {"gb"},
+	"SettingsLensfunInstalled":       {"lenses", "date"},
+	"ReleaseNotesVersion":            {"version"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -72,28 +74,30 @@ var Parameters = map[string][]string{
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts                 map[string]string
-	CannotShow            func(name string) string
-	CannotOpen            func(name string) string
-	NoPictures            func(name string) string
-	CannotTrash           func(name string) string
-	MenuSwitchToProcessed func(format string) string
-	GridCount             func(count int) string
-	ToolbarPosition       func(current string, total string) string
-	ToolbarPercent        func(percent string) string
-	ToolbarShortcut       func(label string, key string) string
-	InspectorHeaderSpecs  func(format string, w string, h string) string
-	InfoPixels            func(w string, h string, mp string) string
-	InfoPreviewPixels     func(w string, h string) string
-	InfoMillimeters       func(mm string) string
-	InfoFocal35           func(mm string, mm35 string) string
-	InfoSeconds           func(s_ string) string
-	InfoEV                func(ev string) string
-	SidebarParentName     func(name string) string
-	SettingsCacheSummary  func(size string, count int) string
-	SettingsCacheSizeMB   func(mb string) string
-	SettingsCacheSizeGB   func(gb string) string
-	ReleaseNotesVersion   func(version string) string
+	Texts                          map[string]string
+	CannotShow                     func(name string) string
+	CannotOpen                     func(name string) string
+	NoPictures                     func(name string) string
+	CannotTrash                    func(name string) string
+	MenuSwitchToProcessed          func(format string) string
+	GridCount                      func(count int) string
+	ToolbarPosition                func(current string, total string) string
+	ToolbarPercent                 func(percent string) string
+	ToolbarShortcut                func(label string, key string) string
+	InspectorLensfunDownloadingPct func(pct string) string
+	InspectorHeaderSpecs           func(format string, w string, h string) string
+	InfoPixels                     func(w string, h string, mp string) string
+	InfoPreviewPixels              func(w string, h string) string
+	InfoMillimeters                func(mm string) string
+	InfoFocal35                    func(mm string, mm35 string) string
+	InfoSeconds                    func(s_ string) string
+	InfoEV                         func(ev string) string
+	SidebarParentName              func(name string) string
+	SettingsCacheSummary           func(size string, count int) string
+	SettingsCacheSizeMB            func(mb string) string
+	SettingsCacheSizeGB            func(gb string) string
+	SettingsLensfunInstalled       func(lenses int, date string) string
+	ReleaseNotesVersion            func(version string) string
 }
 
 var supplied = map[string]Translation{}
@@ -121,6 +125,7 @@ const (
 	textMenuRotateLeft
 	textMenuRotateRight
 	textMenuRawProfile
+	textMenuLensCorrection
 	textMenuSwitchToRaw
 	textMenuShowInFinder
 	textMenuShowInExplorer
@@ -148,7 +153,21 @@ const (
 	textToolbarFit
 	textInspectorBasicAdjustment
 	textInspectorProfile
+	textInspectorLensCorrection
 	textInspectorInfo
+	textInspectorLensEnable
+	textInspectorLensSourceAdobe
+	textInspectorLensSourceBuiltin
+	textInspectorLensSourceLensfun
+	textInspectorLensLoading
+	textInspectorLensUnavailable
+	textInspectorLensNoProfile
+	textInspectorLensDisabledHint
+	textInspectorLensfunHint
+	textInspectorLensfunDownload
+	textInspectorLensfunDownloading
+	textInspectorLensfunCancel
+	textInspectorLensfunRetry
 	textInspectorProfileBuiltin
 	textInspectorProfileAdobe
 	textInspectorProfileCamera
@@ -162,6 +181,7 @@ const (
 	textInfoFormat
 	textInfoPairedFile
 	textInfoRawProfile
+	textInfoLensCorrection
 	textInfoColorProfile
 	textInfoCameraSection
 	textInfoCamera
@@ -246,6 +266,13 @@ const (
 	textSettingsClearCache
 	textSettingsCacheLimit
 	textSettingsCacheLimitDetail
+	textSettingsLensSection
+	textSettingsLensFooter
+	textSettingsLensfunTitle
+	textSettingsLensfunNotInstalled
+	textSettingsLensfunDownload
+	textSettingsLensfunUpdate
+	textSettingsLensfunRemove
 	textSettingsClose
 	textReleaseNotesTitle
 	textReleaseNotesAll
@@ -278,6 +305,7 @@ var keyOfText = [numTexts]string{
 	"menuRotateLeft",
 	"menuRotateRight",
 	"menuRawProfile",
+	"menuLensCorrection",
 	"menuSwitchToRaw",
 	"menuShowInFinder",
 	"menuShowInExplorer",
@@ -305,7 +333,21 @@ var keyOfText = [numTexts]string{
 	"toolbarFit",
 	"inspectorBasicAdjustment",
 	"inspectorProfile",
+	"inspectorLensCorrection",
 	"inspectorInfo",
+	"inspectorLensEnable",
+	"inspectorLensSourceAdobe",
+	"inspectorLensSourceBuiltin",
+	"inspectorLensSourceLensfun",
+	"inspectorLensLoading",
+	"inspectorLensUnavailable",
+	"inspectorLensNoProfile",
+	"inspectorLensDisabledHint",
+	"inspectorLensfunHint",
+	"inspectorLensfunDownload",
+	"inspectorLensfunDownloading",
+	"inspectorLensfunCancel",
+	"inspectorLensfunRetry",
 	"inspectorProfileBuiltin",
 	"inspectorProfileAdobe",
 	"inspectorProfileCamera",
@@ -319,6 +361,7 @@ var keyOfText = [numTexts]string{
 	"infoFormat",
 	"infoPairedFile",
 	"infoRawProfile",
+	"infoLensCorrection",
 	"infoColorProfile",
 	"infoCameraSection",
 	"infoCamera",
@@ -403,6 +446,13 @@ var keyOfText = [numTexts]string{
 	"settingsClearCache",
 	"settingsCacheLimit",
 	"settingsCacheLimitDetail",
+	"settingsLensSection",
+	"settingsLensFooter",
+	"settingsLensfunTitle",
+	"settingsLensfunNotInstalled",
+	"settingsLensfunDownload",
+	"settingsLensfunUpdate",
+	"settingsLensfunRemove",
 	"settingsClose",
 	"releaseNotesTitle",
 	"releaseNotesAll",
@@ -433,6 +483,7 @@ var textsEn = i18n.NewTexts(""+
 	"Rotate Left"+
 	"Rotate Right"+
 	"RAW Profile"+
+	"Lens Correction"+
 	"Switch to RAW"+
 	"Show in Finder"+
 	"Show in Explorer"+
@@ -460,7 +511,21 @@ var textsEn = i18n.NewTexts(""+
 	"Fit"+
 	"Basic Adjustment"+
 	"Profile"+
+	"Lens Correction"+
 	"Info"+
+	"Enable Profile Corrections"+
+	"Adobe Profile"+
+	"Built-in"+
+	"Lensfun"+
+	"Loading lens profile…"+
+	"Lens correction unavailable."+
+	"No matching lens profile found."+
+	"Distortion and vignetting correction disabled."+
+	"Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches."+
+	"Download Lensfun"+
+	"Downloading Lensfun…"+
+	"Cancel"+
+	"Retry"+
 	"BUILT-IN"+
 	"ADOBE RAW"+
 	"CAMERA MATCHING"+
@@ -474,6 +539,7 @@ var textsEn = i18n.NewTexts(""+
 	"Format"+
 	"Paired file"+
 	"RAW profile"+
+	"Lens correction"+
 	"Color profile"+
 	"CAMERA"+
 	"Camera"+
@@ -558,6 +624,13 @@ var textsEn = i18n.NewTexts(""+
 	"Clear Cache"+
 	"Maximum size"+
 	"Oldest thumbnails are removed above this limit"+
+	"Lens profiles"+
+	"Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."+
+	"Lensfun database"+
+	"Not installed (~0.5 MB download)"+
+	"Download"+
+	"Update"+
+	"Remove"+
 	"Done"+
 	"Release Notes"+
 	"All"+
@@ -585,6 +658,7 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		12,
 		11,
+		15,
 		13,
 		14,
 		16,
@@ -612,7 +686,21 @@ var textsEn = i18n.NewTexts(""+
 		3,
 		16,
 		7,
+		15,
 		4,
+		26,
+		13,
+		8,
+		7,
+		23,
+		28,
+		31,
+		46,
+		97,
+		16,
+		22,
+		6,
+		5,
 		8,
 		9,
 		15,
@@ -626,6 +714,7 @@ var textsEn = i18n.NewTexts(""+
 		6,
 		11,
 		11,
+		15,
 		13,
 		6,
 		6,
@@ -710,6 +799,13 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		12,
 		46,
+		13,
+		135,
+		16,
+		32,
+		8,
+		6,
+		6,
 		4,
 		13,
 		3,
@@ -796,6 +892,9 @@ func Supply(lang string, t Translation) {
 	if t.ToolbarShortcut != nil {
 		s.ToolbarShortcut = t.ToolbarShortcut
 	}
+	if t.InspectorLensfunDownloadingPct != nil {
+		s.InspectorLensfunDownloadingPct = t.InspectorLensfunDownloadingPct
+	}
 	if t.InspectorHeaderSpecs != nil {
 		s.InspectorHeaderSpecs = t.InspectorHeaderSpecs
 	}
@@ -828,6 +927,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SettingsCacheSizeGB != nil {
 		s.SettingsCacheSizeGB = t.SettingsCacheSizeGB
+	}
+	if t.SettingsLensfunInstalled != nil {
+		s.SettingsLensfunInstalled = t.SettingsLensfunInstalled
 	}
 	if t.ReleaseNotesVersion != nil {
 		s.ReleaseNotesVersion = t.ReleaseNotesVersion
@@ -1071,6 +1173,13 @@ func MenuRawProfile(cx *core.Scope) string { return For(cx).MenuRawProfile() }
 
 // MenuRawProfile is the package's MenuRawProfile in the language of msgs.
 func (msgs Messages) MenuRawProfile() string { return msgs.text(textMenuRawProfile) }
+
+// MenuLensCorrection says "Lens Correction"
+// in the language the app shows under cx.
+func MenuLensCorrection(cx *core.Scope) string { return For(cx).MenuLensCorrection() }
+
+// MenuLensCorrection is the package's MenuLensCorrection in the language of msgs.
+func (msgs Messages) MenuLensCorrection() string { return msgs.text(textMenuLensCorrection) }
 
 // MenuSwitchToRaw says "Switch to RAW"
 // in the language the app shows under cx.
@@ -1378,12 +1487,146 @@ func InspectorProfile(cx *core.Scope) string { return For(cx).InspectorProfile()
 // InspectorProfile is the package's InspectorProfile in the language of msgs.
 func (msgs Messages) InspectorProfile() string { return msgs.text(textInspectorProfile) }
 
+// InspectorLensCorrection says "Lens Correction"
+// in the language the app shows under cx.
+func InspectorLensCorrection(cx *core.Scope) string { return For(cx).InspectorLensCorrection() }
+
+// InspectorLensCorrection is the package's InspectorLensCorrection in the language of msgs.
+func (msgs Messages) InspectorLensCorrection() string { return msgs.text(textInspectorLensCorrection) }
+
 // InspectorInfo says "Info"
 // in the language the app shows under cx.
 func InspectorInfo(cx *core.Scope) string { return For(cx).InspectorInfo() }
 
 // InspectorInfo is the package's InspectorInfo in the language of msgs.
 func (msgs Messages) InspectorInfo() string { return msgs.text(textInspectorInfo) }
+
+// InspectorLensEnable says "Enable Profile Corrections"
+// in the language the app shows under cx.
+func InspectorLensEnable(cx *core.Scope) string { return For(cx).InspectorLensEnable() }
+
+// InspectorLensEnable is the package's InspectorLensEnable in the language of msgs.
+func (msgs Messages) InspectorLensEnable() string { return msgs.text(textInspectorLensEnable) }
+
+// InspectorLensSourceAdobe says "Adobe Profile"
+// in the language the app shows under cx.
+func InspectorLensSourceAdobe(cx *core.Scope) string { return For(cx).InspectorLensSourceAdobe() }
+
+// InspectorLensSourceAdobe is the package's InspectorLensSourceAdobe in the language of msgs.
+func (msgs Messages) InspectorLensSourceAdobe() string {
+	return msgs.text(textInspectorLensSourceAdobe)
+}
+
+// InspectorLensSourceBuiltin says "Built-in"
+// in the language the app shows under cx.
+func InspectorLensSourceBuiltin(cx *core.Scope) string { return For(cx).InspectorLensSourceBuiltin() }
+
+// InspectorLensSourceBuiltin is the package's InspectorLensSourceBuiltin in the language of msgs.
+func (msgs Messages) InspectorLensSourceBuiltin() string {
+	return msgs.text(textInspectorLensSourceBuiltin)
+}
+
+// InspectorLensSourceLensfun says "Lensfun"
+// in the language the app shows under cx.
+func InspectorLensSourceLensfun(cx *core.Scope) string { return For(cx).InspectorLensSourceLensfun() }
+
+// InspectorLensSourceLensfun is the package's InspectorLensSourceLensfun in the language of msgs.
+func (msgs Messages) InspectorLensSourceLensfun() string {
+	return msgs.text(textInspectorLensSourceLensfun)
+}
+
+// InspectorLensLoading says "Loading lens profile…"
+// in the language the app shows under cx.
+func InspectorLensLoading(cx *core.Scope) string { return For(cx).InspectorLensLoading() }
+
+// InspectorLensLoading is the package's InspectorLensLoading in the language of msgs.
+func (msgs Messages) InspectorLensLoading() string { return msgs.text(textInspectorLensLoading) }
+
+// InspectorLensUnavailable says "Lens correction unavailable."
+// in the language the app shows under cx.
+func InspectorLensUnavailable(cx *core.Scope) string { return For(cx).InspectorLensUnavailable() }
+
+// InspectorLensUnavailable is the package's InspectorLensUnavailable in the language of msgs.
+func (msgs Messages) InspectorLensUnavailable() string {
+	return msgs.text(textInspectorLensUnavailable)
+}
+
+// InspectorLensNoProfile says "No matching lens profile found."
+// in the language the app shows under cx.
+func InspectorLensNoProfile(cx *core.Scope) string { return For(cx).InspectorLensNoProfile() }
+
+// InspectorLensNoProfile is the package's InspectorLensNoProfile in the language of msgs.
+func (msgs Messages) InspectorLensNoProfile() string { return msgs.text(textInspectorLensNoProfile) }
+
+// InspectorLensDisabledHint says "Distortion and vignetting correction disabled."
+// in the language the app shows under cx.
+func InspectorLensDisabledHint(cx *core.Scope) string { return For(cx).InspectorLensDisabledHint() }
+
+// InspectorLensDisabledHint is the package's InspectorLensDisabledHint in the language of msgs.
+func (msgs Messages) InspectorLensDisabledHint() string {
+	return msgs.text(textInspectorLensDisabledHint)
+}
+
+// InspectorLensfunHint says "Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches."
+// in the language the app shows under cx.
+func InspectorLensfunHint(cx *core.Scope) string { return For(cx).InspectorLensfunHint() }
+
+// InspectorLensfunHint is the package's InspectorLensfunHint in the language of msgs.
+func (msgs Messages) InspectorLensfunHint() string { return msgs.text(textInspectorLensfunHint) }
+
+// InspectorLensfunDownload says "Download Lensfun"
+// in the language the app shows under cx.
+func InspectorLensfunDownload(cx *core.Scope) string { return For(cx).InspectorLensfunDownload() }
+
+// InspectorLensfunDownload is the package's InspectorLensfunDownload in the language of msgs.
+func (msgs Messages) InspectorLensfunDownload() string {
+	return msgs.text(textInspectorLensfunDownload)
+}
+
+// InspectorLensfunDownloading says "Downloading Lensfun…"
+// in the language the app shows under cx.
+func InspectorLensfunDownloading(cx *core.Scope) string { return For(cx).InspectorLensfunDownloading() }
+
+// InspectorLensfunDownloading is the package's InspectorLensfunDownloading in the language of msgs.
+func (msgs Messages) InspectorLensfunDownloading() string {
+	return msgs.text(textInspectorLensfunDownloading)
+}
+
+// InspectorLensfunDownloadingPct says "Downloading Lensfun… {pct}%"
+// in the language the app shows under cx.
+func InspectorLensfunDownloadingPct(cx *core.Scope, pct string) string {
+	return For(cx).InspectorLensfunDownloadingPct(pct)
+}
+
+// InspectorLensfunDownloadingPct is the package's InspectorLensfunDownloadingPct in the language of msgs.
+func (msgs Messages) InspectorLensfunDownloadingPct(pct string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.InspectorLensfunDownloadingPct(pct))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].InspectorLensfunDownloadingPct; f != nil {
+			return f(pct)
+		}
+		switch lang {
+		case "", "en":
+			return "Downloading Lensfun… " + msgs.arg(pct) + "%"
+		}
+	}
+}
+
+// InspectorLensfunCancel says "Cancel"
+// in the language the app shows under cx.
+func InspectorLensfunCancel(cx *core.Scope) string { return For(cx).InspectorLensfunCancel() }
+
+// InspectorLensfunCancel is the package's InspectorLensfunCancel in the language of msgs.
+func (msgs Messages) InspectorLensfunCancel() string { return msgs.text(textInspectorLensfunCancel) }
+
+// InspectorLensfunRetry says "Retry"
+// in the language the app shows under cx.
+func InspectorLensfunRetry(cx *core.Scope) string { return For(cx).InspectorLensfunRetry() }
+
+// InspectorLensfunRetry is the package's InspectorLensfunRetry in the language of msgs.
+func (msgs Messages) InspectorLensfunRetry() string { return msgs.text(textInspectorLensfunRetry) }
 
 // InspectorProfileBuiltin says "BUILT-IN"
 // in the language the app shows under cx.
@@ -1541,6 +1784,13 @@ func InfoRawProfile(cx *core.Scope) string { return For(cx).InfoRawProfile() }
 
 // InfoRawProfile is the package's InfoRawProfile in the language of msgs.
 func (msgs Messages) InfoRawProfile() string { return msgs.text(textInfoRawProfile) }
+
+// InfoLensCorrection says "Lens correction"
+// in the language the app shows under cx.
+func InfoLensCorrection(cx *core.Scope) string { return For(cx).InfoLensCorrection() }
+
+// InfoLensCorrection is the package's InfoLensCorrection in the language of msgs.
+func (msgs Messages) InfoLensCorrection() string { return msgs.text(textInfoLensCorrection) }
 
 // InfoColorProfile says "Color profile"
 // in the language the app shows under cx.
@@ -2363,6 +2613,90 @@ func (msgs Messages) SettingsCacheSizeGB(gb string) string {
 		}
 	}
 }
+
+// SettingsLensSection says "Lens profiles"
+// in the language the app shows under cx.
+func SettingsLensSection(cx *core.Scope) string { return For(cx).SettingsLensSection() }
+
+// SettingsLensSection is the package's SettingsLensSection in the language of msgs.
+func (msgs Messages) SettingsLensSection() string { return msgs.text(textSettingsLensSection) }
+
+// SettingsLensFooter says "Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."
+// in the language the app shows under cx.
+func SettingsLensFooter(cx *core.Scope) string { return For(cx).SettingsLensFooter() }
+
+// SettingsLensFooter is the package's SettingsLensFooter in the language of msgs.
+func (msgs Messages) SettingsLensFooter() string { return msgs.text(textSettingsLensFooter) }
+
+// SettingsLensfunTitle says "Lensfun database"
+// in the language the app shows under cx.
+func SettingsLensfunTitle(cx *core.Scope) string { return For(cx).SettingsLensfunTitle() }
+
+// SettingsLensfunTitle is the package's SettingsLensfunTitle in the language of msgs.
+func (msgs Messages) SettingsLensfunTitle() string { return msgs.text(textSettingsLensfunTitle) }
+
+// SettingsLensfunNotInstalled says "Not installed (~0.5 MB download)"
+// in the language the app shows under cx.
+func SettingsLensfunNotInstalled(cx *core.Scope) string { return For(cx).SettingsLensfunNotInstalled() }
+
+// SettingsLensfunNotInstalled is the package's SettingsLensfunNotInstalled in the language of msgs.
+func (msgs Messages) SettingsLensfunNotInstalled() string {
+	return msgs.text(textSettingsLensfunNotInstalled)
+}
+
+// SettingsLensfunInstalled says "{lenses, plural, one {# lens} other {# lenses}} · {date}"
+// in the language the app shows under cx.
+func SettingsLensfunInstalled(cx *core.Scope, lenses int, date string) string {
+	return For(cx).SettingsLensfunInstalled(lenses, date)
+}
+
+// SettingsLensfunInstalled is the package's SettingsLensfunInstalled in the language of msgs.
+func (msgs Messages) SettingsLensfunInstalled(lenses int, date string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsLensfunInstalled(lenses, date))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsLensfunInstalled; f != nil {
+			return f(lenses, date)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(lenses)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(lenses))))
+				b.WriteString(" lens")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(lenses))))
+				b.WriteString(" lenses")
+			}
+			b.WriteString(" · ")
+			b.WriteString(msgs.arg(date))
+			return b.String()
+		}
+	}
+}
+
+// SettingsLensfunDownload says "Download"
+// in the language the app shows under cx.
+func SettingsLensfunDownload(cx *core.Scope) string { return For(cx).SettingsLensfunDownload() }
+
+// SettingsLensfunDownload is the package's SettingsLensfunDownload in the language of msgs.
+func (msgs Messages) SettingsLensfunDownload() string { return msgs.text(textSettingsLensfunDownload) }
+
+// SettingsLensfunUpdate says "Update"
+// in the language the app shows under cx.
+func SettingsLensfunUpdate(cx *core.Scope) string { return For(cx).SettingsLensfunUpdate() }
+
+// SettingsLensfunUpdate is the package's SettingsLensfunUpdate in the language of msgs.
+func (msgs Messages) SettingsLensfunUpdate() string { return msgs.text(textSettingsLensfunUpdate) }
+
+// SettingsLensfunRemove says "Remove"
+// in the language the app shows under cx.
+func SettingsLensfunRemove(cx *core.Scope) string { return For(cx).SettingsLensfunRemove() }
+
+// SettingsLensfunRemove is the package's SettingsLensfunRemove in the language of msgs.
+func (msgs Messages) SettingsLensfunRemove() string { return msgs.text(textSettingsLensfunRemove) }
 
 // SettingsClose says "Done"
 // in the language the app shows under cx.
