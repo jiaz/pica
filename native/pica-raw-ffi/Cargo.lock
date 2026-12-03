@@ -1035,6 +1035,8 @@ dependencies = [
  "rawmakase-core",
  "rawmakase-decode",
  "rawmakase-model",
+ "rawmakase-raw",
+ "serde_json",
 ]
 
 [[package]]

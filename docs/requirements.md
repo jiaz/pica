@@ -47,7 +47,9 @@ color management for free.
      `libpica_raw` shared library and `purego`, with Metal/DX12/Vulkan GPU acceleration) develops
      the RAW using fast half-size mosaic decoding (auto-detecting full-resolution linear DNGs such
      as Apple ProRAW) at the photo's exact fitted display size (capped at 2560 px) with
-     Adobe-calibrated baseline exposure, per-unit white balance, automatic lens distortion and
+     Adobe-calibrated baseline exposure (Sony A7 V lossless-compressed and uncompressed ARWs take
+     Adobe's +0.35 EV, which matches Lightroom Classic, in place of rawmakase's fitted +0.5 EV;
+     compressed RAW 2 files keep +0.5 EV), per-unit white balance, automatic lens distortion and
      vignetting correction (matching locally installed Adobe Camera Raw `.lcp` lens profiles,
      user-installed `.lcp` files in Pica's `lens-profiles` folder, camera-embedded lens tables
      and DNG opcodes, and—only as a fallback when neither an Adobe `.lcp` nor a camera/file
