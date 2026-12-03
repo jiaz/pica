@@ -266,3 +266,34 @@ func DecodeFit(data []byte, maxEdge int) (*image.RGBA, error) {
 	}
 	return out, nil
 }
+
+// Supported reports whether masters can be encoded and decoded here.
+func Supported() bool { return loadCodec() == nil }
+
+// Shrink returns img shrunk to maxEdge pixels on its long side with vImage's
+// high-quality resampling, or img itself when it already fits.
+func Shrink(img *image.RGBA, maxEdge int) (*image.RGBA, error) {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	dw, dh := fitSize(w, h, maxEdge)
+	if dw == w && dh == h {
+		return img, nil
+	}
+	if err := loadCodec(); err != nil {
+		return nil, err
+	}
+	src := vImageBuffer{
+		data:     unsafe.Pointer(&img.Pix[img.PixOffset(img.Rect.Min.X, img.Rect.Min.Y)]),
+		height:   uintptr(h),
+		width:    uintptr(w),
+		rowBytes: uintptr(img.Stride),
+	}
+	out := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	dst := vImageBuffer{data: unsafe.Pointer(&out.Pix[0]), height: uintptr(dh), width: uintptr(dw), rowBytes: uintptr(out.Stride)}
+	e := vImageScaleARGB8888(&src, &dst, 0, vImageHighQualityResampling)
+	runtime.KeepAlive(img)
+	runtime.KeepAlive(out)
+	if e != 0 {
+		return nil, fmt.Errorf("rendercache: vImage scaling failed (%d)", e)
+	}
+	return out, nil
+}

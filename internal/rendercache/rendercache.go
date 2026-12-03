@@ -326,6 +326,20 @@ func (c *Cache) PutJPEG(k Key, jpeg []byte, meta Meta) error {
 	return c.store.Write(meta.Key, data)
 }
 
+// Has reports whether the cache holds a master for k, without reading it.
+func (c *Cache) Has(k Key) bool { return c.store.Has(k.String()) }
+
+// Remembered returns the fingerprint last read for path, in this session or
+// an earlier one, without looking at the file: cheap enough to decide what to
+// show before reading anything, and right unless the file changed since.
+func (c *Cache) Remembered(path string) (Fingerprint, bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return Fingerprint{}, false
+	}
+	return c.fps.peek(abs)
+}
+
 // Remove deletes the master for k, if any.
 func (c *Cache) Remove(k Key) { c.store.Remove(k.String()) }
 
