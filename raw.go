@@ -13,6 +13,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 
+	"github.com/jiaz/pica/internal/lensfun"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/viewport"
 )
@@ -43,6 +44,24 @@ const (
 // newRawEngine creates the progressive RAW renderer; tests may replace it.
 var newRawEngine = func() rawengine.Engine { return rawengine.NewNative() }
 
+// Lensfun database hooks; tests may replace them.
+var (
+	lensfunDir     = rawengine.LensfunDir
+	statusLensfun  = lensfun.Status
+	installLensfun = lensfun.Install
+	removeLensfun  = lensfun.Remove
+)
+
+// lensfunUIState holds the reactive state of the optional Lensfun fallback DB.
+type lensfunUIState struct {
+	installed bool
+	manifest  lensfun.Manifest
+	busy      bool
+	done      int64
+	total     int64
+	err       string
+}
+
 // rawSettleDelay waits briefly when stepping rapidly through RAW photos so
 // intermediate frames don't waste CPU/GPU work. Deliberate opens and settled
 // single steps start immediately with zero delay.
@@ -53,22 +72,28 @@ var rawSettleDelay = 60 * time.Millisecond
 var rawRapidStepWindow = 250 * time.Millisecond
 
 type rawRender struct {
-	src        core.ImageSource
-	edge       int
-	bytes      int
-	fullWidth  int
-	fullHeight int
-	full       bool
-	camera     string
-	profile    string
-	profiles   []rawengine.ProfileOption
+	src            core.ImageSource
+	edge           int
+	bytes          int
+	fullWidth      int
+	fullHeight     int
+	full           bool
+	camera         string
+	profile        string
+	profiles       []rawengine.ProfileOption
+	lensCorrection bool
+	lensProfile    string
+	lensSource     rawengine.LensSource
+	lensfunGen     uint64
 }
 
 type rawJobKey struct {
-	path    string
-	edge    int
-	full    bool
-	profile string
+	path           string
+	edge           int
+	full           bool
+	profile        string
+	lensCorrection bool
+	lensfunGen     uint64
 }
 
 // initRaw initializes progressive RAW state on v. It does not load or touch
@@ -80,6 +105,8 @@ func (v *viewer) initRaw() {
 	v.rawSignals = map[string]*core.Signal[uint64]{}
 	v.rawSync = core.NewSignal(v.cx, uint64(0))
 	v.rawHeroBusy = core.NewSignal(v.cx, false)
+	v.rawLensCorrection = core.NewPersisted(v.cx, "raw.lensCorrection", true, core.PersistOptions{})
+	v.lensfunState = core.NewSignal(v.cx, lensfunUIState{})
 	v.rawCameraProfiles = core.NewPersisted(v.cx, "raw.cameraProfiles", "{}", core.PersistOptions{})
 	v.rawCameraPref = parseCameraProfiles(core.Untracked(v.cx, v.rawCameraProfiles.Get))
 	v.rawPathCamera = map[string]string{}
@@ -131,6 +158,7 @@ func (v *viewer) notifyRaw(path string) {
 }
 
 func (v *viewer) closeRaw() {
+	v.cancelLensfunDownload()
 	v.cancelRawTimer()
 	v.cancelRawJob()
 	clear(v.rawFrames)
@@ -217,6 +245,220 @@ func (v *viewer) rawProfiles(path string) []rawengine.ProfileOption {
 // RAW profiles.
 func (v *viewer) canSwitchRawProfile(path string) bool {
 	return len(v.rawProfiles(path)) > 1
+}
+
+// rawLensCorrectionEnabled reports whether automatic RAW lens correction is
+// enabled globally.
+func (v *viewer) rawLensCorrectionEnabled() bool {
+	if v.rawLensCorrection == nil {
+		return true
+	}
+	return v.rawLensCorrection.Get()
+}
+
+// rawLensInfo returns the matched lens correction profile name, source,
+// rendered enabled state, and whether the RAW frame for path has loaded.
+func (v *viewer) rawLensInfo(path string) (string, rawengine.LensSource, bool, bool) {
+	if path == "" {
+		return "", rawengine.LensSourceNone, false, false
+	}
+	v.rawSignalFor(path).Get()
+	if rr, ok := v.rawFrames[path]; ok {
+		return rr.lensProfile, rr.lensSource, rr.lensCorrection, true
+	}
+	return "", rawengine.LensSourceNone, false, false
+}
+
+// setRawLensCorrection enables or disables automatic RAW lens distortion and
+// vignetting correction, persists the preference across runs, and triggers an
+// immediate GPU re-render from the cached sensor decode.
+func (v *viewer) setRawLensCorrection(on bool) {
+	if v.rawLensCorrection == nil {
+		return
+	}
+	if core.Untracked(v.cx, v.rawLensCorrection.Get) == on {
+		return
+	}
+	_ = v.rawLensCorrection.Set(on)
+	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// toggleRawLensCorrection flips automatic RAW lens correction on or off.
+func (v *viewer) toggleRawLensCorrection() {
+	if v.rawLensCorrection == nil {
+		return
+	}
+	v.setRawLensCorrection(!core.Untracked(v.cx, v.rawLensCorrection.Get))
+}
+
+// ensureLensfunStatus lazily reads the installed Lensfun manifest once off the
+// UI thread (keeping cold launch completely untouched).
+func (v *viewer) ensureLensfunStatus() {
+	if v.lensfunLoaded {
+		return
+	}
+	v.lensfunLoaded = true
+	v.refreshLensfunStatus()
+}
+
+// refreshLensfunStatus checks whether the Lensfun database is installed on disk.
+func (v *viewer) refreshLensfunStatus() {
+	dir := lensfunDir()
+	if dir == "" {
+		return
+	}
+	go func() {
+		m, ok := statusLensfun(dir)
+		v.cx.Post(func() {
+			if v.lensfunState == nil {
+				return
+			}
+			cur := v.lensfunState.GetUntracked()
+			if cur.busy {
+				return
+			}
+			cur.installed = ok
+			cur.manifest = m
+			v.lensfunState.Set(cur)
+		})
+	}()
+}
+
+// cancelLensfunDownload cancels an in-flight Lensfun database download.
+func (v *viewer) cancelLensfunDownload() {
+	v.lensfunGen++
+	if v.lensfunCancel != nil {
+		v.lensfunCancel()
+		v.lensfunCancel = nil
+	}
+	if v.lensfunState != nil {
+		cur := v.lensfunState.GetUntracked()
+		if cur.busy {
+			cur.busy = false
+			cur.done = 0
+			cur.total = 0
+			v.lensfunState.Set(cur)
+		}
+	}
+}
+
+// startLensfunDownload fetches and installs (or updates) the Lensfun fallback
+// lens database in the background, then immediately refreshes open RAW frames
+// without restarting Pica.
+func (v *viewer) startLensfunDownload() {
+	if v.lensfunState == nil {
+		return
+	}
+	dir := lensfunDir()
+	if dir == "" {
+		return
+	}
+	cur := v.lensfunState.GetUntracked()
+	if cur.busy {
+		return
+	}
+	v.lensfunLoaded = true
+	v.lensfunGen++
+	gen := v.lensfunGen
+	ctx, cancel := context.WithCancel(context.Background())
+	v.lensfunCancel = cancel
+	cur.busy = true
+	cur.done = 0
+	cur.total = 0
+	cur.err = ""
+	v.lensfunState.Set(cur)
+
+	go func() {
+		var lastReport time.Time
+		m, updated, err := installLensfun(ctx, dir, func(done, total int64) {
+			now := time.Now()
+			if !lastReport.IsZero() && now.Sub(lastReport) < 80*time.Millisecond && done != total {
+				return
+			}
+			lastReport = now
+			v.cx.Post(func() {
+				if gen != v.lensfunGen || v.lensfunState == nil {
+					return
+				}
+				st := v.lensfunState.GetUntracked()
+				if !st.busy {
+					return
+				}
+				st.done = done
+				st.total = total
+				v.lensfunState.Set(st)
+			})
+		})
+		v.cx.Post(func() {
+			if gen != v.lensfunGen || v.lensfunState == nil {
+				return
+			}
+			v.lensfunCancel = nil
+			st := v.lensfunState.GetUntracked()
+			st.busy = false
+			st.done = 0
+			st.total = 0
+			if err != nil {
+				if !errors.Is(err, context.Canceled) {
+					st.err = err.Error()
+				}
+				v.lensfunState.Set(st)
+				return
+			}
+			st.installed = true
+			st.manifest = m
+			st.err = ""
+			v.lensfunState.Set(st)
+			if updated || !cur.installed {
+				v.reloadRawAfterLensfunChange()
+			}
+		})
+	}()
+}
+
+// removeLensfunDatabase deletes the installed Lensfun fallback database and
+// refreshes open RAW frames in place.
+func (v *viewer) removeLensfunDatabase() {
+	if v.lensfunState == nil {
+		return
+	}
+	dir := lensfunDir()
+	if dir == "" {
+		return
+	}
+	v.cancelLensfunDownload()
+	v.lensfunGen++
+	gen := v.lensfunGen
+	go func() {
+		err := removeLensfun(dir)
+		v.cx.Post(func() {
+			if gen != v.lensfunGen || v.lensfunState == nil {
+				return
+			}
+			st := v.lensfunState.GetUntracked()
+			if err != nil {
+				st.err = err.Error()
+				v.lensfunState.Set(st)
+				return
+			}
+			st.installed = false
+			st.manifest = lensfun.Manifest{}
+			st.err = ""
+			v.lensfunState.Set(st)
+			v.reloadRawAfterLensfunChange()
+		})
+	}()
+}
+
+// reloadRawAfterLensfunChange evicts the cached native photo handle so
+// rawmakase-core re-opens and re-evaluates Lensfun fallback immediately without
+// blanking the currently displayed RAW frame.
+func (v *viewer) reloadRawAfterLensfunChange() {
+	if v.raw != nil {
+		v.raw.Evict("")
+	}
+	v.rawLensfunGen++
+	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 // desiredRawProfile returns the preferred profile name for path, checking the
@@ -420,7 +662,7 @@ func (v *viewer) rawFitEdge(path string, stage viewport.Size, ratio float64) int
 // adjustments never throw away an almost-finished decode).
 func (v *viewer) rawMatchesInFlight(target rawJobKey) bool {
 	cur := v.rawInFlight
-	if cur.path == "" || cur.path != target.path || cur.full != target.full || !strings.EqualFold(cur.profile, target.profile) {
+	if cur.path == "" || cur.path != target.path || cur.full != target.full || cur.lensCorrection != target.lensCorrection || cur.lensfunGen != target.lensfunGen || !strings.EqualFold(cur.profile, target.profile) {
 		return false
 	}
 	if cur.edge == target.edge {
@@ -462,7 +704,11 @@ func (v *viewer) nextRawPrefetch(cur string) string {
 		}
 		if rr, ok := v.rawFrames[q]; ok {
 			want := v.desiredRawProfile(q)
-			if want == "" || strings.EqualFold(rr.profile, want) || !hasProfileOption(rr.profiles, want) {
+			wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
+			profileMatch := want == "" || strings.EqualFold(rr.profile, want) || !hasProfileOption(rr.profiles, want)
+			lensMatch := (rr.lensSource == rawengine.LensSourceNone || rr.lensCorrection == wantLens) &&
+				(rr.lensfunGen == v.rawLensfunGen || rr.lensSource == rawengine.LensSourceAdobe || rr.lensSource == rawengine.LensSourceBuiltin)
+			if profileMatch && lensMatch {
 				continue
 			}
 		}
@@ -483,6 +729,7 @@ func (v *viewer) syncRawUpgrade() {
 	scrub := v.scrubbing.Get()
 	stage := v.stage.Get()
 	zoom := v.zoom.Get()
+	wantLens := v.rawLensCorrectionEnabled()
 	v.changes.Get()
 	v.rawSync.Get()
 
@@ -519,7 +766,7 @@ func (v *viewer) syncRawUpgrade() {
 	needHero := false
 	reqEdge := fitEdge
 	reqFull := false
-	profileSwitch := false
+	instantSwitch := false
 
 	if !has {
 		needHero = true
@@ -540,6 +787,9 @@ func (v *viewer) syncRawUpgrade() {
 		needProfile := wantProfile != "" &&
 			!strings.EqualFold(cur.profile, wantProfile) &&
 			(len(cur.profiles) == 0 || hasProfileOption(cur.profiles, wantProfile))
+		needLens := cur.lensSource != rawengine.LensSourceNone && cur.lensCorrection != wantLens
+		needLensfunRefresh := cur.lensfunGen != v.rawLensfunGen &&
+			(cur.lensSource == rawengine.LensSourceNone || cur.lensSource == rawengine.LensSourceLensfun)
 
 		needZoomUpgrade := false
 		switch {
@@ -559,9 +809,9 @@ func (v *viewer) syncRawUpgrade() {
 			} else {
 				reqEdge = target
 			}
-		} else if needProfile {
+		} else if needProfile || needLens || needLensfunRefresh {
 			needHero = true
-			profileSwitch = true
+			instantSwitch = true
 			reqFull = cur.full
 			if cur.full && fullLong > 0 && cur.edge >= fullLong && fullLong <= rawMaxWholeEdge {
 				reqEdge = 0
@@ -582,7 +832,7 @@ func (v *viewer) syncRawUpgrade() {
 	// SMB/NAS bandwidth isn't split across 8 thumbnail streams.
 	v.rawHeroBusy.Set(!has)
 
-	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull, profile: wantProfile}
+	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull, profile: wantProfile, lensCorrection: wantLens, lensfunGen: v.rawLensfunGen}
 	if v.rawMatchesInFlight(jobKey) {
 		// Promote an in-flight prefetch directly to hero without restarting it.
 		v.rawInFlightPrefetch = false
@@ -607,7 +857,7 @@ func (v *viewer) syncRawUpgrade() {
 	}
 
 	rapidStep := !v.lastStep.IsZero() && time.Since(v.lastStep) < rawRapidStepWindow
-	if rawSettleDelay <= 0 || profileSwitch || (!rapidStep && v.fastSteps == 0) {
+	if rawSettleDelay <= 0 || instantSwitch || (!rapidStep && v.fastSteps == 0) {
 		start()
 		return
 	}
@@ -637,11 +887,14 @@ func (v *viewer) maybeStartRawPrefetch(cur string, stage viewport.Size, ratio fl
 		}
 		return
 	}
+	wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
 	pfKey := rawJobKey{
-		path:    pfPath,
-		edge:    v.rawFitEdge(pfPath, stage, ratio),
-		full:    false,
-		profile: v.desiredRawProfile(pfPath),
+		path:           pfPath,
+		edge:           v.rawFitEdge(pfPath, stage, ratio),
+		full:           false,
+		profile:        v.desiredRawProfile(pfPath),
+		lensCorrection: wantLens,
+		lensfunGen:     v.rawLensfunGen,
 	}
 	if v.rawMatchesInFlight(pfKey) {
 		return
@@ -660,10 +913,11 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 
 	go func() {
 		frame, err := eng.Render(ctx, rawengine.Request{
-			Path:    key.path,
-			MaxEdge: key.edge,
-			Full:    key.full,
-			Profile: key.profile,
+			Path:           key.path,
+			MaxEdge:        key.edge,
+			Full:           key.full,
+			Profile:        key.profile,
+			LensCorrection: key.lensCorrection,
 		})
 		v.cx.Post(func() {
 			if gen != v.rawJobGen {
@@ -691,7 +945,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 			if v.gridShown.GetUntracked() {
 				return
 			}
-			v.applyRawFrame(key.path, frame, isCurrent)
+			v.applyRawFrame(key.path, frame, key.lensfunGen, isCurrent)
 		})
 	}()
 }
@@ -700,7 +954,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 // photo's true upright dimensions and available camera profiles, rescales any
 // active zoom so the framed region stays visually stationary with zero jump,
 // and triggers the next directional prefetch pass.
-func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent bool) {
+func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, lensfunGen uint64, isCurrent bool) {
 	if frame.Image == nil {
 		return
 	}
@@ -728,15 +982,19 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, isCurrent boo
 	nbytes := len(frame.Image.Pix)
 	v.rawVersion++
 	v.rawFrames[path] = rawRender{
-		src:        core.ImageSource{Pixels: frame.Image, Version: v.rawVersion},
-		edge:       max(frame.Image.Rect.Dx(), frame.Image.Rect.Dy()),
-		bytes:      nbytes,
-		fullWidth:  fullW,
-		fullHeight: fullH,
-		full:       frame.Full,
-		camera:     frame.Camera,
-		profile:    frame.Profile,
-		profiles:   frame.Profiles,
+		src:            core.ImageSource{Pixels: frame.Image, Version: v.rawVersion},
+		edge:           max(frame.Image.Rect.Dx(), frame.Image.Rect.Dy()),
+		bytes:          nbytes,
+		fullWidth:      fullW,
+		fullHeight:     fullH,
+		full:           frame.Full,
+		camera:         frame.Camera,
+		profile:        frame.Profile,
+		profiles:       frame.Profiles,
+		lensCorrection: frame.LensCorrection,
+		lensProfile:    frame.LensProfile,
+		lensSource:     frame.LensSource,
+		lensfunGen:     lensfunGen,
 	}
 	v.rawBytes += nbytes
 	v.touchRawFrame(path)

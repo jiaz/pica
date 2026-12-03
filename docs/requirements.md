@@ -47,10 +47,15 @@ color management for free.
      `libpica_raw` shared library and `purego`, with Metal/DX12/Vulkan GPU acceleration) develops
      the RAW using fast half-size mosaic decoding (auto-detecting full-resolution linear DNGs such
      as Apple ProRAW) at the photo's exact fitted display size (capped at 2560 px) with
-     Adobe-calibrated baseline exposure, per-unit white balance, and Lightroom-compatible camera
-     profiles (built-in `RAWmakase Color`/`Standard`, embedded DNG profiles, user-installed
-     `.dcp`/`.xmp` profiles in Pica's `camera-profiles` folder, plus auto-discovered local Adobe
-     Camera Raw `Adobe Raw` and `Camera Matching` profiles when installed). Background thumbnail
+     Adobe-calibrated baseline exposure, per-unit white balance, automatic lens distortion and
+     vignetting correction (matching locally installed Adobe Camera Raw `.lcp` lens profiles,
+     user-installed `.lcp` files in Pica's `lens-profiles` folder, camera-embedded lens tables
+     and DNG opcodes, and—only as a fallback when neither an Adobe `.lcp` nor a camera/file
+     built-in correction exists—the optional user-downloaded Lensfun database), and
+     Lightroom-compatible camera profiles (built-in `RAWmakase
+     Color`/`Standard`, embedded DNG profiles, user-installed `.dcp`/`.xmp` profiles in Pica's
+     `camera-profiles` folder, plus auto-discovered local Adobe Camera Raw `Adobe Raw` and
+     `Camera Matching` profiles when installed). Background thumbnail
      workers pause while the hero RAW's Stage 1 renders so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
      full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
@@ -149,10 +154,19 @@ sections whose open/closed states persist between runs:
   a **Profile** dropdown on RAW photos grouped by source (`Built-in`, `Adobe Raw`, `Camera
   Matching`, `Custom`) that re-renders the current RAW on GPU in place and remembers the choice per
   camera model. On non-RAW photos the **Profile** option is omitted.
+- **Lens Correction** (shown on RAW photos; also in `Photo > Lens Correction`, no keyboard
+  shortcut): automatic Lightroom-style lens distortion and vignetting correction (enabled by
+  default, persisted between runs) using auto-discovered local Adobe `.lcp` lens profiles, user
+  `lens-profiles`, camera-embedded lens tables / DNG opcodes, or—when none of those match—the
+  optional user-downloaded Lensfun database (~0.5 MB, CC BY-SA 3.0), with an **Enable Profile
+  Corrections** toggle that re-renders the current RAW on GPU in place and displays the matched
+  profile and source. When no Adobe or built-in profile matches and Lensfun is not yet installed,
+  the section offers a one-click **Download Lensfun** button that installs the database and
+  refreshes the current RAW in place.
 - **Info**: what the file says about itself:
   - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
-    enabled), RAW profile, color profile (the embedded ICC profile's name, or the color space a
-    HEIC, AVIF or PNG names).
+    enabled), RAW profile, lens correction (when active on a RAW), color profile (the embedded ICC
+    profile's name, or the color space a HEIC, AVIF or PNG names).
   - Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
     flash.
   - When: date taken (with its time zone when the file has one).
@@ -207,6 +221,9 @@ only as they scroll into view.
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
+- **Lens profiles**: shows whether the optional Lensfun fallback database is installed (with lens
+  count and database date) alongside **Download** / **Update** / **Remove** controls. Nothing is
+  bundled or fetched until the user asks.
 - View toggles (**Folders Sidebar**, **Inspector**, **All Photos**, **Filmstrip**, **Keep Toolbar
   Visible**, **Group RAW + JPEG**, and **Default in Pair**) live in the **View** menu bar rather
   than in Settings.

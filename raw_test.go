@@ -18,17 +18,19 @@ import (
 )
 
 type fakeRawEngine struct {
-	mu        sync.Mutex
-	requests  []rawengine.Request
-	canceled  []string
-	evicted   []string
-	block     chan struct{}
-	blockOn   string // when non-empty, only block Render for this basename
-	fullW     int
-	fullH     int
-	camera    string
-	profiles  []rawengine.ProfileOption
-	renderImg func(w, h int) *image.RGBA
+	mu          sync.Mutex
+	requests    []rawengine.Request
+	canceled    []string
+	evicted     []string
+	block       chan struct{}
+	blockOn     string // when non-empty, only block Render for this basename
+	fullW       int
+	fullH       int
+	camera      string
+	profiles    []rawengine.ProfileOption
+	lensProfile string
+	lensSource  rawengine.LensSource
+	renderImg   func(w, h int) *image.RGBA
 }
 
 func (f *fakeRawEngine) Available() bool { return true }
@@ -51,6 +53,8 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 	fw, fh := f.fullW, f.fullH
 	cam := f.camera
 	profs := append([]rawengine.ProfileOption(nil), f.profiles...)
+	lensProf := f.lensProfile
+	lensSrc := f.lensSource
 	f.mu.Unlock()
 
 	if blk != nil {
@@ -93,14 +97,17 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 		}
 	}
 	return rawengine.Frame{
-		Image:      img,
-		FullWidth:  fw,
-		FullHeight: fh,
-		Full:       req.Full,
-		Camera:     cam,
-		Profile:    activeProfile,
-		Profiles:   profs,
-		OnGPU:      true,
+		Image:          img,
+		FullWidth:      fw,
+		FullHeight:     fh,
+		Full:           req.Full,
+		Camera:         cam,
+		Profile:        activeProfile,
+		Profiles:       profs,
+		LensCorrection: req.LensCorrection,
+		LensProfile:    lensProf,
+		LensSource:     lensSrc,
+		OnGPU:          true,
 	}, nil
 }
 

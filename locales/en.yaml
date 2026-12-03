@@ -26,6 +26,7 @@ menuPhoto: Photo
 menuRotateLeft: Rotate Left
 menuRotateRight: Rotate Right
 menuRawProfile: RAW Profile
+menuLensCorrection: Lens Correction
 menuSwitchToRaw: Switch to RAW
 menuSwitchToProcessed: "Switch to {format}"
 menuShowInFinder: Show in Finder
@@ -59,7 +60,22 @@ toolbarShortcut: "{label}  {key}"
 
 inspectorBasicAdjustment: Basic Adjustment
 inspectorProfile: Profile
+inspectorLensCorrection: Lens Correction
 inspectorInfo: Info
+inspectorLensEnable: Enable Profile Corrections
+inspectorLensSourceAdobe: Adobe Profile
+inspectorLensSourceBuiltin: Built-in
+inspectorLensSourceLensfun: Lensfun
+inspectorLensLoading: Loading lens profile…
+inspectorLensUnavailable: Lens correction unavailable.
+inspectorLensNoProfile: No matching lens profile found.
+inspectorLensDisabledHint: Distortion and vignetting correction disabled.
+inspectorLensfunHint: "Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches."
+inspectorLensfunDownload: Download Lensfun
+inspectorLensfunDownloading: Downloading Lensfun…
+inspectorLensfunDownloadingPct: "Downloading Lensfun… {pct}%"
+inspectorLensfunCancel: Cancel
+inspectorLensfunRetry: Retry
 inspectorProfileBuiltin: BUILT-IN
 inspectorProfileAdobe: ADOBE RAW
 inspectorProfileCamera: CAMERA MATCHING
@@ -76,6 +92,7 @@ infoPreviewPixels: "{w} × {h} (the camera's preview)"
 infoFormat: Format
 infoPairedFile: Paired file
 infoRawProfile: RAW profile
+infoLensCorrection: Lens correction
 infoColorProfile: Color profile
 infoCameraSection: CAMERA
 infoCamera: Camera
@@ -155,6 +172,14 @@ settingsCacheLimit: Maximum size
 settingsCacheLimitDetail: Oldest thumbnails are removed above this limit
 settingsCacheSizeMB: "{mb} MB"
 settingsCacheSizeGB: "{gb} GB"
+settingsLensSection: Lens profiles
+settingsLensFooter: "Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."
+settingsLensfunTitle: Lensfun database
+settingsLensfunNotInstalled: "Not installed (~0.5 MB download)"
+settingsLensfunInstalled: "{lenses, plural, one {# lens} other {# lenses}} · {date}"
+settingsLensfunDownload: Download
+settingsLensfunUpdate: Update
+settingsLensfunRemove: Remove
 settingsClose: Done
 
 releaseNotesTitle: Release Notes

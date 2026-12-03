@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	expectedABIVersion = 2
-	engineBuildID      = "pica-raw-ffi-2"
+	minABIVersion = 2
+	maxABIVersion = 3
+	engineBuildID = "pica-raw-ffi-3"
 )
 
 type cPhotoInfo struct {
@@ -40,28 +41,32 @@ type cFrame struct {
 }
 
 type ffiFuncs struct {
-	abiVersion        func() uint32
-	lastError         func(buf *byte, cap uintptr) uintptr
-	ctxNew            func(cacheDir, dataDirs, buildID string) uintptr
-	ctxFree           func(ctx uintptr)
-	cancelNew         func() uintptr
-	cancelTrigger     func(cancel uintptr)
-	cancelFree        func(cancel uintptr)
-	open              func(ctx uintptr, path string, cancel uintptr, outInfo *cPhotoInfo) uintptr
-	photoCamera       func(photo uintptr, buf *byte, cap uintptr) uintptr
-	photoProfile      func(photo uintptr, buf *byte, cap uintptr) uintptr
-	photoProfileCount func(photo uintptr) uint32
-	photoProfileName  func(photo uintptr, idx uint32, buf *byte, cap uintptr) uintptr
-	photoProfileGroup func(photo uintptr, idx uint32) uint8
-	photoSetProfile   func(photo uintptr, name string) int32
-	photoFree         func(photo uintptr)
-	decode            func(photo uintptr, full uint8, cancel uintptr) uintptr
-	imageFree         func(img uintptr)
-	rendererNew       func(ctx uintptr) uintptr
-	rendererFree      func(r uintptr)
-	renderFit         func(r, photo, img uintptr, maxEdge uint32, cancel uintptr, out *cFrame) int32
-	renderRegion      func(r, photo, img uintptr, x, y, w, h uint32, cancel uintptr, out *cFrame) int32
-	frameFree         func(f *cFrame)
+	abiVersion             func() uint32
+	lastError              func(buf *byte, cap uintptr) uintptr
+	ctxNew                 func(cacheDir, dataDirs, buildID string) uintptr
+	ctxFree                func(ctx uintptr)
+	cancelNew              func() uintptr
+	cancelTrigger          func(cancel uintptr)
+	cancelFree             func(cancel uintptr)
+	open                   func(ctx uintptr, path string, cancel uintptr, outInfo *cPhotoInfo) uintptr
+	photoCamera            func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoProfile           func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoProfileCount      func(photo uintptr) uint32
+	photoProfileName       func(photo uintptr, idx uint32, buf *byte, cap uintptr) uintptr
+	photoProfileGroup      func(photo uintptr, idx uint32) uint8
+	photoSetProfile        func(photo uintptr, name string) int32
+	photoSetLensCorrection func(photo uintptr, enabled uint8) int32
+	photoLensProfile       func(photo uintptr, buf *byte, cap uintptr) uintptr
+	photoLensSource        func(photo uintptr) uint8
+	hasLensAPI             bool
+	photoFree              func(photo uintptr)
+	decode                 func(photo uintptr, full uint8, cancel uintptr) uintptr
+	imageFree              func(img uintptr)
+	rendererNew            func(ctx uintptr) uintptr
+	rendererFree           func(r uintptr)
+	renderFit              func(r, photo, img uintptr, maxEdge uint32, cancel uintptr, out *cFrame) int32
+	renderRegion           func(r, photo, img uintptr, x, y, w, h uint32, cancel uintptr, out *cFrame) int32
+	frameFree              func(f *cFrame)
 }
 
 var (
@@ -124,8 +129,9 @@ func loadNativeLib() (*ffiFuncs, error) {
 		}
 		f := &ffiFuncs{}
 		purego.RegisterLibFunc(&f.abiVersion, h, "pica_raw_abi_version")
-		if v := f.abiVersion(); v != expectedABIVersion {
-			libErr = fmt.Errorf("rawengine: ABI version %d, want %d", v, expectedABIVersion)
+		abi := f.abiVersion()
+		if abi < minABIVersion || abi > maxABIVersion {
+			libErr = fmt.Errorf("rawengine: ABI version %d, want %d..%d", abi, minABIVersion, maxABIVersion)
 			return
 		}
 		purego.RegisterLibFunc(&f.lastError, h, "pica_raw_last_error")
@@ -141,6 +147,12 @@ func loadNativeLib() (*ffiFuncs, error) {
 		purego.RegisterLibFunc(&f.photoProfileName, h, "pica_raw_photo_profile_name")
 		purego.RegisterLibFunc(&f.photoProfileGroup, h, "pica_raw_photo_profile_group")
 		purego.RegisterLibFunc(&f.photoSetProfile, h, "pica_raw_photo_set_profile")
+		if abi >= 3 {
+			purego.RegisterLibFunc(&f.photoSetLensCorrection, h, "pica_raw_photo_set_lens_correction")
+			purego.RegisterLibFunc(&f.photoLensProfile, h, "pica_raw_photo_lens_profile")
+			purego.RegisterLibFunc(&f.photoLensSource, h, "pica_raw_photo_lens_source")
+			f.hasLensAPI = true
+		}
 		purego.RegisterLibFunc(&f.photoFree, h, "pica_raw_photo_free")
 		purego.RegisterLibFunc(&f.decode, h, "pica_raw_decode")
 		purego.RegisterLibFunc(&f.imageFree, h, "pica_raw_image_free")
@@ -178,6 +190,9 @@ type NativeEngine struct {
 	activeProfile        string
 	activeDefaultProfile string
 	activeProfiles       []ProfileOption
+	activeLensCorrection bool
+	activeLensProfile    string
+	activeLensSource     LensSource
 	activeHalf           uintptr
 	activeFull           uintptr
 	activeFullW          int
@@ -237,13 +252,24 @@ func (e *NativeEngine) ensureLocked() (*ffiFuncs, error) {
 		return nil, err
 	}
 	if e.ctx == 0 {
-		var existingDirs []string
-		for _, d := range defaultDataDirs() {
+		var dirs []string
+		for i, d := range defaultDataDirs() {
+			if d == "" {
+				continue
+			}
+			if i == 0 {
+				// Always keep Pica's primary data dir first so rawmakase-core's
+				// lensfun::installed::Handle watches <primary>/lensfun live even
+				// before the user downloads the Lensfun database.
+				_ = os.MkdirAll(d, 0o755)
+				dirs = append(dirs, d)
+				continue
+			}
 			if st, err := os.Stat(d); err == nil && st.IsDir() {
-				existingDirs = append(existingDirs, d)
+				dirs = append(dirs, d)
 			}
 		}
-		dataDirs := strings.Join(existingDirs, "\n")
+		dataDirs := strings.Join(dirs, "\n")
 		cacheDir := defaultCacheDir()
 		if cacheDir != "" {
 			_ = os.MkdirAll(cacheDir, 0o755)
@@ -283,6 +309,9 @@ func (e *NativeEngine) clearActiveLocked(f *ffiFuncs) {
 	e.activeProfile = ""
 	e.activeDefaultProfile = ""
 	e.activeProfiles = nil
+	e.activeLensCorrection = false
+	e.activeLensProfile = ""
+	e.activeLensSource = LensSourceNone
 	e.activeFullW = 0
 	e.activeFullH = 0
 	e.activeRawW = 0
@@ -411,6 +440,16 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		e.activeProfile = defaultProfile
 		e.activeDefaultProfile = defaultProfile
 		e.activeProfiles = profiles
+		if f.hasLensAPI {
+			ln := f.photoLensProfile(photo, &pbuf[0], uintptr(len(pbuf)))
+			e.activeLensProfile = string(pbuf[:ln])
+			e.activeLensSource = LensSource(f.photoLensSource(photo))
+			e.activeLensCorrection = true
+		} else {
+			e.activeLensProfile = ""
+			e.activeLensSource = LensSourceNone
+			e.activeLensCorrection = false
+		}
 		e.activeRawW = int(info.RawWidth)
 		e.activeRawH = int(info.RawHeight)
 	}
@@ -430,6 +469,16 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 			pbuf := make([]byte, 256)
 			pn := f.photoProfile(e.activePhoto, &pbuf[0], uintptr(len(pbuf)))
 			e.activeProfile = string(pbuf[:pn])
+		}
+	}
+
+	if f.hasLensAPI && req.LensCorrection != e.activeLensCorrection {
+		var flag uint8
+		if req.LensCorrection {
+			flag = 1
+		}
+		if f.photoSetLensCorrection(e.activePhoto, flag) == 0 {
+			e.activeLensCorrection = req.LensCorrection
 		}
 	}
 
@@ -513,14 +562,17 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 	}
 
 	return Frame{
-		Image:      rgba,
-		FullWidth:  e.activeFullW,
-		FullHeight: e.activeFullH,
-		Full:       isFull,
-		Camera:     e.activeCamera,
-		Profile:    e.activeProfile,
-		Profiles:   slices.Clone(e.activeProfiles),
-		OnGPU:      cf.OnGPU != 0,
+		Image:          rgba,
+		FullWidth:      e.activeFullW,
+		FullHeight:     e.activeFullH,
+		Full:           isFull,
+		Camera:         e.activeCamera,
+		Profile:        e.activeProfile,
+		Profiles:       slices.Clone(e.activeProfiles),
+		LensCorrection: e.activeLensCorrection,
+		LensProfile:    e.activeLensProfile,
+		LensSource:     e.activeLensSource,
+		OnGPU:          cf.OnGPU != 0,
 	}, nil
 }
 
