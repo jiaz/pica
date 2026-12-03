@@ -17,6 +17,7 @@ import (
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/histogram"
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/thumbcache"
@@ -155,6 +156,23 @@ type viewer struct {
 	details               map[string]details
 	detailsRead           *core.Signal[uint64]
 
+	// Lightroom-style Histogram & clipping warning state (histogram.go).
+	histCache          map[histKey]*histEntry
+	histOrder          []histKey
+	histGen            uint64
+	histInFlight       histKey
+	histSync           *core.Signal[uint64]
+	histHoverZone      *core.Signal[histogram.TonalZone]
+	histHoverBin       *core.Signal[int]
+	histGraphWidth     float64
+	histProbe          *core.Signal[histRGBProbe]
+	histShadowClip     *core.Signal[bool]
+	histHighlightClip  *core.Signal[bool]
+	histClipHover      *core.Signal[uint8]
+	histClipOverlayKey histOverlayKey
+	histClipOverlaySrc core.ImageSource
+	histClipVersion    uint64
+
 	// Folder browsing and startup preferences.
 	neighbors            *core.Signal[folder.Neighbors]
 	neighborsGen         uint64
@@ -253,6 +271,7 @@ func newViewer(cx *core.Scope) *viewer {
 	}
 	v.initRaw()
 	v.initInspector()
+	v.initHistogram()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelScrubSettle)
 	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
@@ -617,6 +636,7 @@ func (v *viewer) show(raw *folder.Folder, i int) {
 	v.lastStep = time.Time{}
 	v.fastSteps = 0
 	v.cancelScrubSettle()
+	v.clearStageProbe()
 	v.src.setScrubbing(false)
 	if f != nil {
 		if f.Dir != v.gridScroll.dir {
@@ -846,6 +866,7 @@ func (v *viewer) goTo(i int) {
 		}
 	}
 	v.lastStep = now
+	v.clearStageProbe()
 	if !v.scrubbing.GetUntracked() {
 		if shown := v.shown(); shown != "" {
 			v.previous = shown
@@ -937,6 +958,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncNeighbors)
 	v.cx.Effect(v.syncHeroPriority)
 	v.cx.Effect(v.syncRawUpgrade)
+	v.cx.Effect(v.syncHistogram)
 	return core.View{
 		StyleFunc: func() core.Style {
 			s := core.Style{FlexGrow: 1}
@@ -994,9 +1016,15 @@ func (v *viewer) stageView() core.Node {
 		OnLayout: func(b core.Bounds) {
 			v.stage.Set(viewport.Size{W: float64(b.Size.Width), H: float64(b.Size.Height)})
 		},
-		OnMouseEnter:  v.wakeToolbar,
-		OnMouseMove:   v.wakeToolbar,
-		OnMouseLeave:  v.stageMouseLeave,
+		OnMouseEnter: v.wakeToolbar,
+		OnMouseMove: func(e core.MouseEvent) {
+			v.wakeToolbar(e)
+			v.updateStageProbe(e)
+		},
+		OnMouseLeave: func(e core.MouseEvent) {
+			v.stageMouseLeave(e)
+			v.clearStageProbe()
+		},
 		OnPinch:       v.pinch,
 		OnWheel:       v.wheel,
 		OnPan:         v.drag,
@@ -1006,6 +1034,7 @@ func (v *viewer) stageView() core.Node {
 		Children: []core.Node{
 			core.Show{When: v.hasStagePlaceholder, Then: v.stagePlaceholder},
 			core.Each(v.window, func(p string) string { return p }, v.photo),
+			v.stageClippingOverlay(cx),
 			core.Show{When: func() bool { return v.folder.Get() == nil && v.notice.Get().kind == noticeNone }, Then: v.empty},
 			core.Show{When: v.shownBroken, Then: v.message},
 		},

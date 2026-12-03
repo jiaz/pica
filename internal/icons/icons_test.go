@@ -28,6 +28,7 @@ func TestAllIconsParseAndMeasure(t *testing.T) {
 		{"FolderUp", FolderUp},
 		{"Folders", Folders},
 		{"GalleryThumbnails", GalleryThumbnails},
+		{"Histogram", Histogram},
 		{"Image", Image},
 		{"ImageOff", ImageOff},
 		{"Info", Info},

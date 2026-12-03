@@ -147,6 +147,13 @@ func GalleryThumbnails() *core.SVG {
 
 var cacheGalleryThumbnails lazyIcon
 
+// Histogram returns a Pierre-matched 16px histogram distribution (1.25px stroke) icon.
+func Histogram() *core.SVG {
+	return cacheHistogram.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M1.75 12.75C3.2 12.75 3.9 9.2 5.2 9.2C6.4 9.2 7.0 11.1 8.1 11.1C9.5 11.1 10.1 3.75 11.6 3.75C13.0 3.75 13.3 12.75 14.25 12.75\" fill=\"currentColor\" fill-opacity=\"0.22\"/><path d=\"M1.75 12.75C3.2 12.75 3.9 9.2 5.2 9.2C6.4 9.2 7.0 11.1 8.1 11.1C9.5 11.1 10.1 3.75 11.6 3.75C13.0 3.75 13.3 12.75 14.25 12.75M1.75 12.75H14.25\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+}
+
+var cacheHistogram lazyIcon
+
 // Image returns the Pierre v2 Beta IconImage (outline-16px) icon.
 func Image() *core.SVG {
 	return cacheImage.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M13 1.375C14.4497 1.375 15.625 2.55025 15.625 4V12C15.625 13.4497 14.4497 14.625 13 14.625H3C1.55025 14.625 0.375 13.4497 0.375 12V4C0.375 2.55025 1.55025 1.375 3 1.375H13ZM3 2.625C2.24061 2.625 1.625 3.24061 1.625 4V11.4639L4.14844 9.30176C4.34672 9.1318 4.64239 9.14265 4.82715 9.32715L6.12207 10.6221C6.32655 10.8266 6.66109 10.8152 6.85156 10.5977L9.64844 7.40234C9.83891 7.18478 10.1734 7.17345 10.3779 7.37793L14.375 11.375V4C14.375 3.24061 13.7594 2.625 13 2.625H3ZM5.5 4C6.32843 4 7 4.67157 7 5.5C7 6.32843 6.32843 7 5.5 7C4.67157 7 4 6.32843 4 5.5C4 4.67157 4.67157 4 5.5 4Z\" fill=\"currentColor\"/></svg>")

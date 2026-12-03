@@ -187,6 +187,7 @@ func (v *viewer) viewMenu(tr locales.Messages) []desktop.MenuItem {
 		{Label: tr.MenuInspector(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), Disabled: none, OnSelect: v.toggleInspector},
 		{Label: tr.MenuGrid(), Shortcut: "g", Checkable: true, Checked: v.gridShown.Get(), Disabled: none, OnSelect: v.toggleGrid},
 		{Label: tr.MenuFilmstrip(), Shortcut: "t", Checkable: true, Checked: v.stripShown.Get(), OnSelect: v.toggleStrip},
+		{Label: tr.MenuShowClipping(), Shortcut: "j", Checkable: true, Checked: v.clippingEnabled(), Disabled: none, OnSelect: v.toggleClipping},
 		{Label: tr.MenuKeepToolbar(), Checkable: true, Checked: v.toolbarPinned.Get(), OnSelect: v.toggleToolbarPinned},
 		{Separator: true},
 		{Label: tr.MenuGroupPairs(), Checkable: true, Checked: grouping, OnSelect: v.toggleGroupPairs},

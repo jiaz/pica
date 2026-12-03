@@ -37,6 +37,7 @@ menuInspector: Inspector
 menuSinglePhoto: Single Photo
 menuGrid: All Photos
 menuFilmstrip: Filmstrip
+menuShowClipping: Show Clipping
 menuKeepToolbar: Keep Toolbar Visible
 menuGroupPairs: Group RAW + JPEG
 menuPairPrefer: Default in Pair
@@ -58,10 +59,27 @@ toolbarFit: Fit
 toolbarPercent: "{percent}%"
 toolbarShortcut: "{label}  {key}"
 
+inspectorHistogram: Histogram
 inspectorBasicAdjustment: Basic Adjustment
 inspectorProfile: Profile
 inspectorLensCorrection: Lens Correction
 inspectorInfo: Info
+histogramBlacks: Blacks
+histogramShadows: Shadows
+histogramExposure: Exposure
+histogramHighlights: Highlights
+histogramWhites: Whites
+histogramShadowClipping: Show Shadow Clipping
+histogramHighlightClipping: Show Highlight Clipping
+histogramClippedDetail: "{label} ({pct}% clipped)"
+histogramLoading: Analyzing…
+histogramUnavailable: Unavailable
+histogramISO: "ISO {iso}"
+histogramLevelPct: "{pct}%"
+histogramChannelR: R
+histogramChannelG: G
+histogramChannelB: B
+histogramChannelPct: "{pct}%"
 inspectorLensEnable: Enable Profile Corrections
 inspectorLensSourceAdobe: Adobe Profile
 inspectorLensSourceBuiltin: Built-in
