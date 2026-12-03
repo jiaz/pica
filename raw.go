@@ -287,27 +287,6 @@ func (v *viewer) setRawProfile(profileName string) {
 	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
 }
 
-// toggleProfileMenu opens or closes the floating RAW profile menu when the
-// current photo has selectable RAW profiles.
-func (v *viewer) toggleProfileMenu() {
-	if v.gridShown.GetUntracked() {
-		return
-	}
-	path := v.currentUntracked()
-	if path == "" {
-		return
-	}
-	rr, ok := v.rawFrames[path]
-	if !ok || len(rr.profiles) <= 1 {
-		return
-	}
-	next := !v.profileMenuOpen.GetUntracked()
-	if next {
-		v.toolbarActive.Set(true)
-	}
-	v.setProfileMenuOpen(next)
-}
-
 func (v *viewer) cancelRawTimer() {
 	v.rawTimerGen++
 	v.rawTimerKey = rawJobKey{}

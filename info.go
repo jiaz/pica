@@ -8,16 +8,12 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/meta"
 	"github.com/jiaz/pica/locales"
 )
-
-// infoWidth is the info panel's width in points.
-const infoWidth = 280
 
 // details is what a photo's file says about it, read off the engine.
 type details struct {
@@ -40,13 +36,7 @@ func (r infoRow) key() string {
 	return r.label
 }
 
-// toggleInfo shows or hides the info panel, which stays as the user left
-// it the next time the app opens.
-func (v *viewer) toggleInfo() {
-	_ = v.infoShown.Set(!v.infoShown.Get())
-}
-
-// readDetails reads the current photo's details once the panel shows it.
+// readDetails reads the current photo's details once the right sidebar shows it.
 func (v *viewer) readDetails() {
 	if !v.infoShown.Get() {
 		return
@@ -212,54 +202,39 @@ func utcOffset(t interface{ Zone() (string, int) }) string {
 	return fmt.Sprintf("UTC%s%02d:%02d", sign, off/3600, off%3600/60)
 }
 
-// info is the panel beside the photo.
-func (v *viewer) info(cx *core.Scope) core.Node {
+// infoSectionBody is the collapsible Info module inside the right sidebar.
+func (v *viewer) infoSectionBody(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "info",
-		StyleFunc: func() core.Style {
-			c := ui.ColorsOf(cx)
-			return core.Style{Width: core.Pt(infoWidth), FlexShrink: core.NoShrink, Background: c.Surface(),
-				Borders: core.Edges{Left: 1}, BorderColor: c.Border()}
-		},
+		TestID:     "info",
 		Selectable: true,
-		Children: []core.Node{core.Scroll{
-			Style: core.Style{FlexGrow: 1},
-			Children: []core.Node{core.View{
-				StyleFunc: func() core.Style {
-					top := core.Points(16)
-					if !v.usesWindowsTitleBar(cx) {
-						if tb := desktop.TitleBar(cx); tb.Right > 0 && tb.Top > 0 {
-							top = tb.Top + 10
-						}
-					}
-					return core.Style{Padding: core.Edges{Top: top, Right: 16, Bottom: 16, Left: 16}, Gap: 4}
-				},
-				Children: []core.Node{
-					core.Text{TestID: "info-name", ContentFunc: func() string { return validUTF8(filepath.Base(v.current())) },
-						Style: core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, Margin: core.Edges{Bottom: 4}}},
-					core.Each(func() []infoRow { return v.infoRows(cx) }, infoRow.key, v.infoLine),
-				},
-			}},
-		}},
+		Style:      core.Style{Padding: core.Edges{Top: 2, Right: 14, Bottom: 12, Left: 14}, Gap: 4},
+		Children: []core.Node{
+			core.Each(func() []infoRow { return v.infoRows(cx) }, infoRow.key, v.infoLine),
+		},
 	}
 }
 
 // infoLine is one line of the panel.
-func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, _ func() int) core.Node {
+func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, index func() int) core.Node {
 	return core.Show{
 		When: func() bool { return row().title },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
-				return core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: ui.ColorsOf(cx).Muted(),
-					Margin: core.Edges{Top: 14, Bottom: 2}}
+				top := core.Points(12)
+				if index() == 0 {
+					top = 2
+				}
+				return core.Style{FontSize: 10.5, FontWeight: core.FontWeightSemibold, LetterSpacing: 0.6,
+					Color: ui.ColorsOf(cx).Muted(), Margin: core.Edges{Top: top, Bottom: 2}}
 			}}
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(96), FlexShrink: core.NoShrink, Color: ui.ColorsOf(cx).Muted()}
+					return core.Style{Width: core.Pt(92), FlexShrink: core.NoShrink, FontSize: 12, Color: ui.ColorsOf(cx).Muted()}
 				}},
-				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value }, Style: core.Style{FlexShrink: core.Shrink(1)}},
+				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value },
+					Style: core.Style{FlexShrink: core.Shrink(1), FontSize: 12}},
 			}}
 		},
 	}

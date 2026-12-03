@@ -53,6 +53,7 @@ var Parameters = map[string][]string{
 	"ToolbarPosition":       {"current", "total"},
 	"ToolbarPercent":        {"percent"},
 	"ToolbarShortcut":       {"label", "key"},
+	"InspectorHeaderSpecs":  {"format", "w", "h"},
 	"InfoPixels":            {"w", "h", "mp"},
 	"InfoPreviewPixels":     {"w", "h"},
 	"InfoMillimeters":       {"mm"},
@@ -81,6 +82,7 @@ type Translation struct {
 	ToolbarPosition       func(current string, total string) string
 	ToolbarPercent        func(percent string) string
 	ToolbarShortcut       func(label string, key string) string
+	InspectorHeaderSpecs  func(format string, w string, h string) string
 	InfoPixels            func(w string, h string, mp string) string
 	InfoPreviewPixels     func(w string, h string) string
 	InfoMillimeters       func(mm string) string
@@ -124,7 +126,7 @@ const (
 	textMenuShowInExplorer
 	textMenuShowInFolder
 	textMenuTrash
-	textMenuShowInfo
+	textMenuInspector
 	textMenuSinglePhoto
 	textMenuGrid
 	textMenuFilmstrip
@@ -143,8 +145,16 @@ const (
 	textToolbarLabel
 	textToolbarMore
 	textToolbarPair
-	textToolbarProfile
 	textToolbarFit
+	textInspectorRawStyle
+	textInspectorInfo
+	textInspectorProfileBuiltin
+	textInspectorProfileAdobe
+	textInspectorProfileCamera
+	textInspectorProfileCustom
+	textInspectorRawLoading
+	textInspectorRawUnavailable
+	textInspectorRawOnlyHint
 	textInfoFile
 	textInfoFolder
 	textInfoSize
@@ -220,8 +230,8 @@ const (
 	textSettingsInterfaceToolbarDetail
 	textSettingsInterfaceFilmstrip
 	textSettingsInterfaceFilmstripDetail
-	textSettingsInterfaceInfo
-	textSettingsInterfaceInfoDetail
+	textSettingsInterfaceInspector
+	textSettingsInterfaceInspectorDetail
 	textSettingsInterfaceGroupPairs
 	textSettingsInterfaceGroupPairsDetail
 	textSettingsInterfacePairPrefer
@@ -273,7 +283,7 @@ var keyOfText = [numTexts]string{
 	"menuShowInExplorer",
 	"menuShowInFolder",
 	"menuTrash",
-	"menuShowInfo",
+	"menuInspector",
 	"menuSinglePhoto",
 	"menuGrid",
 	"menuFilmstrip",
@@ -292,8 +302,16 @@ var keyOfText = [numTexts]string{
 	"toolbarLabel",
 	"toolbarMore",
 	"toolbarPair",
-	"toolbarProfile",
 	"toolbarFit",
+	"inspectorRawStyle",
+	"inspectorInfo",
+	"inspectorProfileBuiltin",
+	"inspectorProfileAdobe",
+	"inspectorProfileCamera",
+	"inspectorProfileCustom",
+	"inspectorRawLoading",
+	"inspectorRawUnavailable",
+	"inspectorRawOnlyHint",
 	"infoFile",
 	"infoFolder",
 	"infoSize",
@@ -369,8 +387,8 @@ var keyOfText = [numTexts]string{
 	"settingsInterfaceToolbarDetail",
 	"settingsInterfaceFilmstrip",
 	"settingsInterfaceFilmstripDetail",
-	"settingsInterfaceInfo",
-	"settingsInterfaceInfoDetail",
+	"settingsInterfaceInspector",
+	"settingsInterfaceInspectorDetail",
 	"settingsInterfaceGroupPairs",
 	"settingsInterfaceGroupPairsDetail",
 	"settingsInterfacePairPrefer",
@@ -420,7 +438,7 @@ var textsEn = i18n.NewTexts(""+
 	"Show in Explorer"+
 	"Show in Folder"+
 	"Move to Trash"+
-	"Show Info"+
+	"Inspector"+
 	"Single Photo"+
 	"All Photos"+
 	"Filmstrip"+
@@ -439,8 +457,16 @@ var textsEn = i18n.NewTexts(""+
 	"Photo controls"+
 	"Photo Actions"+
 	"Switch RAW / JPEG"+
-	"RAW Profile"+
 	"Fit"+
+	"RAW Style"+
+	"Info"+
+	"BUILT-IN"+
+	"ADOBE RAW"+
+	"CAMERA MATCHING"+
+	"CUSTOM"+
+	"Loading RAW profiles…"+
+	"RAW profiles unavailable."+
+	"Available for RAW photos."+
 	"FILE"+
 	"Folder"+
 	"Size"+
@@ -516,8 +542,8 @@ var textsEn = i18n.NewTexts(""+
 	"Keep floating controls visible instead of fading out"+
 	"Filmstrip"+
 	"Show thumbnail strip along the bottom"+
-	"Info panel"+
-	"Show photo details panel on the right"+
+	"Inspector sidebar"+
+	"Show RAW style and photo info on the right"+
 	"Group RAW + JPEG"+
 	"Show matching RAW and JPEG/HEIF pairs as one photo"+
 	"Default in pair"+
@@ -583,8 +609,16 @@ var textsEn = i18n.NewTexts(""+
 		14,
 		13,
 		17,
-		11,
 		3,
+		9,
+		4,
+		8,
+		9,
+		15,
+		6,
+		23,
+		25,
+		25,
 		4,
 		6,
 		4,
@@ -660,8 +694,8 @@ var textsEn = i18n.NewTexts(""+
 		52,
 		9,
 		37,
-		10,
-		37,
+		17,
+		42,
 		16,
 		50,
 		15,
@@ -761,6 +795,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ToolbarShortcut != nil {
 		s.ToolbarShortcut = t.ToolbarShortcut
+	}
+	if t.InspectorHeaderSpecs != nil {
+		s.InspectorHeaderSpecs = t.InspectorHeaderSpecs
 	}
 	if t.InfoPixels != nil {
 		s.InfoPixels = t.InfoPixels
@@ -1092,12 +1129,12 @@ func MenuTrash(cx *core.Scope) string { return For(cx).MenuTrash() }
 // MenuTrash is the package's MenuTrash in the language of msgs.
 func (msgs Messages) MenuTrash() string { return msgs.text(textMenuTrash) }
 
-// MenuShowInfo says "Show Info"
+// MenuInspector says "Inspector"
 // in the language the app shows under cx.
-func MenuShowInfo(cx *core.Scope) string { return For(cx).MenuShowInfo() }
+func MenuInspector(cx *core.Scope) string { return For(cx).MenuInspector() }
 
-// MenuShowInfo is the package's MenuShowInfo in the language of msgs.
-func (msgs Messages) MenuShowInfo() string { return msgs.text(textMenuShowInfo) }
+// MenuInspector is the package's MenuInspector in the language of msgs.
+func (msgs Messages) MenuInspector() string { return msgs.text(textMenuInspector) }
 
 // MenuSinglePhoto says "Single Photo"
 // in the language the app shows under cx.
@@ -1254,13 +1291,6 @@ func ToolbarPair(cx *core.Scope) string { return For(cx).ToolbarPair() }
 // ToolbarPair is the package's ToolbarPair in the language of msgs.
 func (msgs Messages) ToolbarPair() string { return msgs.text(textToolbarPair) }
 
-// ToolbarProfile says "RAW Profile"
-// in the language the app shows under cx.
-func ToolbarProfile(cx *core.Scope) string { return For(cx).ToolbarProfile() }
-
-// ToolbarProfile is the package's ToolbarProfile in the language of msgs.
-func (msgs Messages) ToolbarProfile() string { return msgs.text(textToolbarProfile) }
-
 // ToolbarPosition says "{current} / {total}"
 // in the language the app shows under cx.
 func ToolbarPosition(cx *core.Scope, current string, total string) string {
@@ -1328,6 +1358,91 @@ func (msgs Messages) ToolbarShortcut(label string, key string) string {
 		switch lang {
 		case "", "en":
 			return msgs.arg(label) + "  " + msgs.arg(key)
+		}
+	}
+}
+
+// InspectorRawStyle says "RAW Style"
+// in the language the app shows under cx.
+func InspectorRawStyle(cx *core.Scope) string { return For(cx).InspectorRawStyle() }
+
+// InspectorRawStyle is the package's InspectorRawStyle in the language of msgs.
+func (msgs Messages) InspectorRawStyle() string { return msgs.text(textInspectorRawStyle) }
+
+// InspectorInfo says "Info"
+// in the language the app shows under cx.
+func InspectorInfo(cx *core.Scope) string { return For(cx).InspectorInfo() }
+
+// InspectorInfo is the package's InspectorInfo in the language of msgs.
+func (msgs Messages) InspectorInfo() string { return msgs.text(textInspectorInfo) }
+
+// InspectorProfileBuiltin says "BUILT-IN"
+// in the language the app shows under cx.
+func InspectorProfileBuiltin(cx *core.Scope) string { return For(cx).InspectorProfileBuiltin() }
+
+// InspectorProfileBuiltin is the package's InspectorProfileBuiltin in the language of msgs.
+func (msgs Messages) InspectorProfileBuiltin() string { return msgs.text(textInspectorProfileBuiltin) }
+
+// InspectorProfileAdobe says "ADOBE RAW"
+// in the language the app shows under cx.
+func InspectorProfileAdobe(cx *core.Scope) string { return For(cx).InspectorProfileAdobe() }
+
+// InspectorProfileAdobe is the package's InspectorProfileAdobe in the language of msgs.
+func (msgs Messages) InspectorProfileAdobe() string { return msgs.text(textInspectorProfileAdobe) }
+
+// InspectorProfileCamera says "CAMERA MATCHING"
+// in the language the app shows under cx.
+func InspectorProfileCamera(cx *core.Scope) string { return For(cx).InspectorProfileCamera() }
+
+// InspectorProfileCamera is the package's InspectorProfileCamera in the language of msgs.
+func (msgs Messages) InspectorProfileCamera() string { return msgs.text(textInspectorProfileCamera) }
+
+// InspectorProfileCustom says "CUSTOM"
+// in the language the app shows under cx.
+func InspectorProfileCustom(cx *core.Scope) string { return For(cx).InspectorProfileCustom() }
+
+// InspectorProfileCustom is the package's InspectorProfileCustom in the language of msgs.
+func (msgs Messages) InspectorProfileCustom() string { return msgs.text(textInspectorProfileCustom) }
+
+// InspectorRawLoading says "Loading RAW profiles…"
+// in the language the app shows under cx.
+func InspectorRawLoading(cx *core.Scope) string { return For(cx).InspectorRawLoading() }
+
+// InspectorRawLoading is the package's InspectorRawLoading in the language of msgs.
+func (msgs Messages) InspectorRawLoading() string { return msgs.text(textInspectorRawLoading) }
+
+// InspectorRawUnavailable says "RAW profiles unavailable."
+// in the language the app shows under cx.
+func InspectorRawUnavailable(cx *core.Scope) string { return For(cx).InspectorRawUnavailable() }
+
+// InspectorRawUnavailable is the package's InspectorRawUnavailable in the language of msgs.
+func (msgs Messages) InspectorRawUnavailable() string { return msgs.text(textInspectorRawUnavailable) }
+
+// InspectorRawOnlyHint says "Available for RAW photos."
+// in the language the app shows under cx.
+func InspectorRawOnlyHint(cx *core.Scope) string { return For(cx).InspectorRawOnlyHint() }
+
+// InspectorRawOnlyHint is the package's InspectorRawOnlyHint in the language of msgs.
+func (msgs Messages) InspectorRawOnlyHint() string { return msgs.text(textInspectorRawOnlyHint) }
+
+// InspectorHeaderSpecs says "{format} · {w} × {h}"
+// in the language the app shows under cx.
+func InspectorHeaderSpecs(cx *core.Scope, format string, w string, h string) string {
+	return For(cx).InspectorHeaderSpecs(format, w, h)
+}
+
+// InspectorHeaderSpecs is the package's InspectorHeaderSpecs in the language of msgs.
+func (msgs Messages) InspectorHeaderSpecs(format string, w string, h string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.InspectorHeaderSpecs(format, w, h))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].InspectorHeaderSpecs; f != nil {
+			return f(format, w, h)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(format) + " · " + msgs.arg(w) + " × " + msgs.arg(h)
 		}
 	}
 }
@@ -2031,20 +2146,24 @@ func (msgs Messages) SettingsInterfaceFilmstripDetail() string {
 	return msgs.text(textSettingsInterfaceFilmstripDetail)
 }
 
-// SettingsInterfaceInfo says "Info panel"
+// SettingsInterfaceInspector says "Inspector sidebar"
 // in the language the app shows under cx.
-func SettingsInterfaceInfo(cx *core.Scope) string { return For(cx).SettingsInterfaceInfo() }
+func SettingsInterfaceInspector(cx *core.Scope) string { return For(cx).SettingsInterfaceInspector() }
 
-// SettingsInterfaceInfo is the package's SettingsInterfaceInfo in the language of msgs.
-func (msgs Messages) SettingsInterfaceInfo() string { return msgs.text(textSettingsInterfaceInfo) }
+// SettingsInterfaceInspector is the package's SettingsInterfaceInspector in the language of msgs.
+func (msgs Messages) SettingsInterfaceInspector() string {
+	return msgs.text(textSettingsInterfaceInspector)
+}
 
-// SettingsInterfaceInfoDetail says "Show photo details panel on the right"
+// SettingsInterfaceInspectorDetail says "Show RAW style and photo info on the right"
 // in the language the app shows under cx.
-func SettingsInterfaceInfoDetail(cx *core.Scope) string { return For(cx).SettingsInterfaceInfoDetail() }
+func SettingsInterfaceInspectorDetail(cx *core.Scope) string {
+	return For(cx).SettingsInterfaceInspectorDetail()
+}
 
-// SettingsInterfaceInfoDetail is the package's SettingsInterfaceInfoDetail in the language of msgs.
-func (msgs Messages) SettingsInterfaceInfoDetail() string {
-	return msgs.text(textSettingsInterfaceInfoDetail)
+// SettingsInterfaceInspectorDetail is the package's SettingsInterfaceInspectorDetail in the language of msgs.
+func (msgs Messages) SettingsInterfaceInspectorDetail() string {
+	return msgs.text(textSettingsInterfaceInspectorDetail)
 }
 
 // SettingsInterfaceGroupPairs says "Group RAW + JPEG"
