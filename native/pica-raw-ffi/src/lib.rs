@@ -15,7 +15,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 #[cfg(target_os = "macos")]
 mod alloc;
@@ -23,6 +23,24 @@ mod alloc;
 #[cfg(target_os = "macos")]
 #[global_allocator]
 static ALLOCATOR: alloc::ReturnsLargeBlocks = alloc::ReturnsLargeBlocks;
+
+/// Renderers alive. Large blocks freed while one works are kept for reuse
+/// (macOS, see `alloc`), and given back to the system once none is left.
+static RENDERERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Gives the large blocks freed so far back to the system.
+fn release_freed() {
+    #[cfg(target_os = "macos")]
+    alloc::release();
+}
+
+/// Gives the large blocks freed so far back to the system unless a renderer
+/// is at work, which will reuse them.
+fn release_freed_when_idle() {
+    if RENDERERS.load(Ordering::Acquire) == 0 {
+        release_freed();
+    }
+}
 
 const ABI_VERSION: u32 = 3;
 
@@ -1073,6 +1091,7 @@ pub extern "C" fn pica_raw_ctx_free(ctx: *mut PicaCtx) {
             drop(Box::from_raw(ctx));
         }));
     }
+    release_freed();
 }
 
 #[unsafe(no_mangle)]
@@ -1457,6 +1476,7 @@ pub extern "C" fn pica_raw_photo_free(photo: *mut PicaPhoto) {
             drop(Box::from_raw(photo));
         }));
     }
+    release_freed_when_idle();
 }
 
 #[unsafe(no_mangle)]
@@ -1494,6 +1514,7 @@ pub extern "C" fn pica_raw_image_free(img: *mut PicaImage) {
             drop(Box::from_raw(img));
         }));
     }
+    release_freed_when_idle();
 }
 
 #[unsafe(no_mangle)]
@@ -1505,19 +1526,25 @@ pub extern "C" fn pica_raw_renderer_new(ctx: *mut PicaCtx) -> *mut PicaRenderer 
             return ptr::null_mut();
         }
         let ctx = unsafe { &*ctx };
-        Box::into_raw(Box::new(PicaRenderer {
+        let r = Box::into_raw(Box::new(PicaRenderer {
             renderer: ctx.ctx.renderer(),
-        }))
+        }));
+        RENDERERS.fetch_add(1, Ordering::AcqRel);
+        r
     })
 }
 
+/// Frees `r`, with what it kept of the last photo it rendered, and gives the
+/// large blocks freed so far back to the system once no renderer is left.
 #[unsafe(no_mangle)]
 pub extern "C" fn pica_raw_renderer_free(r: *mut PicaRenderer) {
     if !r.is_null() {
         let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
             drop(Box::from_raw(r));
         }));
+        RENDERERS.fetch_sub(1, Ordering::AcqRel);
     }
+    release_freed_when_idle();
 }
 
 fn fill_frame(frame: Frame, full_w: u32, full_h: u32, out_frame: *mut PicaFrame) -> i32 {
@@ -1629,6 +1656,11 @@ pub extern "C" fn pica_raw_frame_free(frame: *mut PicaFrame) {
         }
     }));
 }
+
+/// Held by tests that free renderers, images or photos, which can give kept
+/// blocks back, while the allocator's test watches them.
+#[cfg(test)]
+pub(crate) static FREEING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -1855,6 +1887,7 @@ mod tests {
 
     #[test]
     fn ffi_lens_correction_applies_and_toggles_lcp_end_to_end() {
+        let _freeing = FREEING.lock().unwrap_or_else(|e| e.into_inner());
         use std::ffi::CString;
 
         let root = std::env::temp_dir().join(format!("pica-lens-e2e-{}", std::process::id()));
@@ -1983,6 +2016,7 @@ mod tests {
 
     #[test]
     fn shift_camera_exposure_moves_only_the_camera_baseline() {
+        let _freeing = FREEING.lock().unwrap_or_else(|e| e.into_inner());
         use std::ffi::CString;
 
         let root = std::env::temp_dir().join(format!("pica-baseline-{}", std::process::id()));
@@ -2027,6 +2061,7 @@ mod tests {
 
     #[test]
     fn ffi_lensfun_fallback_applies_only_when_no_lcp_or_builtin() {
+        let _freeing = FREEING.lock().unwrap_or_else(|e| e.into_inner());
         use std::ffi::CString;
 
         let root = std::env::temp_dir().join(format!("pica-lensfun-e2e-{}", std::process::id()));
