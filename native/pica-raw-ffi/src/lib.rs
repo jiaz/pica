@@ -17,6 +17,13 @@ use std::ptr;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+#[cfg(target_os = "macos")]
+mod alloc;
+
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static ALLOCATOR: alloc::ReturnsLargeBlocks = alloc::ReturnsLargeBlocks;
+
 const ABI_VERSION: u32 = 3;
 
 const GROUP_BUILTIN: u8 = 0;
