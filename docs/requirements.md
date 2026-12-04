@@ -330,8 +330,8 @@ without masters): 33-megapixel Sony A7 V ARWs read from a NAS over SMB, in a 151
 | RAW never developed, first photo at launch | ≤ 1.5 s to the developed photo; its preview at once | 1.30–1.56 s, sharp | 1.06 s, softer |
 | Stepping through RAWs every 100–300 ms, cached | each shows developed as it lands | 4 of 4 developed as they landed; the last 0 ms after the last step | none developed while stepping; the last 505–519 ms after it |
 | Stepping through RAWs every 100–300 ms, never developed | previews while stepping; the last developed after the last step | the last 1.25–1.30 s after it | the last 1.00–1.27 s after it |
-| Memory while developing new RAWs | flat | 3.2–3.8 GB physical footprint, held by the engine across photos and not given back when one is released | 1.2–1.5 GB |
-| Memory while browsing cached RAWs | flat | 0.56 GB physical footprint | 1.2–1.5 GB |
+| Memory while developing new RAWs | flat | 0.99–1.01 GB physical footprint once settled (4 s after the last photo): a second after its last development the engine gives back what it made of the photo and keeps only its decode | 1.2–1.5 GB |
+| Memory while browsing cached RAWs | flat | 0.60–0.68 GB physical footprint, in the same run after the sessions that developed | 1.2–1.5 GB |
 
 ## Not in v1
 
