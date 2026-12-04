@@ -44,6 +44,10 @@ menuPairPrefer: Default in Pair
 menuFullScreen: Full Screen
 menuExitFullScreen: Exit Full Screen
 menuCopy: Copy
+menuCopyPath: Copy File Path
+menuCopyFolderPath: Copy Path
+toastPathCopied: Copied File Path
+toastFolderPathCopied: Copied Folder Path
 pairFormatRaw: RAW
 pairFormatJpeg: JPEG
 pairFormatHeic: HEIC

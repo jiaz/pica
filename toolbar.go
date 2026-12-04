@@ -1099,6 +1099,7 @@ func (v *viewer) overflowMenuItems(cx *core.Scope) []core.Node {
 			},
 		},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: icons.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+		ui.MenuItem{TestID: "toolbar-copy-path", TextFunc: func() string { return locales.MenuCopyPath(cx) }, Icon: icons.Copy, Shortcut: "mod+alt+c", Disabled: noPhoto, OnSelect: v.copyPath},
 		ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: icons.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
 		ui.MenuSeparator{},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuKeepToolbar(cx) }, Checked: v.toolbarPinned.Get, OnSelect: v.toggleToolbarPinned},
@@ -1152,6 +1153,7 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 						ui.MenuItem{TextFunc: func() string { return locales.MenuGroupPairs(cx) }, Checked: v.groupPairs.Get, OnSelect: v.toggleGroupPairs},
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: icons.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+						ui.MenuItem{TestID: "stage-copy-path", TextFunc: func() string { return locales.MenuCopyPath(cx) }, Icon: icons.Copy, Shortcut: "mod+alt+c", Disabled: noPhoto, OnSelect: v.copyPath},
 						ui.MenuItem{TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: icons.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
 						ui.MenuSeparator{},
 						ui.MenuItem{TextFunc: func() string { return locales.MenuSettings(cx) }, Icon: icons.Settings, Shortcut: "mod+,", OnSelect: v.openSettings},
@@ -1170,5 +1172,76 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 				},
 			},
 		},
+	}
+}
+
+// copyFeedback renders a subtle, non-interactive floating glass confirmation
+// pill briefly after copying a file or folder path.
+func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	pill := core.View{
+		TestID: "copy-toast-pill",
+		StyleFunc: func() core.Style {
+			s := glassPillStyle(cx)
+			s.Height = core.Pt(30)
+			s.Padding = core.Symmetric(0, 12)
+			s.CornerRadius = 15
+			s.Gap = 6
+			s.PointerEvents = core.PointerEventsNone
+			return s
+		},
+		Children: []core.Node{
+			ui.Icon(icons.Check, 13, colors.Accent),
+			core.Text{
+				TestID: "copy-toast-text",
+				ContentFunc: func() string {
+					if v.copyNoticeKind.Get() == copyNoticeFolderPath {
+						return locales.ToastFolderPathCopied(cx)
+					}
+					return locales.ToastPathCopied(cx)
+				},
+				MaxLines: 1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   12,
+						FontWeight: core.FontWeightMedium,
+						Color:      colors.Text(),
+					}
+				},
+			},
+		},
+	}
+
+	return core.View{
+		TestID: "copy-toast",
+		StyleFunc: func() core.Style {
+			visible := v.copyNoticeVisible.Get()
+			var bottom core.Points = 20
+			if !v.gridShown.Get() && v.stripShown.Get() && v.folder.Get() != nil {
+				bottom += stripThumb + 2*stripPad + 8
+			}
+			if v.current() != "" && !v.gridShown.Get() && v.toolbarVisible() {
+				bottom += 52
+			}
+			s := core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(0),
+				Right:          core.Pt(0),
+				Bottom:         core.Pt(bottom),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				PointerEvents:  core.PointerEventsNone,
+				Transition:     toolbarFade,
+			}
+			if visible {
+				s.Opacity = core.Alpha(1)
+				s.Transform = core.Transform{TranslateY: 0}
+			} else {
+				s.Opacity = core.Alpha(0)
+				s.Transform = core.Transform{TranslateY: 6}
+			}
+			return s
+		},
+		Children: []core.Node{pill},
 	}
 }

@@ -151,9 +151,10 @@ color management for free.
 - Rotate the view left or right (`[` / `]`); the file is not changed.
 - Full screen (`F`, or the green button), Escape leaves it.
 - Move to Trash (Command+Delete) and go to the next photo.
-- Show in Finder (Explorer, the file manager), and Copy (Command+C): on macOS the file and its image
+- Show in Finder (Explorer, the file manager), Copy (Command+C): on macOS the file and its image
   data, so Finder pastes a copy and other apps paste the picture; elsewhere JPEG, PNG, GIF and WebP
-  as an image.
+  as an image; and Copy File Path (Option+Command+C), which copies the current photo's full local
+  path as plain text with a brief confirmation pill.
 
 ### Right sidebar (Inspector)
 
@@ -192,7 +193,8 @@ sections whose open/closed states persist between runs:
 - **Info**: what the file says about itself:
   - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
     enabled), RAW profile, lens correction (when active on a RAW), color profile (the embedded ICC
-    profile's name, or the color space a HEIC, AVIF or PNG names).
+    profile's name, or the color space a HEIC, AVIF or PNG names), plus a one-click Copy File Path
+    button in the File section header.
   - Camera: make and model, lens, focal length, aperture, shutter speed, ISO, exposure compensation,
     flash.
   - When: date taken (with its time zone when the file has one).
@@ -228,7 +230,7 @@ only as they scroll into view.
   the `+` (`Pin Folder…`) button in the **Places** header, dragging any folder row from
   **Navigation** directly onto **Places**, or dragging a folder from Finder onto **Places**; pinned
   folders can be reordered by dragging within **Places** and removed via their hover remove button
-  or context menu.
+  or context menu. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
 - Even with the sidebar closed, Command+↑ opens the parent folder, Command+Option+← / → switches to
   the previous or next sibling folder (also in the Go menu), and the top-left navigation menu offers
   Parent Folder, Previous/Next Folder, and Sibling Folders / Subfolders submenus.
@@ -287,7 +289,7 @@ into two floating glass pills plus matching menus:
   when either sidebar is open, and above the filmstrip when it is open). It holds previous/next
   navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, a paired RAW ↔ JPEG/HEIF
   switcher menu (`R`) when viewing a grouped pair, a quick toggle for the filmstrip, and a photo
-  actions menu (`•••`) with Copy, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
+  actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
   windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
   the right Inspector sidebar rather than the floating bottom bar.
 - Tooltips on buttons and rows in the menus show their keyboard shortcuts.

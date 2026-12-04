@@ -73,3 +73,20 @@ func TestHomeAbbreviated(t *testing.T) {
 		t.Fatalf("homeAbbreviated(%q) = %q, want it unchanged", home+"x", got)
 	}
 }
+
+func TestInfoPanelCopyPathButton(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
+	dir := photos(t, app, image.Pt(10, 10))
+	path := filepath.Join(dir, "a.png")
+	app.DropFiles("id:stage", fileURL(path))
+	shown(t, app, "a.png")
+	app.Key("i")
+	app.WaitFor("id:info-copy-path", time.Second)
+	app.Press("id:info-copy-path")
+	if app.Clipboard != path {
+		t.Fatalf("info copy path button copied %q, want %q", app.Clipboard, path)
+	}
+	if got := app.WaitFor("id:copy-toast-text", time.Second).Text; got != "Copied File Path" {
+		t.Fatalf("copy toast text = %q, want Copied File Path", got)
+	}
+}
