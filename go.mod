@@ -46,9 +46,9 @@ require (
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
 
-// Temporary soft fork on jiaz/imagemeta (branch pica: v1.1.0 plus pending
+// Temporary soft fork on jiaz/imagemeta (branch pica: upstream master plus pending
 // upstream fixes); drop once merged upstream and Pica upgrades:
 //   - Sony maker-note offsets are TIFF-relative (branch fix-sony-makernote-offsets,
 //     https://github.com/evanoberholster/imagemeta/issues/86): the lens of every
 //     Sony ARW read as junk, and some ILCE-7M5 ARWs failed to decode.
-replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0-20261201041937-5c19d78081ab
+replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203

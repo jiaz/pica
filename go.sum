@@ -34,8 +34,8 @@ github.com/google/jsonschema-go v0.4.3 h1:/DBOLZTfDow7pe2GmaJNhltueGTtDKICi8V8p+
 github.com/google/jsonschema-go v0.4.3/go.mod h1:r5quNTdLOYEz95Ru18zA0ydNbBuYoo9tgaYcxEYhJVE=
 github.com/google/licenseclassifier/v2 v2.0.0 h1:1Y57HHILNf4m0ABuMVb6xk4vAJYEUO0gDxNpog0pyeA=
 github.com/google/licenseclassifier/v2 v2.0.0/go.mod h1:cOjbdH0kyC9R22sdQbYsFkto4NGCAc+ZSwbeThazEtM=
-github.com/jiaz/imagemeta v0.0.0-20261201041937-5c19d78081ab h1:8I8goSY9Mc/O84rgJ9idOXQ47br+x2+n7xaUBmSoncg=
-github.com/jiaz/imagemeta v0.0.0-20261201041937-5c19d78081ab/go.mod h1:nmf6le+qSyoRAXgp2psPbtfkxcEgf/AZGgai9pnN8d0=
+github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203 h1:RjznxpGXcurTI9oriFKNHRbqFxZEhdrwYnBDiO4lmJE=
+github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203/go.mod h1:ZXfOD+ldQXRf7g4ph3iklnhlFKZM3r383+sneldzvP8=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
 github.com/kr/pty v1.1.1/go.mod h1:pFQYn66WHrOpPYNljwOMqo10TkYh1fy3cYio2l3bCsQ=
 github.com/kr/text v0.1.0/go.mod h1:4Jbv+DJW3UT/LiOwJeYQe1efqtUx/iVham/4vfdArNI=
