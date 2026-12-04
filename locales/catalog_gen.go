@@ -279,6 +279,10 @@ const (
 	textSettingsCacheLimitDetail
 	textSettingsLensSection
 	textSettingsLensFooter
+	textSettingsLensAlignTitle
+	textSettingsLensAlignDetail
+	textSettingsLensAlignLightroom
+	textSettingsLensAlignCamera
 	textSettingsLensfunTitle
 	textSettingsLensfunNotInstalled
 	textSettingsLensfunDownload
@@ -462,6 +466,10 @@ var keyOfText = [numTexts]string{
 	"settingsCacheLimitDetail",
 	"settingsLensSection",
 	"settingsLensFooter",
+	"settingsLensAlignTitle",
+	"settingsLensAlignDetail",
+	"settingsLensAlignLightroom",
+	"settingsLensAlignCamera",
 	"settingsLensfunTitle",
 	"settingsLensfunNotInstalled",
 	"settingsLensfunDownload",
@@ -642,7 +650,11 @@ var textsEn = i18n.NewTexts(""+
 	"Maximum size"+
 	"Oldest thumbnails are removed above this limit"+
 	"Lens profiles"+
-	"Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."+
+	"Lensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing."+
+	"Distortion alignment"+
+	"Match Lightroom Classic or the camera's JPEG"+
+	"Lightroom"+
+	"Camera"+
 	"Lensfun database"+
 	"Not installed (~0.5 MB download)"+
 	"Download"+
@@ -820,7 +832,11 @@ var textsEn = i18n.NewTexts(""+
 		12,
 		46,
 		13,
-		135,
+		216,
+		20,
+		44,
+		9,
+		6,
 		16,
 		32,
 		8,
@@ -2712,12 +2728,42 @@ func SettingsLensSection(cx *core.Scope) string { return For(cx).SettingsLensSec
 // SettingsLensSection is the package's SettingsLensSection in the language of msgs.
 func (msgs Messages) SettingsLensSection() string { return msgs.text(textSettingsLensSection) }
 
-// SettingsLensFooter says "Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."
+// SettingsLensFooter says "Lensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing."
 // in the language the app shows under cx.
 func SettingsLensFooter(cx *core.Scope) string { return For(cx).SettingsLensFooter() }
 
 // SettingsLensFooter is the package's SettingsLensFooter in the language of msgs.
 func (msgs Messages) SettingsLensFooter() string { return msgs.text(textSettingsLensFooter) }
+
+// SettingsLensAlignTitle says "Distortion alignment"
+// in the language the app shows under cx.
+func SettingsLensAlignTitle(cx *core.Scope) string { return For(cx).SettingsLensAlignTitle() }
+
+// SettingsLensAlignTitle is the package's SettingsLensAlignTitle in the language of msgs.
+func (msgs Messages) SettingsLensAlignTitle() string { return msgs.text(textSettingsLensAlignTitle) }
+
+// SettingsLensAlignDetail says "Match Lightroom Classic or the camera's JPEG"
+// in the language the app shows under cx.
+func SettingsLensAlignDetail(cx *core.Scope) string { return For(cx).SettingsLensAlignDetail() }
+
+// SettingsLensAlignDetail is the package's SettingsLensAlignDetail in the language of msgs.
+func (msgs Messages) SettingsLensAlignDetail() string { return msgs.text(textSettingsLensAlignDetail) }
+
+// SettingsLensAlignLightroom says "Lightroom"
+// in the language the app shows under cx.
+func SettingsLensAlignLightroom(cx *core.Scope) string { return For(cx).SettingsLensAlignLightroom() }
+
+// SettingsLensAlignLightroom is the package's SettingsLensAlignLightroom in the language of msgs.
+func (msgs Messages) SettingsLensAlignLightroom() string {
+	return msgs.text(textSettingsLensAlignLightroom)
+}
+
+// SettingsLensAlignCamera says "Camera"
+// in the language the app shows under cx.
+func SettingsLensAlignCamera(cx *core.Scope) string { return For(cx).SettingsLensAlignCamera() }
+
+// SettingsLensAlignCamera is the package's SettingsLensAlignCamera in the language of msgs.
+func (msgs Messages) SettingsLensAlignCamera() string { return msgs.text(textSettingsLensAlignCamera) }
 
 // SettingsLensfunTitle says "Lensfun database"
 // in the language the app shows under cx.

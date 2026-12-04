@@ -105,6 +105,7 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 		Profile:        activeProfile,
 		Profiles:       profs,
 		LensCorrection: req.LensCorrection,
+		LensAlignment:  req.LensAlignment,
 		LensProfile:    lensProf,
 		LensSource:     lensSrc,
 		OnGPU:          true,
@@ -571,7 +572,10 @@ func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
 		paths[i] = p
 	}
 
-	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 650), nsgotest.Idiom(core.IdiomDesktop))
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 650),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	)
 	app.ImageSizes = map[string]core.Size{}
 	for _, p := range paths {
 		app.ImageSizes[fileURL(p)] = core.Size{Width: 1616, Height: 1080}
@@ -611,6 +615,88 @@ func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
 		app.WaitUntil(2*time.Second, func() bool {
 			return app.Exists("id:photo:"+n) && app.Find("id:photo:"+n).Style.Opacity == 1
 		})
+	}
+}
+
+func TestSettingsLensAlignmentSwitchesAndPersists(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless Settings lens alignment test")
+	}
+	fake := &fakeRawEngine{
+		fullW:       7008,
+		fullH:       4672,
+		camera:      "Sony ILCE-7M5",
+		lensProfile: "Adobe (Sony FE 20-70mm F4 G)",
+		lensSource:  rawengine.LensSourceAdobe,
+	}
+	origEngine := newRawEngine
+	origDelay := rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	t.Cleanup(func() {
+		newRawEngine = origEngine
+		rawSettleDelay = origDelay
+	})
+
+	dir := t.TempDir()
+	rawPath := filepath.Join(dir, "DSC00088.ARW")
+	if err := os.WriteFile(rawPath, []byte("fake raw"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 650),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}),
+	)
+	app.ImageSizes = map[string]core.Size{
+		fileURL(rawPath): {Width: 1616, Height: 1080},
+	}
+	app.DropFiles("id:stage", fileURL(rawPath))
+	shown(t, app, "DSC00088.ARW")
+	app.WaitUntil(2*time.Second, func() bool { return fake.countFor("DSC00088.ARW") >= 1 })
+	if got := fake.last().LensAlignment; got != rawengine.LensAlignmentLightroom {
+		t.Fatalf("initial LensAlignment = %v, want Lightroom", got)
+	}
+
+	// Open Settings and switch Distortion alignment to Camera.
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	settings.WaitFor("id:settings-lens-align-camera", 2*time.Second)
+	settings.Press("id:settings-lens-align-camera")
+	app.WaitUntil(2*time.Second, func() bool {
+		return fake.countFor("DSC00088.ARW") >= 2 && fake.last().LensAlignment == rawengine.LensAlignmentCamera
+	})
+
+	// Switch back to Lightroom and verify immediate re-render.
+	settings.Press("id:settings-lens-align-lightroom")
+	app.WaitUntil(2*time.Second, func() bool {
+		return fake.countFor("DSC00088.ARW") >= 3 && fake.last().LensAlignment == rawengine.LensAlignmentLightroom
+	})
+
+	// Restoring persisted Camera alignment starts directly in Camera mode.
+	fake2 := &fakeRawEngine{
+		fullW:       7008,
+		fullH:       4672,
+		camera:      "Sony ILCE-7M5",
+		lensProfile: "Adobe (Sony FE 20-70mm F4 G)",
+		lensSource:  rawengine.LensSourceAdobe,
+	}
+	newRawEngine = func() rawengine.Engine { return fake2 }
+	app2 := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 650),
+		nsgotest.Idiom(core.IdiomDesktop),
+		nsgotest.Storage(map[string]string{
+			"raw.lensAlignment": persistedJSON(t, lensAlignCamera),
+		}),
+	)
+	app2.ImageSizes = map[string]core.Size{
+		fileURL(rawPath): {Width: 1616, Height: 1080},
+	}
+	app2.DropFiles("id:stage", fileURL(rawPath))
+	shown(t, app2, "DSC00088.ARW")
+	app2.WaitUntil(2*time.Second, func() bool { return fake2.countFor("DSC00088.ARW") >= 1 })
+	if got := fake2.last().LensAlignment; got != rawengine.LensAlignmentCamera {
+		t.Fatalf("persisted LensAlignment = %v, want Camera", got)
 	}
 }
 

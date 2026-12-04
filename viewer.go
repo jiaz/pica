@@ -122,8 +122,9 @@ type viewer struct {
 	rawSignals          map[string]*core.Signal[uint64]
 	rawSync             *core.Signal[uint64]
 	rawHeroBusy         *core.Signal[bool]
-	rawLensCorrection   *core.Persisted[bool] // automatic RAW lens correction, kept between runs
-	rawLensfunGen       uint64                // bumped when Lensfun DB is installed, updated, or removed
+	rawLensCorrection   *core.Persisted[bool]   // automatic RAW lens correction, kept between runs
+	rawLensAlign        *core.Persisted[string] // lens distortion alignment ("lightroom" or "camera")
+	rawLensfunGen       uint64                  // bumped when Lensfun DB is installed, updated, or removed
 	lensfunState        *core.Signal[lensfunUIState]
 	lensfunLoaded       bool
 	lensfunGen          uint64

@@ -63,7 +63,7 @@ var newRawEngine = func() rawengine.Engine {
 // (rawmaster.Engine).
 type rawMasters interface {
 	Masters() bool
-	Probe(path, profile string, lensCorrection bool) bool
+	Probe(path, profile string, lensCorrection bool, lensAlignment rawengine.LensAlignment) bool
 	InvalidateEnv()
 }
 
@@ -121,6 +121,7 @@ type rawRender struct {
 	profile        string
 	profiles       []rawengine.ProfileOption
 	lensCorrection bool
+	lensAlignment  rawengine.LensAlignment
 	lensProfile    string
 	lensSource     rawengine.LensSource
 	lensfunGen     uint64
@@ -132,6 +133,7 @@ type rawJobKey struct {
 	full           bool
 	profile        string
 	lensCorrection bool
+	lensAlignment  rawengine.LensAlignment
 	lensfunGen     uint64
 }
 
@@ -146,6 +148,7 @@ func (v *viewer) initRaw() {
 	v.rawHeroBusy = core.NewSignal(v.cx, false)
 	v.rawHoldTick = core.NewSignal(v.cx, uint64(0))
 	v.rawLensCorrection = core.NewPersisted(v.cx, "raw.lensCorrection", true, core.PersistOptions{})
+	v.rawLensAlign = core.NewPersisted(v.cx, "raw.lensAlignment", lensAlignLightroom, core.PersistOptions{})
 	v.lensfunState = core.NewSignal(v.cx, lensfunUIState{})
 	v.rawCameraProfiles = core.NewPersisted(v.cx, "raw.cameraProfiles", "{}", core.PersistOptions{})
 	v.rawCameraPref = parseCameraProfiles(core.Untracked(v.cx, v.rawCameraProfiles.Get))
@@ -331,6 +334,44 @@ func (v *viewer) toggleRawLensCorrection() {
 		return
 	}
 	v.setRawLensCorrection(!core.Untracked(v.cx, v.rawLensCorrection.Get))
+}
+
+// rawLensAlignmentMode returns the persisted lens distortion alignment key
+// ("lightroom" or "camera"), tracking the signal for reactive UI updates.
+func (v *viewer) rawLensAlignmentMode() string {
+	if v.rawLensAlign == nil {
+		return lensAlignLightroom
+	}
+	return normalizeLensAlignment(v.rawLensAlign.Get())
+}
+
+// rawLensAlignment returns the active rawengine.LensAlignment (tracked).
+func (v *viewer) rawLensAlignment() rawengine.LensAlignment {
+	return lensAlignmentValue(v.rawLensAlignmentMode())
+}
+
+// rawLensAlignmentUntracked returns the active rawengine.LensAlignment without
+// registering a reactive dependency.
+func (v *viewer) rawLensAlignmentUntracked() rawengine.LensAlignment {
+	if v.rawLensAlign == nil {
+		return rawengine.LensAlignmentLightroom
+	}
+	return lensAlignmentValue(core.Untracked(v.cx, v.rawLensAlign.Get))
+}
+
+// setRawLensAlignment switches lens distortion alignment between Lightroom
+// Classic and in-camera JPEG, persists the preference across runs, and triggers
+// an immediate GPU re-render from the cached sensor decode.
+func (v *viewer) setRawLensAlignment(mode string) {
+	if v.rawLensAlign == nil {
+		return
+	}
+	mode = normalizeLensAlignment(mode)
+	if normalizeLensAlignment(core.Untracked(v.cx, v.rawLensAlign.Get)) == mode {
+		return
+	}
+	_ = v.rawLensAlign.Set(mode)
+	v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 // ensureLensfunStatus lazily reads the installed Lensfun manifest once off the
@@ -612,7 +653,7 @@ func (v *viewer) shouldHoldRaw(path string) bool {
 		return false
 	}
 	wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
-	return m.Probe(path, v.desiredRawProfile(path), wantLens)
+	return m.Probe(path, v.desiredRawProfile(path), wantLens, v.rawLensAlignmentUntracked())
 }
 
 // releaseRawHold ends path's hold ("" for any photo's) and lets its preview
@@ -772,7 +813,7 @@ func (v *viewer) rawFitEdge(path string, stage viewport.Size, ratio float64) int
 // adjustments never throw away an almost-finished decode).
 func (v *viewer) rawMatchesInFlight(target rawJobKey) bool {
 	cur := v.rawInFlight
-	if cur.path == "" || cur.path != target.path || cur.full != target.full || cur.lensCorrection != target.lensCorrection || cur.lensfunGen != target.lensfunGen || !strings.EqualFold(cur.profile, target.profile) {
+	if cur.path == "" || cur.path != target.path || cur.full != target.full || cur.lensCorrection != target.lensCorrection || cur.lensAlignment != target.lensAlignment || cur.lensfunGen != target.lensfunGen || !strings.EqualFold(cur.profile, target.profile) {
 		return false
 	}
 	if cur.edge == target.edge {
@@ -815,8 +856,9 @@ func (v *viewer) nextRawPrefetch(cur string) string {
 		if rr, ok := v.rawFrames[q]; ok {
 			want := v.desiredRawProfile(q)
 			wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
+			wantAlign := v.rawLensAlignmentUntracked()
 			profileMatch := want == "" || strings.EqualFold(rr.profile, want) || !hasProfileOption(rr.profiles, want)
-			lensMatch := (rr.lensSource == rawengine.LensSourceNone || rr.lensCorrection == wantLens) &&
+			lensMatch := (rr.lensSource == rawengine.LensSourceNone || (rr.lensCorrection == wantLens && (!wantLens || rr.lensAlignment == wantAlign))) &&
 				(rr.lensfunGen == v.rawLensfunGen || rr.lensSource == rawengine.LensSourceAdobe || rr.lensSource == rawengine.LensSourceBuiltin)
 			if profileMatch && lensMatch {
 				continue
@@ -840,6 +882,7 @@ func (v *viewer) syncRawUpgrade() {
 	stage := v.stage.Get()
 	zoom := v.zoom.Get()
 	wantLens := v.rawLensCorrectionEnabled()
+	wantLensAlign := v.rawLensAlignment()
 	v.changes.Get()
 	v.rawSync.Get()
 
@@ -905,6 +948,7 @@ func (v *viewer) syncRawUpgrade() {
 			!strings.EqualFold(cur.profile, wantProfile) &&
 			(len(cur.profiles) == 0 || hasProfileOption(cur.profiles, wantProfile))
 		needLens := cur.lensSource != rawengine.LensSourceNone && cur.lensCorrection != wantLens
+		needLensAlign := cur.lensSource != rawengine.LensSourceNone && cur.lensCorrection && wantLens && cur.lensAlignment != wantLensAlign
 		needLensfunRefresh := cur.lensfunGen != v.rawLensfunGen &&
 			(cur.lensSource == rawengine.LensSourceNone || cur.lensSource == rawengine.LensSourceLensfun)
 
@@ -926,7 +970,7 @@ func (v *viewer) syncRawUpgrade() {
 			} else {
 				reqEdge = target
 			}
-		} else if needProfile || needLens || needLensfunRefresh {
+		} else if needProfile || needLens || needLensAlign || needLensfunRefresh {
 			needHero = true
 			instantSwitch = true
 			reqFull = cur.full
@@ -949,7 +993,7 @@ func (v *viewer) syncRawUpgrade() {
 	// SMB/NAS bandwidth isn't split across 8 thumbnail streams.
 	v.rawHeroBusy.Set(!has)
 
-	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull, profile: wantProfile, lensCorrection: wantLens, lensfunGen: v.rawLensfunGen}
+	jobKey := rawJobKey{path: path, edge: reqEdge, full: reqFull, profile: wantProfile, lensCorrection: wantLens, lensAlignment: wantLensAlign, lensfunGen: v.rawLensfunGen}
 	if v.rawMatchesInFlight(jobKey) {
 		// Promote an in-flight prefetch directly to hero without restarting it.
 		v.rawInFlightPrefetch = false
@@ -1011,6 +1055,7 @@ func (v *viewer) maybeStartRawPrefetch(cur string, stage viewport.Size, ratio fl
 		full:           false,
 		profile:        v.desiredRawProfile(pfPath),
 		lensCorrection: wantLens,
+		lensAlignment:  v.rawLensAlignmentUntracked(),
 		lensfunGen:     v.rawLensfunGen,
 	}
 	if v.rawMatchesInFlight(pfKey) {
@@ -1035,6 +1080,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 			Full:           key.full,
 			Profile:        key.profile,
 			LensCorrection: key.lensCorrection,
+			LensAlignment:  key.lensAlignment,
 		})
 		v.cx.Post(func() {
 			if gen != v.rawJobGen {
@@ -1113,6 +1159,7 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, lensfunGen ui
 		profile:        frame.Profile,
 		profiles:       frame.Profiles,
 		lensCorrection: frame.LensCorrection,
+		lensAlignment:  frame.LensAlignment,
 		lensProfile:    frame.LensProfile,
 		lensSource:     frame.LensSource,
 		lensfunGen:     lensfunGen,

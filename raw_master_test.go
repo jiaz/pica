@@ -25,7 +25,7 @@ type fakeMasterEngine struct {
 
 func (f *fakeMasterEngine) Masters() bool { return true }
 
-func (f *fakeMasterEngine) Probe(path, _ string, _ bool) bool {
+func (f *fakeMasterEngine) Probe(path, _ string, _ bool, _ rawengine.LensAlignment) bool {
 	f.pmu.Lock()
 	defer f.pmu.Unlock()
 	return f.cached[filepath.Base(path)]

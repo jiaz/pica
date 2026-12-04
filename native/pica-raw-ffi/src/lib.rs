@@ -41,7 +41,7 @@ fn release_freed_when_idle() {
     }
 }
 
-const ABI_VERSION: u32 = 3;
+const ABI_VERSION: u32 = 4;
 
 const GROUP_BUILTIN: u8 = 0;
 const GROUP_ADOBE: u8 = 1;
@@ -52,6 +52,30 @@ const LENS_SOURCE_NONE: u8 = 0;
 const LENS_SOURCE_ADOBE: u8 = 1;
 const LENS_SOURCE_BUILTIN: u8 = 2;
 const LENS_SOURCE_LENSFUN: u8 = 3;
+
+const LENS_ALIGN_LIGHTROOM: u8 = 0;
+const LENS_ALIGN_CAMERA: u8 = 1;
+
+/// Sony's in-camera ISP applies stronger distortion correction than rawmakase's
+/// `1 + d / 16384` decoding of SubIFD `0x7037` (which matches Adobe Camera Raw /
+/// Lightroom). Empirical fits across Sony A7 V + FE 20-70mm F4 G (20–70mm, both
+/// barrel and pincushion) converge on an effective divisor of ~14800
+/// (`16384 / 14800 ≈ 1.1070x`), applied via `LensProfileDistortionScale` when
+/// the user selects Camera distortion alignment on interchangeable-lens Sony
+/// ARWs using `0x7037` stand-in distortion (directly or via an Adobe LCP with
+/// `PreferMetadataDistort="True"`).
+const SONY_0X7037_LENS_CORRECTION_ON_XMP: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+   xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   xmlns:rawmakase="https://rawmakase.com/ns/xmp/1.0/"
+   crs:LensProfileEnable="1"
+   crs:LensProfileSetup="LensDefaults"
+   crs:LensProfileDistortionScale="110.7027"
+   crs:LensProfileVignettingScale="100"
+   rawmakase:FileLensCorrection="1"/>
+ </rdf:RDF>
+</x:xmpmeta>"#;
 
 const LENS_CORRECTION_ON_XMP: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -158,6 +182,7 @@ pub struct PicaCtx {
     adobe_base_lenses_dir: Option<PathBuf>,
     adobe_lcp_index: OnceLock<Vec<AdobeLcpEntry>>,
     lens_on_preset: Option<Preset>,
+    sony_lens_on_preset: Option<Preset>,
     lens_off_preset: Option<Preset>,
 }
 
@@ -178,8 +203,22 @@ pub struct PicaPhoto {
     lens_profile_name: String,
     lens_source: u8,
     lens_correction_enabled: bool,
+    lens_alignment: u8,
     lens_on_preset: Option<Preset>,
+    lens_camera_on_preset: Option<Preset>,
     lens_off_preset: Option<Preset>,
+}
+
+impl PicaPhoto {
+    fn active_lens_on_preset(&self) -> Option<&Preset> {
+        if self.lens_alignment == LENS_ALIGN_CAMERA {
+            self.lens_camera_on_preset
+                .as_ref()
+                .or(self.lens_on_preset.as_ref())
+        } else {
+            self.lens_on_preset.as_ref()
+        }
+    }
 }
 
 pub struct PicaImage {
@@ -518,6 +557,35 @@ struct DetectedLens {
     name: String,
     source: u8,
     lensfun_xmp: Option<String>,
+    sony_0x7037_scale: bool,
+}
+
+/// Returns true when `active` uses an interchangeable-lens Sony body's SubIFD
+/// `0x7037` stand-in distortion table (either directly or via an Adobe LCP with
+/// `PreferMetadataDistort="True"`, which may append an extrapolated knot past
+/// `r = 1.0`). Fixed-lens Sony compacts (RX100 / ZV-1 / etc., where `m.lens`
+/// already carries distortion) and Adobe LCPs with their own polynomial models
+/// are excluded.
+fn uses_sony_0x7037_stand_in_distortion(
+    m: &rawmakase_model::camera_data::Metadata,
+    active: &LensCorrection,
+) -> bool {
+    if m.lens.as_ref().and_then(|l| l.distortion.as_ref()).is_some() {
+        return false;
+    }
+    let Some(stand_in) = m.lens_stand_in.as_ref() else {
+        return false;
+    };
+    if stand_in.source != LensCorrection::SONY_BUILTIN {
+        return false;
+    }
+    let (Some(stand_in_dist), Some(active_dist)) =
+        (stand_in.distortion.as_ref(), active.distortion.as_ref())
+    else {
+        return false;
+    };
+    active_dist.knots.starts_with(&stand_in_dist.knots)
+        && active_dist.values.starts_with(&stand_in_dist.values)
 }
 
 fn xml_escape_attr(s: &str) -> String {
@@ -593,13 +661,14 @@ fn detect_lens_correction(
             name: String::new(),
             source: LENS_SOURCE_NONE,
             lensfun_xmp: None,
+            sony_0x7037_scale: false,
         };
     };
     // 1. Prefer Adobe LCP profile when matched.
     let choice = LensProfileChoice::default();
     let resolved = choice.resolve(&m.lens_profiles, &m);
     if let Some(cand) = resolved.used
-        && cand.correction(&m).is_some()
+        && let Some(active) = cand.correction(&m)
     {
         let name = if cand.profile.name.is_empty() {
             cand.profile.filename.clone()
@@ -610,6 +679,7 @@ fn detect_lens_correction(
             name,
             source: LENS_SOURCE_ADOBE,
             lensfun_xmp: None,
+            sony_0x7037_scale: uses_sony_0x7037_stand_in_distortion(&m, active),
         };
     }
     // 2. Otherwise use camera/file built-in lens correction when present.
@@ -618,6 +688,7 @@ fn detect_lens_correction(
             name: format_builtin_lens_source(&c.source),
             source: LENS_SOURCE_BUILTIN,
             lensfun_xmp: None,
+            sony_0x7037_scale: uses_sony_0x7037_stand_in_distortion(&m, c),
         };
     }
     // 3. Fall back to the installed Lensfun database only when neither Adobe LCP
@@ -642,6 +713,7 @@ fn detect_lens_correction(
                     name,
                     source: LENS_SOURCE_LENSFUN,
                     lensfun_xmp: Some(lensfun_xmp_preset(lens, installed.manifest.version)),
+                    sony_0x7037_scale: false,
                 };
             }
         }
@@ -650,6 +722,7 @@ fn detect_lens_correction(
         name: String::new(),
         source: LENS_SOURCE_NONE,
         lensfun_xmp: None,
+        sony_0x7037_scale: false,
     }
 }
 
@@ -989,6 +1062,12 @@ pub extern "C" fn pica_raw_ctx_new(
                     "lens-correction-on.xmp",
                     LENS_CORRECTION_ON_XMP,
                 );
+                let sony_lens_on_preset = load_inline_xmp_preset(
+                    &ctx,
+                    &xmp_dir,
+                    "lens-correction-on-sony-0x7037.xmp",
+                    SONY_0X7037_LENS_CORRECTION_ON_XMP,
+                );
                 let lens_off_preset = load_inline_xmp_preset(
                     &ctx,
                     &xmp_dir,
@@ -1006,6 +1085,7 @@ pub extern "C" fn pica_raw_ctx_new(
                     adobe_base_lenses_dir,
                     adobe_lcp_index: OnceLock::new(),
                     lens_on_preset,
+                    sony_lens_on_preset,
                     lens_off_preset,
                 }))
             }
@@ -1104,6 +1184,7 @@ pub extern "C" fn pica_raw_open(
                 name: String::new(),
                 source: LENS_SOURCE_NONE,
                 lensfun_xmp: None,
+                sony_0x7037_scale: false,
             }
         };
         let lens_profile_name = detected_lens.name;
@@ -1116,6 +1197,11 @@ pub extern "C" fn pica_raw_open(
                 load_ephemeral_xmp_preset(&ctx.ctx, &ctx.xmp_dir, seq, xmp)
             })
             .or_else(|| ctx.lens_on_preset.clone());
+        let photo_lens_camera_on_preset = if detected_lens.sony_0x7037_scale {
+            ctx.sony_lens_on_preset.clone()
+        } else {
+            None
+        };
 
         let mut seen = HashSet::new();
         let mut profiles: Vec<ProfileEntry> = Vec::new();
@@ -1202,7 +1288,9 @@ pub extern "C" fn pica_raw_open(
             lens_profile_name,
             lens_source,
             lens_correction_enabled,
+            lens_alignment: LENS_ALIGN_LIGHTROOM,
             lens_on_preset: photo_lens_on_preset,
+            lens_camera_on_preset: photo_lens_camera_on_preset,
             lens_off_preset: ctx.lens_off_preset.clone(),
         }))
     })
@@ -1287,12 +1375,13 @@ pub extern "C" fn pica_raw_photo_set_profile(
         let p = unsafe { &mut *photo };
         let Some(target) = (unsafe { cstr_opt(name) }) else {
             let mut next_recipe = p.default_recipe.clone();
+            let on_preset = p.active_lens_on_preset().cloned();
             apply_lens_preset(
                 &p.photo,
                 &mut next_recipe,
                 p.rendered,
                 p.lens_correction_enabled,
-                p.lens_on_preset.as_ref(),
+                on_preset.as_ref(),
                 p.lens_off_preset.as_ref(),
             );
             p.recipe = next_recipe;
@@ -1317,12 +1406,13 @@ pub extern "C" fn pica_raw_photo_set_profile(
             set_err(format!("{e:#}"));
             return -1;
         }
+        let on_preset = p.active_lens_on_preset().cloned();
         apply_lens_preset(
             &p.photo,
             &mut next_recipe,
             p.rendered,
             p.lens_correction_enabled,
-            p.lens_on_preset.as_ref(),
+            on_preset.as_ref(),
             p.lens_off_preset.as_ref(),
         );
         p.active_profile_name = next_recipe
@@ -1348,14 +1438,51 @@ pub extern "C" fn pica_raw_photo_set_lens_correction(photo: *mut PicaPhoto, enab
         let p = unsafe { &mut *photo };
         let on = enabled != 0;
         p.lens_correction_enabled = on;
+        let on_preset = p.active_lens_on_preset().cloned();
         apply_lens_preset(
             &p.photo,
             &mut p.recipe,
             p.rendered,
             on,
-            p.lens_on_preset.as_ref(),
+            on_preset.as_ref(),
             p.lens_off_preset.as_ref(),
         );
+        0
+    })
+}
+
+/// Switches how lens distortion correction is aligned on `photo` without
+/// re-decoding the RAW sensor data:
+/// - `0` (`LENS_ALIGN_LIGHTROOM`): match Adobe Camera Raw / Lightroom Classic (`100%`)
+/// - `1` (`LENS_ALIGN_CAMERA`): match the camera's in-camera JPEG (`110.7%` for
+///   Sony interchangeable-lens SubIFD `0x7037` stand-in distortion)
+/// Returns 0 on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn pica_raw_photo_set_lens_alignment(photo: *mut PicaPhoto, align: u8) -> i32 {
+    guard_rc(|| {
+        clear_err();
+        if photo.is_null() {
+            set_err("null photo");
+            return -1;
+        }
+        let p = unsafe { &mut *photo };
+        let next = if align == LENS_ALIGN_CAMERA {
+            LENS_ALIGN_CAMERA
+        } else {
+            LENS_ALIGN_LIGHTROOM
+        };
+        p.lens_alignment = next;
+        if p.lens_correction_enabled {
+            let on_preset = p.active_lens_on_preset().cloned();
+            apply_lens_preset(
+                &p.photo,
+                &mut p.recipe,
+                p.rendered,
+                true,
+                on_preset.as_ref(),
+                p.lens_off_preset.as_ref(),
+            );
+        }
         0
     })
 }
@@ -2036,5 +2163,46 @@ mod tests {
         pica_raw_photo_free(photo2);
         pica_raw_ctx_free(ctx);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sony_0x7037_stand_in_detection_excludes_compacts_and_adobe_polynomials() {
+        let stand_in_dist =
+            rawmakase_model::optics::Radial::new(vec![0.0, 0.5, 1.0], vec![1.0, 0.96, 0.88])
+                .unwrap();
+        let extended_dist = rawmakase_model::optics::Radial::new(
+            vec![0.0, 0.5, 1.0, 1.5],
+            vec![1.0, 0.96, 0.88, 0.80],
+        )
+        .unwrap();
+        let adobe_poly_dist =
+            rawmakase_model::optics::Radial::new(vec![0.0, 0.5, 1.0], vec![1.0, 0.99, 0.97])
+                .unwrap();
+        let stand_in = LensCorrection {
+            source: LensCorrection::SONY_BUILTIN.into(),
+            distortion: Some(stand_in_dist.clone()),
+            ..Default::default()
+        };
+        let mut m = rawmakase_model::camera_data::Metadata::default();
+        m.lens_stand_in = Some(stand_in.clone());
+
+        assert!(uses_sony_0x7037_stand_in_distortion(&m, &stand_in));
+
+        let prefer_meta_lcp = LensCorrection {
+            source: format!("{}: Sony FE 20-70mm F4 G", LensCorrection::ADOBE_PROFILE),
+            distortion: Some(extended_dist),
+            ..Default::default()
+        };
+        assert!(uses_sony_0x7037_stand_in_distortion(&m, &prefer_meta_lcp));
+
+        let own_poly_lcp = LensCorrection {
+            source: format!("{}: Sony FE 55mm F1.8 ZA", LensCorrection::ADOBE_PROFILE),
+            distortion: Some(adobe_poly_dist),
+            ..Default::default()
+        };
+        assert!(!uses_sony_0x7037_stand_in_distortion(&m, &own_poly_lcp));
+
+        m.lens = Some(stand_in.clone());
+        assert!(!uses_sony_0x7037_stand_in_distortion(&m, &stand_in));
     }
 }

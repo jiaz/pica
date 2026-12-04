@@ -195,7 +195,11 @@ settingsCacheLimitDetail: Oldest thumbnails are removed above this limit
 settingsCacheSizeMB: "{mb} MB"
 settingsCacheSizeGB: "{gb} GB"
 settingsLensSection: Lens profiles
-settingsLensFooter: "Used only as a fallback when no Adobe or camera built-in lens profile matches. Lensfun database by Lensfun contributors (CC BY-SA 3.0)."
+settingsLensFooter: "Lensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing."
+settingsLensAlignTitle: Distortion alignment
+settingsLensAlignDetail: Match Lightroom Classic or the camera's JPEG
+settingsLensAlignLightroom: Lightroom
+settingsLensAlignCamera: Camera
 settingsLensfunTitle: Lensfun database
 settingsLensfunNotInstalled: "Not installed (~0.5 MB download)"
 settingsLensfunInstalled: "{lenses, plural, one {# lens} other {# lenses}} · {date}"
