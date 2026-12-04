@@ -306,6 +306,45 @@ func TestStageContextMenuActions(t *testing.T) {
 	}
 }
 
+func TestCopyPathFromOverflowAndContextMenus(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless menu and layout check")
+	}
+	app, dir := toolbarApp(t, 900, 600, 2)
+	aPath := filepath.Join(dir, "a.png")
+	bPath := filepath.Join(dir, "b.png")
+
+	// Copy File Path from the floating bottom toolbar's overflow ("•••") menu.
+	app.Hover("id:stage")
+	app.Press("id:toolbar-more")
+	app.Press("id:toolbar-copy-path")
+	if app.Clipboard != aPath {
+		t.Fatalf("overflow menu copied %q, want %q", app.Clipboard, aPath)
+	}
+	windowY := func(v *nsgotest.View) core.Points {
+		y := v.Frame.Origin.Y
+		for p := v.Parent; p != nil; p = p.Parent {
+			y += p.Frame.Origin.Y
+		}
+		return y
+	}
+	toastView := app.WaitFor("id:copy-toast-pill", time.Second)
+	toolbarView := app.Find("id:toolbar-pill")
+	// Toast must sit cleanly above the visible bottom toolbar without overlapping.
+	if toastBottom, toolbarTop := windowY(toastView)+toastView.Frame.Size.Height, windowY(toolbarView); toastBottom > toolbarTop {
+		t.Fatalf("copy toast bottom (%v) overlaps toolbar top (%v)", toastBottom, toolbarTop)
+	}
+
+	// Step to b.png and copy its path from the stage right-click context menu.
+	app.Key("right")
+	shown(t, app, "b.png")
+	app.RightClick("id:stage")
+	app.Press("id:stage-copy-path")
+	if app.Clipboard != bPath {
+		t.Fatalf("context menu copied %q, want %q", app.Clipboard, bPath)
+	}
+}
+
 func TestToolbarPairMenuAndShortcutSwitchFiles(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("headless test with synthetic RAW + JPEG/HEIC files and manual clock")
