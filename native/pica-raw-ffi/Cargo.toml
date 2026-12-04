@@ -20,9 +20,9 @@ gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 # https://github.com/pch/rawmakase/pull/1543 (preserve built-in lateral CA when
 # an Adobe LCP omits chromatic models) is under review; switch back to
 # pch/rawmakase once merged.
-rawmakase-core = { git = "https://github.com/jiaz/rawmakase", rev = "416c7be8f59b6646e08e4f788b6f12331e4a7bb4", default-features = false }
-rawmakase-decode = { git = "https://github.com/jiaz/rawmakase", rev = "416c7be8f59b6646e08e4f788b6f12331e4a7bb4", default-features = false }
-rawmakase-model = { git = "https://github.com/jiaz/rawmakase", rev = "416c7be8f59b6646e08e4f788b6f12331e4a7bb4", default-features = false }
+rawmakase-core = { git = "https://github.com/jiaz/rawmakase", rev = "33c476b57d6b0163477cb6951bda35bb16d2303a", default-features = false }
+rawmakase-decode = { git = "https://github.com/jiaz/rawmakase", rev = "33c476b57d6b0163477cb6951bda35bb16d2303a", default-features = false }
+rawmakase-model = { git = "https://github.com/jiaz/rawmakase", rev = "33c476b57d6b0163477cb6951bda35bb16d2303a", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
