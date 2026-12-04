@@ -26,6 +26,12 @@
   </p>
 
   <p>
+    <a href="https://awesomensgo.dev/apps/pica">
+      <img src="https://awesomensgo.dev/badge.svg" alt="Listed on Awesome NSGo" />
+    </a>
+  </p>
+
+  <p>
     <a href="https://pica.flintwright.com"><strong>Website &amp; Quick Start</strong></a>
     &nbsp;&middot;&nbsp;
     <a href="https://pica.flintwright.com/releases/">Releases</a>
