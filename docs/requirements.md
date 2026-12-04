@@ -249,9 +249,11 @@ only as they scroll into view.
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
-- **Lens profiles**: shows whether the optional Lensfun fallback database is installed (with lens
-  count and database date) alongside **Download** / **Update** / **Remove** controls. Nothing is
-  bundled or fetched until the user asks.
+- **Lens profiles**: lets the user choose **Distortion alignment** (**Lightroom** default to match
+  Lightroom Classic, or **Camera** to match the camera's in-camera JPEG on Sony E-mount metadata
+  distortion tables), and shows whether the optional Lensfun fallback database is installed (with
+  lens count and database date) alongside **Download** / **Update** / **Remove** controls. Nothing
+  is bundled or fetched until the user asks.
 - View toggles (**Folders Sidebar**, **Inspector**, **All Photos**, **Filmstrip**, **Show
   Clipping**, **Keep Toolbar Visible**, **Group RAW + JPEG**, and **Default in Pair**) live in the
   **View** menu bar rather than in Settings.

@@ -28,8 +28,8 @@ var rendererIdle = time.Second
 
 const (
 	minABIVersion = 2
-	maxABIVersion = 3
-	engineBuildID = "pica-raw-ffi-3"
+	maxABIVersion = 4
+	engineBuildID = "pica-raw-ffi-4"
 )
 
 type cPhotoInfo struct {
@@ -67,9 +67,11 @@ type ffiFuncs struct {
 	photoProfileGroup      func(photo uintptr, idx uint32) uint8
 	photoSetProfile        func(photo uintptr, name string) int32
 	photoSetLensCorrection func(photo uintptr, enabled uint8) int32
+	photoSetLensAlignment  func(photo uintptr, align uint8) int32
 	photoLensProfile       func(photo uintptr, buf *byte, cap uintptr) uintptr
 	photoLensSource        func(photo uintptr) uint8
 	hasLensAPI             bool
+	hasLensAlignAPI        bool
 	photoFree              func(photo uintptr)
 	decode                 func(photo uintptr, full uint8, cancel uintptr) uintptr
 	imageFree              func(img uintptr)
@@ -164,6 +166,10 @@ func loadNativeLib() (*ffiFuncs, error) {
 			purego.RegisterLibFunc(&f.photoLensSource, h, "pica_raw_photo_lens_source")
 			f.hasLensAPI = true
 		}
+		if abi >= 4 {
+			purego.RegisterLibFunc(&f.photoSetLensAlignment, h, "pica_raw_photo_set_lens_alignment")
+			f.hasLensAlignAPI = true
+		}
 		purego.RegisterLibFunc(&f.photoFree, h, "pica_raw_photo_free")
 		purego.RegisterLibFunc(&f.decode, h, "pica_raw_decode")
 		purego.RegisterLibFunc(&f.imageFree, h, "pica_raw_image_free")
@@ -207,6 +213,7 @@ type NativeEngine struct {
 	activeDefaultProfile string
 	activeProfiles       []ProfileOption
 	activeLensCorrection bool
+	activeLensAlignment  LensAlignment
 	activeLensProfile    string
 	activeLensSource     LensSource
 	activeHalf           uintptr
@@ -499,10 +506,12 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 			e.activeLensProfile = string(pbuf[:ln])
 			e.activeLensSource = LensSource(f.photoLensSource(photo))
 			e.activeLensCorrection = true
+			e.activeLensAlignment = LensAlignmentLightroom
 		} else {
 			e.activeLensProfile = ""
 			e.activeLensSource = LensSourceNone
 			e.activeLensCorrection = false
+			e.activeLensAlignment = LensAlignmentLightroom
 		}
 		e.activeRawW = int(info.RawWidth)
 		e.activeRawH = int(info.RawHeight)
@@ -533,6 +542,12 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		}
 		if f.photoSetLensCorrection(e.activePhoto, flag) == 0 {
 			e.activeLensCorrection = req.LensCorrection
+		}
+	}
+
+	if f.hasLensAlignAPI && req.LensAlignment != e.activeLensAlignment {
+		if f.photoSetLensAlignment(e.activePhoto, uint8(req.LensAlignment)) == 0 {
+			e.activeLensAlignment = req.LensAlignment
 		}
 	}
 
@@ -624,6 +639,7 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 		Profile:        e.activeProfile,
 		Profiles:       slices.Clone(e.activeProfiles),
 		LensCorrection: e.activeLensCorrection,
+		LensAlignment:  e.activeLensAlignment,
 		LensProfile:    e.activeLensProfile,
 		LensSource:     e.activeLensSource,
 		OnGPU:          cf.OnGPU != 0,

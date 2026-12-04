@@ -274,25 +274,27 @@ func TestFailuresStoreNothing(t *testing.T) {
 func TestProbeTellsAboutCachedMastersWithoutReading(t *testing.T) {
 	f := newFixture(t)
 	e := f.engine()
-	if e.Probe(f.photo, "", true) {
+	if e.Probe(f.photo, "", true, rawengine.LensAlignmentLightroom) {
 		t.Fatal("Probe before anything is known said cached")
 	}
 	f.render(e, rawengine.Request{MaxEdge: 1000, LensCorrection: true})
-	if !e.Probe(f.photo, "", true) {
+	if !e.Probe(f.photo, "", true, rawengine.LensAlignmentLightroom) {
 		t.Fatal("Probe after the master was stored said not cached")
 	}
-	if e.Probe(f.photo, "Adobe Standard", true) || e.Probe(f.photo, "", false) {
+	if e.Probe(f.photo, "Adobe Standard", true, rawengine.LensAlignmentLightroom) ||
+		e.Probe(f.photo, "", false, rawengine.LensAlignmentLightroom) ||
+		e.Probe(f.photo, "", true, rawengine.LensAlignmentCamera) {
 		t.Fatal("Probe said cached for settings never developed")
 	}
 	// A new session knows once its environment is computed, without reading
 	// the photo: Probe trusts what it remembers.
 	e2 := f.engine()
-	if e2.Probe(f.photo, "", true) {
+	if e2.Probe(f.photo, "", true, rawengine.LensAlignmentLightroom) {
 		t.Fatal("Probe said cached before the environment was known")
 	}
 	e2.Warmup()
 	deadline := time.Now().Add(5 * time.Second)
-	for !e2.Probe(f.photo, "", true) {
+	for !e2.Probe(f.photo, "", true, rawengine.LensAlignmentLightroom) {
 		if time.Now().After(deadline) {
 			t.Fatal("Probe never said cached after Warmup computed the environment")
 		}
@@ -313,7 +315,7 @@ func TestWithoutACacheFramesComeFromTheEngine(t *testing.T) {
 	if calls := in.calls(); len(calls) != 1 || calls[0] != req {
 		t.Fatalf("engine got %+v, want the request as it was", calls)
 	}
-	if e.Probe("x.arw", "", false) {
+	if e.Probe("x.arw", "", false, rawengine.LensAlignmentLightroom) {
 		t.Fatal("Probe without a cache said cached")
 	}
 }

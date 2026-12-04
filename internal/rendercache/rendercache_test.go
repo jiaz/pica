@@ -57,8 +57,12 @@ func TestKeyChangesWithEverythingThatChangesPixels(t *testing.T) {
 		"profile":     KeyFor(env, fp, Settings{Profile: "Adobe Standard", LensCorrection: true}),
 		"default":     KeyFor(env, fp, Settings{LensCorrection: true}),
 		"lens":        KeyFor(env, fp, Settings{Profile: "Adobe Color"}),
+		"lensAlign":   KeyFor(env, fp, Settings{Profile: "Adobe Color", LensCorrection: true, LensAlignment: 1}),
 		// Fields must not run together: "e1"+"a1" differs from "e"+"1a1".
 		"boundary": KeyFor(Env{Engine: "e", Adobe: "1a1", Data: "d1", Pica: "p1"}, fp, s),
+	}
+	if KeyFor(env, fp, Settings{Profile: "Adobe Color", LensAlignment: 1}) != changed["lens"] {
+		t.Fatal("LensAlignment changed the key when LensCorrection is false")
 	}
 	seen := map[Key]string{base: "base"}
 	for what, k := range changed {

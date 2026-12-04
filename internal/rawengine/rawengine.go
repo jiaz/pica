@@ -75,6 +75,18 @@ const (
 	LensSourceLensfun
 )
 
+// LensAlignment controls how lens distortion correction is scaled when a
+// camera's in-camera JPEG ISP differs from Adobe Lightroom Classic.
+type LensAlignment uint8
+
+const (
+	// LensAlignmentLightroom matches Adobe Camera Raw / Lightroom Classic (default).
+	LensAlignmentLightroom LensAlignment = iota
+	// LensAlignmentCamera matches the camera's in-camera JPEG distortion
+	// correction (for example, Sony E-mount SubIFD 0x7037 tables).
+	LensAlignmentCamera
+)
+
 // DataDirs returns the folders the RAW engine reads camera profiles, lens
 // profiles and the Lensfun database from, Pica's own first.
 func DataDirs() []string { return defaultDataDirs() }
@@ -93,10 +105,11 @@ func LensfunDir() string {
 // Request describes a single RAW render pass.
 type Request struct {
 	Path           string
-	MaxEdge        int    // long edge in physical pixels; 0 renders full resolution
-	Full           bool   // force full-resolution demosaic instead of a half-size draft
-	Profile        string // desired camera profile name; "" uses the photo's default
-	LensCorrection bool   // apply automatic lens distortion & vignetting correction
+	MaxEdge        int           // long edge in physical pixels; 0 renders full resolution
+	Full           bool          // force full-resolution demosaic instead of a half-size draft
+	Profile        string        // desired camera profile name; "" uses the photo's default
+	LensCorrection bool          // apply automatic lens distortion & vignetting correction
+	LensAlignment  LensAlignment // Lightroom Classic (default) or in-camera JPEG alignment
 }
 
 // Frame is a rendered 8-bit sRGB RGBA image ready for display alongside the
@@ -111,6 +124,7 @@ type Frame struct {
 	Profile        string
 	Profiles       []ProfileOption
 	LensCorrection bool
+	LensAlignment  LensAlignment
 	LensProfile    string
 	LensSource     LensSource
 	OnGPU          bool

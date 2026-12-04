@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/icons"
+	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -28,11 +29,30 @@ const (
 	// pairPreferRAW shows the RAW file first for grouped pairs.
 	pairPreferRAW = "raw"
 
+	// lensAlignLightroom aligns lens distortion with Adobe Lightroom Classic (default).
+	lensAlignLightroom = "lightroom"
+	// lensAlignCamera aligns lens distortion with the camera's in-camera JPEG.
+	lensAlignCamera = "camera"
+
 	// defaultCacheLimitMB is the default persistent disk thumbnail cache limit.
 	defaultCacheLimitMB = 512
 )
 
 var cacheLimitPresets = []int{256, 512, 1024, 2048}
+
+func normalizeLensAlignment(pref string) string {
+	if pref == lensAlignCamera {
+		return lensAlignCamera
+	}
+	return lensAlignLightroom
+}
+
+func lensAlignmentValue(pref string) rawengine.LensAlignment {
+	if normalizeLensAlignment(pref) == lensAlignCamera {
+		return rawengine.LensAlignmentCamera
+	}
+	return rawengine.LensAlignmentLightroom
+}
 
 func normalizePairPrefer(pref string) string {
 	if pref == pairPreferRAW {
@@ -159,7 +179,7 @@ func (v *viewer) openSettings() {
 		Key:    "settings",
 		Title:  locales.SettingsTitle(v.cx),
 		Width:  520,
-		Height: 500,
+		Height: 600,
 		Parent: desktop.CurrentWindow(v.cx),
 		Constraints: desktop.WindowConstraints{
 			MinWidth:   460,
@@ -507,10 +527,90 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
+	lensAlignOptions := []struct {
+		mode  string
+		label func(*core.Scope) string
+	}{
+		{lensAlignLightroom, locales.SettingsLensAlignLightroom},
+		{lensAlignCamera, locales.SettingsLensAlignCamera},
+	}
+	lensAlignButtons := make([]core.Node, 0, len(lensAlignOptions))
+	for _, opt := range lensAlignOptions {
+		opt := opt
+		active := func() bool { return v.rawLensAlignmentMode() == opt.mode }
+		lensAlignButtons = append(lensAlignButtons, base.Button{
+			TestID:    "settings-lens-align-" + opt.mode,
+			LabelFunc: func() string { return opt.label(cx) },
+			Selected:  active,
+			OnPress:   func(core.PressEvent) { v.setRawLensAlignment(opt.mode) },
+			Style: core.Style{
+				Height:         core.Pt(24),
+				Padding:        core.Symmetric(0, 10),
+				CornerRadius:   6,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if active() {
+					return core.Style{
+						Background:   colors.AccentFill(),
+						FocusVisible: ui.FocusRing(cx, -2),
+					}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return opt.label(cx) },
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						col := colors.Muted()
+						weight := core.FontWeightNormal
+						if active() {
+							col = colors.OnAccent()
+							weight = core.FontWeightMedium
+						}
+						return core.Style{
+							FontSize:   12,
+							FontWeight: weight,
+							Color:      col,
+						}
+					},
+				},
+			},
+		})
+	}
+	lensAlignControl := core.View{
+		TestID: "settings-lens-align",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          2,
+				Padding:      core.All(2),
+				CornerRadius: 8,
+				BorderCurve:  core.BorderCurveContinuous,
+				Background:   ui.Alpha(colors.Text(), 0.06),
+			}
+		},
+		Children: lensAlignButtons,
+	}
+
 	lensSection := ui.FormSection{
 		TitleFunc:  func() string { return locales.SettingsLensSection(cx) },
 		FooterFunc: func() string { return locales.SettingsLensFooter(cx) },
 		Children: []core.Node{
+			ui.FormRow{
+				TestID:     "settings-lens-align-row",
+				TitleFunc:  func() string { return locales.SettingsLensAlignTitle(cx) },
+				DetailFunc: func() string { return locales.SettingsLensAlignDetail(cx) },
+				Control:    lensAlignControl,
+			},
 			ui.FormRow{
 				TestID:    "settings-lensfun-row",
 				TitleFunc: func() string { return locales.SettingsLensfunTitle(cx) },

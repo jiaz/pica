@@ -125,6 +125,9 @@ type Settings struct {
 	Profile string
 	// LensCorrection is whether automatic lens correction applies.
 	LensCorrection bool
+	// LensAlignment selects how lens distortion correction is aligned
+	// (0 = Lightroom Classic default, 1 = in-camera JPEG).
+	LensAlignment uint8
 }
 
 // Fingerprint identifies a source file by its size and the bytes at both of
@@ -151,6 +154,9 @@ func KeyFor(env Env, fp Fingerprint, s Settings) Key {
 		lens = 1
 	}
 	h.Write([]byte{0, lens})
+	if s.LensCorrection && s.LensAlignment != 0 {
+		h.Write([]byte{0, s.LensAlignment})
+	}
 	binary.Write(h, binary.LittleEndian, uint32(MasterEdge))
 	fmt.Fprintf(h, "jpeg/%.2f/srgb", Quality)
 	return Key(h.Sum(nil))
@@ -177,6 +183,7 @@ type Meta struct {
 	Profile        string    `json:"profile,omitempty"`
 	Profiles       []Profile `json:"profiles,omitempty"`
 	LensCorrection bool      `json:"lens,omitempty"`
+	LensAlignment  uint8     `json:"lensAlign,omitempty"`
 	LensProfile    string    `json:"lensProfile,omitempty"`
 	LensSource     uint8     `json:"lensSource,omitempty"`
 	Created        int64     `json:"created"`

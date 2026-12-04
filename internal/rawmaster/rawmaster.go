@@ -102,11 +102,11 @@ func (e *Engine) environment() rendercache.Env {
 	return e.env
 }
 
-// Probe reports whether path's master for profile and lens correction is
-// most likely cached, from what is remembered and without reading the photo:
-// cheap enough for the UI thread to decide what to show while it loads. It
-// is false until the environment is known.
-func (e *Engine) Probe(path, profile string, lensCorrection bool) bool {
+// Probe reports whether path's master for profile, lens correction, and lens
+// distortion alignment is most likely cached, from what is remembered and
+// without reading the photo: cheap enough for the UI thread to decide what to
+// show while it loads. It is false until the environment is known.
+func (e *Engine) Probe(path, profile string, lensCorrection bool, lensAlignment rawengine.LensAlignment) bool {
 	if !e.Masters() {
 		return false
 	}
@@ -120,11 +120,11 @@ func (e *Engine) Probe(path, profile string, lensCorrection bool) bool {
 	if !ok {
 		return false
 	}
-	return e.cache.Has(rendercache.KeyFor(env, fp, settings(profile, lensCorrection)))
+	return e.cache.Has(rendercache.KeyFor(env, fp, settings(profile, lensCorrection, lensAlignment)))
 }
 
-func settings(profile string, lens bool) rendercache.Settings {
-	return rendercache.Settings{Profile: profile, LensCorrection: lens}
+func settings(profile string, lens bool, align rawengine.LensAlignment) rendercache.Settings {
+	return rendercache.Settings{Profile: profile, LensCorrection: lens, LensAlignment: uint8(align)}
 }
 
 // Render returns req's frame: from the photo's master when req fits in one,
@@ -137,7 +137,7 @@ func (e *Engine) Render(ctx context.Context, req rawengine.Request) (rawengine.F
 	if err != nil {
 		return e.inner.Render(ctx, req)
 	}
-	key := rendercache.KeyFor(e.environment(), fp, settings(req.Profile, req.LensCorrection))
+	key := rendercache.KeyFor(e.environment(), fp, settings(req.Profile, req.LensCorrection, req.LensAlignment))
 	if entry, ok := e.cache.Get(key); ok {
 		if err := ctx.Err(); err != nil {
 			return rawengine.Frame{}, err
@@ -153,6 +153,7 @@ func (e *Engine) Render(ctx context.Context, req rawengine.Request) (rawengine.F
 		Full:           true,
 		Profile:        req.Profile,
 		LensCorrection: req.LensCorrection,
+		LensAlignment:  req.LensAlignment,
 	})
 	if err != nil {
 		return master, err
@@ -181,6 +182,7 @@ func (e *Engine) store(key rendercache.Key, master rawengine.Frame) {
 		Profile:        master.Profile,
 		Profiles:       profiles,
 		LensCorrection: master.LensCorrection,
+		LensAlignment:  uint8(master.LensAlignment),
 		LensProfile:    master.LensProfile,
 		LensSource:     uint8(master.LensSource),
 	}
@@ -207,6 +209,7 @@ func frameOf(img *image.RGBA, m rendercache.Meta) rawengine.Frame {
 		Profile:        m.Profile,
 		Profiles:       profiles,
 		LensCorrection: m.LensCorrection,
+		LensAlignment:  rawengine.LensAlignment(m.LensAlignment),
 		LensProfile:    m.LensProfile,
 		LensSource:     rawengine.LensSource(m.LensSource),
 	}
