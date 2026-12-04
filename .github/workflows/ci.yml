@@ -13,19 +13,106 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  detect-ffi:
+    name: Detect RAW FFI Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_hash: ${{ steps.check.outputs.source_hash }}
+      manifest_hash: ${{ steps.check.outputs.manifest_hash }}
+      tag: ${{ steps.check.outputs.tag }}
+      need_update: ${{ steps.check.outputs.need_update }}
+      release_exists: ${{ steps.check.outputs.release_exists }}
+      need_build: ${{ steps.check.outputs.need_build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compare native/pica-raw-ffi against nsgo-natives.yaml
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_hash="$(./scripts/raw-ffi.sh source-hash)"
+          manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
+          tag="raw-ffi-${source_hash}"
+
+          need_update=false
+          release_exists=false
+          need_build=false
+
+          if [ "$source_hash" != "$manifest_hash" ]; then
+            need_update=true
+            assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)"
+            if echo "$assets" | grep -q 'libpica_raw-macos-arm64.dylib' \
+              && echo "$assets" | grep -q 'pica_raw-windows-x64.dll' \
+              && echo "$assets" | grep -q 'libpica_raw-linux-x64.so' \
+              && echo "$assets" | grep -q 'nsgo-natives.yaml'; then
+              release_exists=true
+            fi
+            # Always build and run Rust unit tests on pull requests when
+            # native/pica-raw-ffi differs from the pinned manifest. On main,
+            # reuse an already-published release for the exact same source hash.
+            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "$release_exists" = "false" ]; then
+              need_build=true
+            fi
+          fi
+
+          {
+            echo "source_hash=$source_hash"
+            echo "manifest_hash=$manifest_hash"
+            echo "tag=$tag"
+            echo "need_update=$need_update"
+            echo "release_exists=$release_exists"
+            echo "need_build=$need_build"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "source_hash=$source_hash manifest_hash=${manifest_hash:-<none>} tag=$tag need_update=$need_update release_exists=$release_exists need_build=$need_build"
+
+  build-ffi:
+    name: Build RAW FFI
+    needs: detect-ffi
+    if: needs.detect-ffi.outputs.need_build == 'true'
+    uses: ./.github/workflows/raw-ffi-build.yml
+
   check-and-test:
     name: Check & Test (macOS)
+    needs: [detect-ffi, build-ffi]
+    if: ${{ !failure() && !cancelled() && needs.detect-ffi.result == 'success' && (needs.build-ffi.result == 'success' || needs.build-ffi.result == 'skipped') }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Download newly built macOS RAW FFI library
+        if: needs.build-ffi.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: raw-ffi-macos_arm64
+          path: dist-raw-ffi
+
+      - name: Stage newly built macOS RAW FFI library for tests
+        if: needs.build-ffi.result == 'success'
+        run: ./scripts/raw-ffi.sh stage-local-macos --lib dist-raw-ffi/libpica_raw-macos-arm64.dylib
+
+      - name: Use already-published RAW FFI manifest for tests
+        if: needs.build-ffi.result == 'skipped' && needs.detect-ffi.outputs.need_update == 'true' && needs.detect-ffi.outputs.release_exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect-ffi.outputs.tag }}
+        run: |
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'nsgo-natives.yaml' \
+            --output internal/rawengine/nsgo-natives.yaml \
+            --clobber
 
       - name: Resolve Go version range
         id: go-spec
@@ -167,3 +254,130 @@ jobs:
           path: .nsgo/test/screenshots/macos
           if-no-files-found: ignore
           retention-days: 7
+
+  publish-ffi:
+    name: Publish RAW FFI & Pin Manifest
+    needs: [detect-ffi, build-ffi, check-and-test]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.detect-ffi.outputs.need_update == 'true' &&
+      needs.check-and-test.result == 'success' &&
+      (needs.build-ffi.result == 'success' || needs.build-ffi.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          token: ${{ github.token }}
+
+      - name: Download built RAW FFI libraries
+        if: needs.build-ffi.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: raw-ffi-*
+          merge-multiple: true
+          path: dist-raw-ffi
+
+      - name: Publish or fetch RAW FFI GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect-ffi.outputs.tag }}
+          SOURCE_HASH: ${{ needs.detect-ffi.outputs.source_hash }}
+        run: |
+          mkdir -p dist-raw-ffi
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)"
+          if echo "$assets" | grep -q 'libpica_raw-macos-arm64.dylib' \
+            && echo "$assets" | grep -q 'pica_raw-windows-x64.dll' \
+            && echo "$assets" | grep -q 'libpica_raw-linux-x64.so' \
+            && echo "$assets" | grep -q 'nsgo-natives.yaml'; then
+            echo "Release $TAG already exists; downloading its nsgo-natives.yaml."
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern 'nsgo-natives.yaml' \
+              --output dist-raw-ffi/nsgo-natives.yaml \
+              --clobber
+          else
+            ./scripts/raw-ffi.sh render-manifest \
+              --tag "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --source-hash "$SOURCE_HASH" \
+              --dir dist-raw-ffi \
+              --out dist-raw-ffi/nsgo-natives.yaml
+            gh release create "$TAG" \
+              dist-raw-ffi/libpica_raw-macos-arm64.dylib \
+              dist-raw-ffi/pica_raw-windows-x64.dll \
+              dist-raw-ffi/libpica_raw-linux-x64.so \
+              dist-raw-ffi/nsgo-natives.yaml \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --latest=false \
+              --title "RAW FFI $TAG" \
+              --notes-file dist-raw-ffi/nsgo-natives.yaml
+          fi
+
+      - name: Commit updated nsgo-natives.yaml to main
+        id: commit
+        env:
+          TAG: ${{ needs.detect-ffi.outputs.tag }}
+          SOURCE_HASH: ${{ needs.detect-ffi.outputs.source_hash }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -B main origin/main
+
+            head_hash="$(./scripts/raw-ffi.sh source-hash)"
+            if [ "$head_hash" != "$SOURCE_HASH" ]; then
+              echo "main's native/pica-raw-ffi moved ($head_hash != $SOURCE_HASH); leaving newer CI run to pin it."
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            cur_manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
+            if [ "$cur_manifest_hash" = "$SOURCE_HASH" ]; then
+              echo "main already pins $SOURCE_HASH; nothing to commit."
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            cp dist-raw-ffi/nsgo-natives.yaml internal/rawengine/nsgo-natives.yaml
+            git add internal/rawengine/nsgo-natives.yaml
+            git commit -m "chore(build): pin libpica_raw ${TAG}"
+
+            if git push origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Push to main conflicted (attempt $attempt/3); retrying..."
+          done
+          echo "::error::Failed to push updated nsgo-natives.yaml to main after 3 attempts."
+          exit 1
+
+      - name: Trigger Preview Release with updated RAW FFI
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run preview.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: Write summary
+        env:
+          TAG: ${{ needs.detect-ffi.outputs.tag }}
+          PUSHED: ${{ steps.commit.outputs.pushed }}
+        run: |
+          {
+            echo "### RAW FFI Published: [\`${TAG}\`](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG})"
+            echo ""
+            echo "- Pinned \`internal/rawengine/nsgo-natives.yaml\` on \`main\`: \`${PUSHED}\`"
+            echo ""
+            echo '```yaml'
+            cat dist-raw-ffi/nsgo-natives.yaml
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
