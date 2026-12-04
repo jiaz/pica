@@ -10,10 +10,21 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
+
+// rendererIdle is how long the engine keeps its renderer after a render. The
+// renderer keeps what it made of the last photo until another photo replaces
+// it: the photo's pyramid, its stages before color, and on the GPU the photo
+// and its samples, about 1.9 GB for a 33-megapixel photo developed in full.
+// While it has them, rendering the photo again with another profile or lens
+// setting takes about 35 ms instead of 350 ms. Once the engine is idle they are
+// given back, with the large blocks libpica_raw kept for reuse (from 0.2.3),
+// and the photo's decode stays until Evict.
+var rendererIdle = time.Second
 
 const (
 	minABIVersion = 2
@@ -176,13 +187,18 @@ func (f *ffiFuncs) errString() string {
 	return string(buf[:n])
 }
 
-// NativeEngine wraps libpica_raw with a single persistent GPU/CPU renderer and
-// a 1-photo active decode cache so memory stays flat while browsing.
+// NativeEngine wraps libpica_raw with a GPU/CPU renderer, let go of while
+// idle (rendererIdle), and a 1-photo active decode cache so memory stays flat
+// while browsing.
 type NativeEngine struct {
 	mu       sync.Mutex
 	closed   bool
 	ctx      uintptr
 	renderer uintptr
+	// renders counts renders, so a release scheduled after one is dropped
+	// once another starts.
+	renders uint64
+	idle    *time.Timer
 
 	activePath           string
 	activePhoto          uintptr
@@ -318,8 +334,40 @@ func (e *NativeEngine) clearActiveLocked(f *ffiFuncs) {
 	e.activeRawH = 0
 }
 
+// releaseRendererLocked frees the renderer and what it keeps of the last
+// photo; the next render makes a new one. e.mu is held.
+func (e *NativeEngine) releaseRendererLocked() {
+	if e.renderer == 0 {
+		return
+	}
+	if f, err := loadNativeLib(); err == nil && f != nil {
+		f.rendererFree(e.renderer)
+	}
+	e.renderer = 0
+}
+
+// releaseRendererLater frees the renderer once rendererIdle passes without
+// another render. e.mu is held.
+func (e *NativeEngine) releaseRendererLater() {
+	if e.renderer == 0 {
+		return
+	}
+	if e.idle != nil {
+		e.idle.Stop()
+	}
+	n := e.renders
+	e.idle = time.AfterFunc(rendererIdle, func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.renders == n {
+			e.releaseRendererLocked()
+		}
+	})
+}
+
 // Evict releases any cached open photo and decoded sensor buffers whose path
-// differs from keepPath (or all of them when keepPath is "").
+// differs from keepPath (or all of them when keepPath is ""), with what the
+// renderer keeps of it.
 func (e *NativeEngine) Evict(keepPath string) {
 	if e == nil {
 		return
@@ -332,6 +380,7 @@ func (e *NativeEngine) Evict(keepPath string) {
 	if f, err := loadNativeLib(); err == nil && f != nil {
 		e.clearActiveLocked(f)
 	}
+	e.releaseRendererLocked()
 }
 
 // Close releases all native handles held by e.
@@ -345,6 +394,9 @@ func (e *NativeEngine) Close() {
 		return
 	}
 	e.closed = true
+	if e.idle != nil {
+		e.idle.Stop()
+	}
 	f, err := loadNativeLib()
 	if err != nil || f == nil {
 		return
@@ -375,6 +427,8 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.renders++
+	defer e.releaseRendererLater()
 
 	if err := ctx.Err(); err != nil {
 		return Frame{}, err

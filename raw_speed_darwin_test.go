@@ -116,7 +116,9 @@ func TestRawMasterSpeedOnRAWs(t *testing.T) {
 		fmt.Fprintf(report, "%s\t%s\t%s\t%s\n", session, what, filepath.Base(photo), ms(d))
 	}
 	settled := func(t *testing.T, app *nsgotest.App, session string) {
-		pump(app, 2*time.Second)
+		// Past the engine letting go of its renderer once idle (a second),
+		// and Metal giving the GPU's memory back a second or two after that.
+		pump(app, 4*time.Second)
 		fmt.Fprintf(report, "%s\tmemory once settled (physical footprint)\t\t%.0f MB\n", session, footprint(t))
 	}
 	start := func(t *testing.T, paths []string) (*nsgotest.App, time.Duration) {
