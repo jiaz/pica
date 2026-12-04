@@ -3,6 +3,7 @@
 /.nsgo/
 /site/releases/
 /native/pica-raw-ffi/target/
+/internal/rawengine/.ci-local/
 .DS_Store
 .env
 .env.*

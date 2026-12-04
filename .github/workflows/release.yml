@@ -49,6 +49,10 @@ jobs:
             exit 1
           fi
 
+      - name: Check RAW FFI manifest matches native/pica-raw-ffi
+        if: github.ref_type == 'tag'
+        run: ./scripts/raw-ffi.sh check-sync
+
       - name: Vet and test
         run: |
           go tool nsgo check -target macos_arm64,windows_x64,linux_x64

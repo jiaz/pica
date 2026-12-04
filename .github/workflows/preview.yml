@@ -38,8 +38,39 @@ env:
   PREVIEW_BUNDLE_ID: com.flintwright.pica.preview
 
 jobs:
+  check-ffi:
+    name: Check RAW FFI Sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check whether RAW FFI update is pending
+        id: check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            src_hash="$(./scripts/raw-ffi.sh source-hash)"
+            manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
+            if [ "$src_hash" != "$manifest_hash" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              {
+                echo "### Skipped Pica Preview Build"
+                echo ""
+                echo "\`native/pica-raw-ffi\` (\`${src_hash}\`) is newer than \`internal/rawengine/nsgo-natives.yaml\` (\`${manifest_hash:-none}\`)."
+                echo "CI is building and publishing \`raw-ffi-${src_hash}\` and will automatically dispatch Preview Release once \`main\` is pinned."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (macOS Preview)
+    needs: check-ffi
+    if: needs.check-ffi.outputs.skip != 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     # Signing secrets live in the `release` environment, which admits only v* tags and main.

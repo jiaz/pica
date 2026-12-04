@@ -1,79 +1,32 @@
 name: Build RAW FFI Libraries
 
-# Builds prebuilt libpica_raw shared libraries for macOS (Metal), Windows (DX12),
-# and Linux (Vulkan) so Pica developers and releases consume them via
-# internal/rawengine/nsgo-natives.yaml without needing Rust installed.
+# Manual / tag entrypoint for building and optionally publishing prebuilt
+# libpica_raw shared libraries for macOS (Metal), Windows (DX12), and Linux
+# (Vulkan). Regular changes to native/pica-raw-ffi are built and published
+# automatically by ci.yml via raw-ffi-build.yml.
 on:
   push:
     tags: ['raw-ffi-v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag override (defaults to raw-ffi-<source-hash>)'
+        required: false
+        type: string
+        default: ''
+      publish:
+        description: 'Publish a GitHub Release with the built libraries'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: macos_arm64
-            runner: macos-latest
-            feature: gpu-metal
-            built: libpica_raw.dylib
-            asset: libpica_raw-macos-arm64.dylib
-            install_name: libpica_raw.dylib
-          - target: windows_x64
-            runner: windows-latest
-            feature: gpu-dx12
-            built: pica_raw.dll
-            asset: pica_raw-windows-x64.dll
-            install_name: pica_raw.dll
-          - target: linux_x64
-            runner: ubuntu-latest
-            feature: gpu-vulkan
-            built: libpica_raw.so
-            asset: libpica_raw-linux-x64.so
-            install_name: libpica_raw.so
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build release cdylib
-        working-directory: native/pica-raw-ffi
-        run: cargo build --release --features ${{ matrix.feature }}
-
-      - name: Stage library and compute SHA-256
-        shell: bash
-        run: |
-          mkdir -p dist-raw-ffi
-          cp "native/pica-raw-ffi/target/release/${{ matrix.built }}" "dist-raw-ffi/${{ matrix.asset }}"
-          if [ "${{ matrix.target }}" = "macos_arm64" ]; then
-            install_name_tool -id "@rpath/${{ matrix.install_name }}" "dist-raw-ffi/${{ matrix.asset }}"
-            codesign --force --sign - "dist-raw-ffi/${{ matrix.asset }}"
-          fi
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha=$(sha256sum "dist-raw-ffi/${{ matrix.asset }}" | awk '{print $1}')
-          else
-            sha=$(shasum -a 256 "dist-raw-ffi/${{ matrix.asset }}" | awk '{print $1}')
-          fi
-          echo "${{ matrix.target }} ${{ matrix.install_name }} ${{ matrix.asset }} $sha" > "dist-raw-ffi/${{ matrix.target }}.sha256"
-          cat "dist-raw-ffi/${{ matrix.target }}.sha256"
-
-      - name: Upload library artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: raw-ffi-${{ matrix.target }}
-          path: dist-raw-ffi/*
-          if-no-files-found: error
-          retention-days: 14
+    name: Build RAW FFI
+    uses: ./.github/workflows/raw-ffi-build.yml
 
   publish:
     name: Publish Release
@@ -83,6 +36,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download built libraries
         uses: actions/download-artifact@v8
         with:
@@ -90,44 +46,50 @@ jobs:
           merge-multiple: true
           path: dist-raw-ffi
 
-      - name: Generate nsgo-natives.yaml snippet
+      - name: Generate nsgo-natives.yaml
+        id: manifest
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          tag="${GITHUB_REF_NAME}"
-          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
-            tag="raw-ffi-v0.1.0"
+          source_hash="$(./scripts/raw-ffi.sh source-hash)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            tag="${INPUT_TAG}"
+          else
+            tag="raw-ffi-${source_hash}"
           fi
+          ./scripts/raw-ffi.sh render-manifest \
+            --tag "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-hash "$source_hash" \
+            --dir dist-raw-ffi \
+            --out dist-raw-ffi/nsgo-natives.yaml
           {
-            echo "version: 2"
-            echo "libraries:"
-            for t in macos_arm64 windows_x64 linux_x64; do
-              read -r target name asset sha < "dist-raw-ffi/${t}.sha256"
-              echo "  ${target}:"
-              echo "    - name: ${name}"
-              echo "      url: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${asset}"
-              echo "      sha256: \"${sha}\""
-              echo "      licenses: [licenses/RAWmakase-MIT.txt, licenses/Adobe-DNG-SDK.txt]"
-            done
-            echo "  macos_x64: []"
-            echo "  windows_arm64: []"
-            echo "  linux_arm64: []"
-            echo "  ios: []"
-            echo "  ios_simulator: []"
-            echo "  tvos: []"
-            echo "  tvos_simulator: []"
-          } > dist-raw-ffi/nsgo-natives.yaml
-          cat dist-raw-ffi/nsgo-natives.yaml >> "$GITHUB_STEP_SUMMARY"
+            echo "tag=$tag"
+            echo "source_hash=$source_hash"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Generated \`internal/rawengine/nsgo-natives.yaml\` (\`${tag}\`)"
+            echo ""
+            echo '```yaml'
+            cat dist-raw-ffi/nsgo-natives.yaml
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.publish == true
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.manifest.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$TAG" \
             dist-raw-ffi/libpica_raw-macos-arm64.dylib \
             dist-raw-ffi/pica_raw-windows-x64.dll \
             dist-raw-ffi/libpica_raw-linux-x64.so \
             dist-raw-ffi/nsgo-natives.yaml \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --latest=false \
-            --title "RAW FFI $GITHUB_REF_NAME" \
+            --title "RAW FFI $TAG" \
             --notes-file dist-raw-ffi/nsgo-natives.yaml

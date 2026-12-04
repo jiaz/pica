@@ -110,15 +110,24 @@ The files land in `dist/releases`; `gh release create v<version> dist/releases/*
 
 Every app release automatically downloads, verifies, signs, and bundles the prebuilt `libpica_raw`
 shared libraries pinned in [`internal/rawengine/nsgo-natives.yaml`](../internal/rawengine/nsgo-natives.yaml)
-(and fails the build if any of `macos_arm64`, `windows_x64`, or `linux_x64` is missing it).
+(and fails the build if any of `macos_arm64`, `windows_x64`, or `linux_x64` is missing it, or if
+`nsgo-natives.yaml`'s `# source-hash:` is out of sync with `native/pica-raw-ffi`).
 
-Only cut a new `raw-ffi-v<version>` release when `native/pica-raw-ffi` changes:
+Building and publishing `libpica_raw` is automatic in CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+calling [`.github/workflows/raw-ffi-build.yml`](../.github/workflows/raw-ffi-build.yml) via
+[`scripts/raw-ffi.sh`](../scripts/raw-ffi.sh)):
 
-1. Push a `raw-ffi-v<version>` tag (`git tag raw-ffi-v0.2.0 origin/main && git push origin raw-ffi-v0.2.0`).
-2. [`.github/workflows/raw-ffi.yml`](../.github/workflows/raw-ffi.yml) builds all three targets and
-   publishes a GitHub release with `--latest=false` (leaving Pica's `Latest` app release untouched)
-   along with a generated `nsgo-natives.yaml`.
-3. Update [`internal/rawengine/nsgo-natives.yaml`](../internal/rawengine/nsgo-natives.yaml) in a PR
-   before cutting the next `v<version>` app release. See
-   [`native/pica-raw-ffi/README.md`](../native/pica-raw-ffi/README.md) for local Rust builds and
-   `PICA_RAW_LIB` overrides.
+1. **Pull requests** that change `native/pica-raw-ffi` (detected via its content hash against
+   `nsgo-natives.yaml`) automatically compile all three targets (`macos_arm64`, `windows_x64`,
+   `linux_x64`) with Cargo caching, run Rust unit tests on macOS, and run `go tool nsgo test` and
+   macOS target tests against the freshly built `libpica_raw.dylib`. PRs that do not touch
+   `native/pica-raw-ffi` skip the Rust build completely.
+2. **Merging to `main`** automatically publishes an immutable GitHub Release
+   `raw-ffi-<source-hash>` (`--latest=false`, leaving Pica's `Latest` app release untouched),
+   commits the updated [`internal/rawengine/nsgo-natives.yaml`](../internal/rawengine/nsgo-natives.yaml)
+   to `main`, and dispatches [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) so
+   Pica Preview ships with the new FFI library.
+3. **Manual rebuilds** remain available via `workflow_dispatch` on
+   [`.github/workflows/raw-ffi.yml`](../.github/workflows/raw-ffi.yml) or an explicit `raw-ffi-v*`
+   tag. See [`native/pica-raw-ffi/README.md`](../native/pica-raw-ffi/README.md) for local Rust
+   builds and `PICA_RAW_LIB` overrides.

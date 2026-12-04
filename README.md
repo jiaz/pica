@@ -208,7 +208,7 @@ Every action is also reachable from the floating HUD and menus with shortcut too
 
 - **Go 1.27.3** or later
 - **macOS** with **Xcode** (required to build and run native macOS bundles)
-- **Rust** is **not** required for normal builds: NSGo automatically downloads, SHA-256 verifies, and bundles prebuilt `libpica_raw` libraries declared in [`internal/rawengine/nsgo-natives.yaml`](internal/rawengine/nsgo-natives.yaml). See [`native/pica-raw-ffi/README.md`](native/pica-raw-ffi/README.md) if you want to build `libpica_raw` locally from Rust source or publish a new `raw-ffi-v*` release.
+- **Rust** is **not** required for normal builds: NSGo automatically downloads, SHA-256 verifies, and bundles prebuilt `libpica_raw` libraries declared in [`internal/rawengine/nsgo-natives.yaml`](internal/rawengine/nsgo-natives.yaml) (rebuilt and pinned automatically by CI whenever `native/pica-raw-ffi` changes). See [`native/pica-raw-ffi/README.md`](native/pica-raw-ffi/README.md) for local Rust builds.
 
 ### Commands
 

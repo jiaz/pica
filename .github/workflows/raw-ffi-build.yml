@@ -1,0 +1,102 @@
+name: Build RAW FFI Matrix
+
+# Reusable read-only workflow that compiles libpica_raw for macOS (Metal),
+# Windows (DX12), and Linux (Vulkan) with Cargo caching, runs Rust unit tests
+# on macOS, and uploads each target's binary + SHA-256 metadata as an artifact.
+#
+# Called by ci.yml (when native/pica-raw-ffi changes) and raw-ffi.yml (for
+# manual workflow_dispatch or explicit raw-ffi-v* tags).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos_arm64
+            runner: macos-latest
+            feature: gpu-metal
+            built: libpica_raw.dylib
+            asset: libpica_raw-macos-arm64.dylib
+            install_name: libpica_raw.dylib
+            run_tests: true
+          - target: windows_x64
+            runner: windows-latest
+            feature: gpu-dx12
+            built: pica_raw.dll
+            asset: pica_raw-windows-x64.dll
+            install_name: pica_raw.dll
+            run_tests: false
+          - target: linux_x64
+            runner: ubuntu-latest
+            feature: gpu-vulkan
+            built: libpica_raw.so
+            asset: libpica_raw-linux-x64.so
+            install_name: libpica_raw.so
+            run_tests: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Record rustc version
+        id: rustc
+        shell: bash
+        run: echo "version=$(rustc --version | awk '{print $2}' | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo dependencies and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/pica-raw-ffi/target
+          key: raw-ffi-cargo-${{ matrix.target }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('native/pica-raw-ffi/Cargo.lock') }}
+          restore-keys: |
+            raw-ffi-cargo-${{ matrix.target }}-${{ steps.rustc.outputs.version }}-
+
+      - name: Build release cdylib
+        working-directory: native/pica-raw-ffi
+        run: cargo build --release --features ${{ matrix.feature }}
+
+      - name: Run Rust unit tests (macOS)
+        if: matrix.run_tests
+        working-directory: native/pica-raw-ffi
+        run: cargo test --release --lib --features ${{ matrix.feature }}
+
+      - name: Stage library and compute SHA-256
+        shell: bash
+        run: |
+          mkdir -p dist-raw-ffi
+          cp "native/pica-raw-ffi/target/release/${{ matrix.built }}" "dist-raw-ffi/${{ matrix.asset }}"
+          if [ "${{ matrix.target }}" = "macos_arm64" ]; then
+            install_name_tool -id "@rpath/${{ matrix.install_name }}" "dist-raw-ffi/${{ matrix.asset }}"
+            codesign --force --sign - "dist-raw-ffi/${{ matrix.asset }}"
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha=$(sha256sum "dist-raw-ffi/${{ matrix.asset }}" | awk '{print $1}')
+          else
+            sha=$(shasum -a 256 "dist-raw-ffi/${{ matrix.asset }}" | awk '{print $1}')
+          fi
+          echo "${{ matrix.target }} ${{ matrix.install_name }} ${{ matrix.asset }} $sha" > "dist-raw-ffi/${{ matrix.target }}.sha256"
+          cat "dist-raw-ffi/${{ matrix.target }}.sha256"
+
+      - name: Upload library artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: raw-ffi-${{ matrix.target }}
+          path: dist-raw-ffi/*
+          if-no-files-found: error
+          retention-days: 14

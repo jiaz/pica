@@ -4,7 +4,7 @@ Thin C-ABI shared library wrapping [`rawmakase-core`](https://github.com/pch/raw
 
 ## Default consumption (no Rust required)
 
-Ordinary Pica builds do **not** require Rust. [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) pins prebuilt `libpica_raw` binaries from GitHub Releases (`raw-ffi-v*`) for `macos_arm64`, `windows_x64`, and `linux_x64`. On every `go tool nsgo dev`, `go tool nsgo build`, and `go tool nsgo test -target ...`, NSGo automatically:
+Ordinary Pica builds do **not** require Rust. [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) pins prebuilt `libpica_raw` binaries from GitHub Releases (`raw-ffi-*`) for `macos_arm64`, `windows_x64`, and `linux_x64`. On every `go tool nsgo dev`, `go tool nsgo build`, and `go tool nsgo test -target ...`, NSGo automatically:
 
 1. Downloads and caches the library under the OS user-cache directory (`nsgo/natives`).
 2. Verifies its SHA-256 checksum, OS/architecture, and license files (`internal/rawengine/licenses/`).
@@ -61,23 +61,12 @@ PICA_RAW_LIB="$PWD/native/pica-raw-ffi/target/release/libpica_raw.dylib" \
   go tool nsgo test -run TestNativeEngineOptionalSmoke -- -v
 ```
 
-## Publishing a new prebuilt release
+## Automatic CI builds & publishing
 
-Whenever `native/pica-raw-ffi` changes (if the C ABI changes, bump both `pica_raw_abi_version` in `src/lib.rs` and `expectedABIVersion` in `internal/rawengine/native.go`):
+Whenever `native/pica-raw-ffi` build inputs change (anything except `*.md`), CI detects the content-hash mismatch against [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) via [`scripts/raw-ffi.sh`](../../scripts/raw-ffi.sh) and handles the build automatically (if the C ABI changes, update `ABI_VERSION` in `src/lib.rs` and `minABIVersion`/`maxABIVersion` in `internal/rawengine/native.go` in the same PR):
 
-1. Merge the Rust changes to `main` (or push a commit on your branch if testing before merge).
-2. Tag and push a `raw-ffi-v<version>` tag:
+1. **On pull requests**: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) invokes [`.github/workflows/raw-ffi-build.yml`](../../.github/workflows/raw-ffi-build.yml) to compile `macos_arm64` (Metal), `windows_x64` (DX12), and `linux_x64` (Vulkan) with Cargo caching, runs Rust unit tests on macOS, stages the freshly built `libpica_raw.dylib` locally, and runs `go tool nsgo check`, headless tests, and macOS target tests against it. PRs that do not change `native/pica-raw-ffi` skip the Rust build completely.
+2. **On merge to `main`**: once all builds and tests pass, CI publishes an immutable GitHub Release `raw-ffi-<source-hash>` with `--latest=false` (never overriding Pica's `Latest` app release), commits the updated [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) (with `# source-hash: <source-hash>`) to `main`, and dispatches [`.github/workflows/preview.yml`](../../.github/workflows/preview.yml) so Pica Preview builds with the new library.
+3. **On `v*` app releases**: [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs `./scripts/raw-ffi.sh check-sync` so a release cannot accidentally ship a stale `libpica_raw`.
 
-   ```sh
-   git fetch origin && git tag raw-ffi-v0.2.0 origin/main && git push origin raw-ffi-v0.2.0
-   ```
-
-3. [`.github/workflows/raw-ffi.yml`](../../.github/workflows/raw-ffi.yml) builds `macos_arm64` (Metal), `windows_x64` (DX12), and `linux_x64` (Vulkan), computes SHA-256 digests, and publishes a GitHub Release with `--latest=false` (so it never overrides Pica's `Latest` app release), attaching the binaries and a generated `nsgo-natives.yaml`.
-4. Copy the published `nsgo-natives.yaml` into [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) in a PR and verify:
-
-   ```sh
-   go tool nsgo check -target macos_arm64,windows_x64,linux_x64
-   go tool nsgo test
-   go tool nsgo test -target macos -run TestRawLibraryBundledOnMac
-   go tool nsgo build -target macos_arm64,windows_x64,linux_x64 -skip-installers=macos,windows,linux
-   ```
+Manual builds remain supported via `workflow_dispatch` on [`.github/workflows/raw-ffi.yml`](../../.github/workflows/raw-ffi.yml) (with optional `tag` and `publish` inputs) or by pushing an explicit `raw-ffi-v<version>` tag.
