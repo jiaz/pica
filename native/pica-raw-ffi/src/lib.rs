@@ -6,7 +6,6 @@ use rawmakase_decode::photo::LensProfiles;
 use rawmakase_model::lens::choice::LensProfileChoice;
 use rawmakase_model::lens::lensfun;
 use rawmakase_model::optics::LensCorrection;
-use rawmakase_raw::Variant;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::CStr;
@@ -53,16 +52,6 @@ const LENS_SOURCE_NONE: u8 = 0;
 const LENS_SOURCE_ADOBE: u8 = 1;
 const LENS_SOURCE_BUILTIN: u8 = 2;
 const LENS_SOURCE_LENSFUN: u8 = 3;
-
-/// The Sony A7 V's baseline exposure. Adobe's is +0.35 EV, and Lightroom
-/// Classic renders the body's lossless-compressed ARWs at it (29 photos, ISO
-/// 100 to 3200, each within 0.02 EV). rawmakase's camera table holds +0.5 EV
-/// for the body, fitted to one compressed RAW 2 sample, which renders lossless
-/// and uncompressed files 0.15 EV brighter than Lightroom. Those two formats
-/// take Adobe's value; compressed RAW 2 keeps the table's.
-const A7V_MODEL: &str = "ILCE-7M5";
-const A7V_TABLE_BASELINE: f32 = 0.5;
-const A7V_ADOBE_BASELINE: f32 = 0.35;
 
 const LENS_CORRECTION_ON_XMP: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -191,9 +180,6 @@ pub struct PicaPhoto {
     lens_correction_enabled: bool,
     lens_on_preset: Option<Preset>,
     lens_off_preset: Option<Preset>,
-    /// EV added to the camera exposure of every recipe built from
-    /// `default_recipe` (see [`a7v_baseline_shift`]); 0 for most photos.
-    baseline_shift: f32,
 }
 
 pub struct PicaImage {
@@ -701,60 +687,7 @@ fn apply_lens_preset(
     if let Some(preset) = preset
         && let Ok(updated) = photo.apply_settings(recipe, preset, None)
     {
-        *recipe = updated;
-    }
-}
-
-/// The EV to add to the starting camera exposure of a photo from `make` and
-/// `model` whose camera-table baseline is `table_ev`: Adobe's baseline less
-/// the table's for an A7 V lossless-compressed or uncompressed ARW while the
-/// table still holds its fitted value, else 0. `variant` reads the file's
-/// format and is only called for an A7 V.
-fn a7v_baseline_shift(
-    make: &str,
-    model: &str,
-    table_ev: f32,
-    variant: impl FnOnce() -> Option<Variant>,
-) -> f32 {
-    if !make.trim().eq_ignore_ascii_case("sony")
-        || !model.trim().eq_ignore_ascii_case(A7V_MODEL)
-        || (table_ev - A7V_TABLE_BASELINE).abs() > 1e-4
-    {
-        return 0.;
-    }
-    match variant() {
-        Some(Variant::ArwLosslessJpeg | Variant::ArwUncompressed) => {
-            A7V_ADOBE_BASELINE - A7V_TABLE_BASELINE
-        }
-        _ => 0.,
-    }
-}
-
-/// The RAW format of the file at `path`, read from its header alone.
-fn raw_variant(path: &Path) -> Option<Variant> {
-    let mut file = std::fs::File::open(path).ok()?;
-    rawmakase_raw::header_from_file(&mut file).map(|h| h.info.variant)
-}
-
-/// Adds `delta` EV to `recipe`'s camera exposure (the camera's baseline, as
-/// opposed to the Exposure slider), which rawmakase-core's API doesn't set
-/// directly. Leaves `recipe` as it was if its saved form doesn't round-trip.
-fn shift_camera_exposure(recipe: &mut Recipe, delta: f32) {
-    if delta == 0. {
-        return;
-    }
-    let Ok(mut saved) = serde_json::from_str::<serde_json::Value>(&recipe.to_json()) else {
-        return;
-    };
-    let Some(ev) = saved.pointer_mut("/recipe/camera_exposure") else {
-        return;
-    };
-    let Some(current) = ev.as_f64() else {
-        return;
-    };
-    *ev = serde_json::json!(current + f64::from(delta));
-    if let Ok(shifted) = Recipe::from_json(&saved.to_string()) {
-        *recipe = shifted;
+        *recipe = updated.recipe;
     }
 }
 
@@ -1246,17 +1179,6 @@ pub extern "C" fn pica_raw_open(
             photo_lens_on_preset.as_ref(),
             ctx.lens_off_preset.as_ref(),
         );
-        let baseline_shift = if rendered {
-            0.
-        } else {
-            a7v_baseline_shift(
-                &meta.make,
-                &meta.model,
-                rawmakase_model::cameras::baseline_exposure(&meta.make, &meta.model).ev,
-                || raw_variant(Path::new(path)),
-            )
-        };
-        shift_camera_exposure(&mut recipe, baseline_shift);
 
         if !out_info.is_null() {
             unsafe {
@@ -1282,7 +1204,6 @@ pub extern "C" fn pica_raw_open(
             lens_correction_enabled,
             lens_on_preset: photo_lens_on_preset,
             lens_off_preset: ctx.lens_off_preset.clone(),
-            baseline_shift,
         }))
     })
 }
@@ -1374,7 +1295,6 @@ pub extern "C" fn pica_raw_photo_set_profile(
                 p.lens_on_preset.as_ref(),
                 p.lens_off_preset.as_ref(),
             );
-            shift_camera_exposure(&mut next_recipe, p.baseline_shift);
             p.recipe = next_recipe;
             p.active_profile_name = p.default_profile_name.clone();
             return 0;
@@ -1405,7 +1325,6 @@ pub extern "C" fn pica_raw_photo_set_profile(
             p.lens_on_preset.as_ref(),
             p.lens_off_preset.as_ref(),
         );
-        shift_camera_exposure(&mut next_recipe, p.baseline_shift);
         p.active_profile_name = next_recipe
             .profile()
             .map(str::to_string)
@@ -1983,80 +1902,9 @@ mod tests {
     }
 
     #[test]
-    fn a7v_lossless_and_uncompressed_take_adobes_baseline() {
-        let shift = A7V_ADOBE_BASELINE - A7V_TABLE_BASELINE;
-        let of = |make: &str, model: &str, table: f32, v: Option<Variant>| {
-            a7v_baseline_shift(make, model, table, || v)
-        };
-        assert_eq!(of("SONY", "ILCE-7M5", 0.5, Some(Variant::ArwLosslessJpeg)), shift);
-        assert_eq!(of("Sony", "ILCE-7M5", 0.5, Some(Variant::ArwUncompressed)), shift);
-        // Compressed RAW 2 keeps the table's value.
-        assert_eq!(of("SONY", "ILCE-7M5", 0.5, Some(Variant::ArwV6)), 0.);
-        assert_eq!(of("SONY", "ILCE-7M5", 0.5, None), 0.);
-        // Other bodies, and a table that no longer holds the fitted value.
-        assert_eq!(of("SONY", "ILCE-7M4", 0.5, Some(Variant::ArwLosslessJpeg)), 0.);
-        assert_eq!(of("SONY", "ILCE-7M5", 0.35, Some(Variant::ArwLosslessJpeg)), 0.);
-        // The file's format is read only for an A7 V.
-        let mut read = false;
-        a7v_baseline_shift("SONY", "ILCE-7M4", 0.5, || {
-            read = true;
-            None
-        });
-        assert!(!read);
-    }
-
-    #[test]
-    fn rawmakase_table_still_holds_the_fitted_a7v_baseline() {
-        // When this fails after a rawmakase upgrade, the A7 V row changed:
-        // check Lightroom parity again and drop `a7v_baseline_shift` if the
-        // table now holds Adobe's value.
+    fn rawmakase_table_holds_adobes_a7v_baseline() {
         let row = rawmakase_model::cameras::baseline_exposure("SONY", "ILCE-7M5");
-        assert_eq!(row.ev, A7V_TABLE_BASELINE);
-    }
-
-    #[test]
-    fn shift_camera_exposure_moves_only_the_camera_baseline() {
-        let _freeing = FREEING.lock().unwrap_or_else(|e| e.into_inner());
-        use std::ffi::CString;
-
-        let root = std::env::temp_dir().join(format!("pica-baseline-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let data_dir = root.join("data");
-        let cache_dir = root.join("cache");
-        std::fs::create_dir_all(&data_dir).unwrap();
-        std::fs::create_dir_all(&cache_dir).unwrap();
-        let dng_path = root.join("test.dng");
-        write_test_dng(&dng_path, "PicaTest 35mm F1.9");
-
-        let c_cache = CString::new(cache_dir.to_str().unwrap()).unwrap();
-        let c_data = CString::new(data_dir.to_str().unwrap()).unwrap();
-        let c_build = CString::new("test-build").unwrap();
-        let c_dng = CString::new(dng_path.to_str().unwrap()).unwrap();
-        let ctx = pica_raw_ctx_new(c_cache.as_ptr(), c_data.as_ptr(), c_build.as_ptr());
-        assert!(!ctx.is_null(), "pica_raw_ctx_new failed");
-        let photo = pica_raw_open(ctx, c_dng.as_ptr(), ptr::null(), ptr::null_mut());
-        assert!(!photo.is_null(), "pica_raw_open failed");
-        let p = unsafe { &*photo };
-        assert_eq!(p.baseline_shift, 0.);
-
-        let saved = |r: &Recipe| -> serde_json::Value {
-            serde_json::from_str(&r.to_json()).expect("recipe JSON")
-        };
-        let mut recipe = p.recipe.clone();
-        let before = saved(&recipe);
-        shift_camera_exposure(&mut recipe, -0.15);
-        let after = saved(&recipe);
-        let ev = |v: &serde_json::Value, key: &str| v["recipe"][key].as_f64().unwrap();
-        assert!((ev(&after, "camera_exposure") - ev(&before, "camera_exposure") + 0.15).abs() < 1e-6);
-        assert_eq!(ev(&after, "exposure"), ev(&before, "exposure"));
-        assert_eq!(recipe.profile(), p.recipe.profile());
-        let mut unchanged = before.clone();
-        unchanged["recipe"]["camera_exposure"] = after["recipe"]["camera_exposure"].clone();
-        assert_eq!(after, unchanged, "only camera_exposure moves");
-
-        pica_raw_photo_free(photo);
-        pica_raw_ctx_free(ctx);
-        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(row.ev, 0.35);
     }
 
     #[test]
