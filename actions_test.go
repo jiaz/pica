@@ -90,3 +90,63 @@ func TestCopyPutsThePhotoOnTheClipboard(t *testing.T) {
 		t.Fatalf("clipboard = %+v", reps)
 	}
 }
+
+func TestCopyPathCopiesPhotoPathViaShortcutMenuAndGrid(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("uses manual clock advancement")
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(800, 600))
+
+	// With no photo open, shortcut is a no-op and no toast mounts.
+	app.Key("mod+alt+c")
+	if app.Clipboard != "" {
+		t.Fatalf("empty window copied %q, want empty", app.Clipboard)
+	}
+	if app.Exists("id:copy-toast") {
+		t.Fatal("copy toast mounted with no photo open")
+	}
+
+	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10))
+	aPath := filepath.Join(dir, "a.png")
+	bPath := filepath.Join(dir, "b.png")
+	cPath := filepath.Join(dir, "c.png")
+	app.DropFiles("id:stage", fileURL(aPath))
+	shown(t, app, "a.png")
+
+	// Shortcut copies current photo's full path and shows toast briefly.
+	app.Key("mod+alt+c")
+	if app.Clipboard != aPath {
+		t.Fatalf("mod+alt+c clipboard = %q, want %q", app.Clipboard, aPath)
+	}
+	toast := app.WaitFor("id:copy-toast", time.Second)
+	if toast.Style.Opacity != 1 {
+		t.Fatalf("copy toast opacity = %v, want 1", toast.Style.Opacity)
+	}
+	if got := app.Find("id:copy-toast-text").Text; got != "Copied File Path" {
+		t.Fatalf("copy toast text = %q, want Copied File Path", got)
+	}
+	app.Advance(copyNoticeDuration + time.Millisecond)
+	if op := app.Find("id:copy-toast").Style.Opacity; op != 0 {
+		t.Fatalf("copy toast did not fade out: opacity = %v", op)
+	}
+
+	// Step to b.png and invoke Edit > Copy File Path from the application menu.
+	app.Key("right")
+	shown(t, app, "b.png")
+	app.ChooseMenu("Edit", "Copy File Path")
+	if app.Clipboard != bPath {
+		t.Fatalf("Edit > Copy File Path clipboard = %q, want %q", app.Clipboard, bPath)
+	}
+	if op := app.Find("id:copy-toast").Style.Opacity; op != 1 {
+		t.Fatalf("copy toast did not reappear: opacity = %v", op)
+	}
+
+	// Step in Grid view and invoke Photo > Copy File Path.
+	app.Key("g")
+	app.WaitFor("id:grid", time.Second)
+	app.Key("right")
+	app.ChooseMenu("Photo", "Copy File Path")
+	if app.Clipboard != cPath {
+		t.Fatalf("grid Photo > Copy File Path clipboard = %q, want %q", app.Clipboard, cPath)
+	}
+}

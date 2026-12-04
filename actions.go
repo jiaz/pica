@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -136,6 +137,31 @@ func (v *viewer) reveal() {
 	}
 }
 
+const copyNoticeDuration = 1600 * time.Millisecond
+
+// cancelCopyNotice stops any pending copy-confirmation auto-hide timer so
+// idle CPU stays ~0.
+func (v *viewer) cancelCopyNotice() {
+	if v.copyNoticeStop != nil {
+		v.copyNoticeStop()
+		v.copyNoticeStop = nil
+	}
+}
+
+// showCopyNotice briefly displays the floating glass confirmation pill after
+// copying a file or folder path.
+func (v *viewer) showCopyNotice(kind copyNoticeKind) {
+	v.cancelCopyNotice()
+	v.cx.Batch(func() {
+		v.copyNoticeKind.Set(kind)
+		v.copyNoticeVisible.Set(true)
+	})
+	v.copyNoticeStop = v.cx.AfterFunc(copyNoticeDuration, func() {
+		v.copyNoticeStop = nil
+		v.copyNoticeVisible.Set(false)
+	})
+}
+
 // copyPhoto puts the current photo on the clipboard, read off the engine.
 func (v *viewer) copyPhoto() {
 	p := v.shownPath()
@@ -149,6 +175,27 @@ func (v *viewer) copyPhoto() {
 		}
 		v.cx.Post(func() { copyToClipboard(v.cx, p, data) })
 	}()
+}
+
+// copyPath puts the current photo's full local file path on the clipboard as
+// plain text and shows a brief confirmation pill.
+func (v *viewer) copyPath() {
+	p := v.shownPath()
+	if p == "" {
+		return
+	}
+	v.cx.SetClipboard(p)
+	v.showCopyNotice(copyNoticeFilePath)
+}
+
+// copyFolderPath puts a folder's full local path on the clipboard as plain
+// text and shows a brief confirmation pill.
+func (v *viewer) copyFolderPath(path string) {
+	if path == "" {
+		return
+	}
+	v.cx.SetClipboard(path)
+	v.showCopyNotice(copyNoticeFolderPath)
 }
 
 // clearCache is a debug shortcut (Cmd+Shift+K / Ctrl+Shift+K) that flushes
@@ -197,6 +244,7 @@ func (v *viewer) bindActionKeys() {
 		"escape":        v.escape,
 		"mod+backspace": v.trash,
 		"mod+c":         v.copyPhoto,
+		"mod+alt+c":     v.copyPath,
 		"i":             v.toggleInfo,
 		"t":             v.toggleStrip,
 		"g":             v.toggleGrid,
@@ -303,6 +351,7 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 	items = append(items,
 		desktop.MenuItem{Separator: true},
 		desktop.MenuItem{Label: tr.MenuInspector(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), Disabled: none, OnSelect: v.toggleInspector},
+		desktop.MenuItem{Label: tr.MenuCopyPath(), Shortcut: "mod+alt+c", Disabled: none, OnSelect: v.copyPath},
 		desktop.MenuItem{Label: v.revealLabel(tr), Disabled: none, OnSelect: v.reveal},
 		desktop.MenuItem{Label: tr.MenuTrash(), Shortcut: "mod+backspace", Disabled: none, OnSelect: v.trash},
 	)

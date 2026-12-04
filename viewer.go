@@ -58,6 +58,14 @@ const (
 	noticeNoPictures
 )
 
+type copyNoticeKind uint8
+
+const (
+	copyNoticeNone copyNoticeKind = iota
+	copyNoticeFilePath
+	copyNoticeFolderPath
+)
+
 // viewer shows one photo of a folder at a time, fitted to the window or
 // zoomed, with its neighbors decoded ahead under it, fitted.
 type viewer struct {
@@ -207,18 +215,21 @@ type viewer struct {
 	// Floating HUD state: toolbarPinned keeps both floating pills visible
 	// between runs; toolbarActive is transient pointer activity, held open
 	// while either pill is hovered, focused, or has a menu open.
-	toolbarPinned   *core.Persisted[bool]
-	toolbarActive   *core.Signal[bool]
-	toolbarHover    *core.Signal[bool]
-	navHover        *core.Signal[bool]
-	toolbarMenuOpen *core.Signal[bool]
-	pairMenuOpen    *core.Signal[bool]
-	navMenuOpen     *core.Signal[bool]
-	appMenuOpen     *core.Signal[bool]
-	contextMenuOpen *core.Signal[bool]
-	toolbarFocused  *core.Signal[bool]
-	navFocused      *core.Signal[bool]
-	toolbarHideStop func() bool
+	toolbarPinned     *core.Persisted[bool]
+	toolbarActive     *core.Signal[bool]
+	toolbarHover      *core.Signal[bool]
+	navHover          *core.Signal[bool]
+	toolbarMenuOpen   *core.Signal[bool]
+	pairMenuOpen      *core.Signal[bool]
+	navMenuOpen       *core.Signal[bool]
+	appMenuOpen       *core.Signal[bool]
+	contextMenuOpen   *core.Signal[bool]
+	toolbarFocused    *core.Signal[bool]
+	navFocused        *core.Signal[bool]
+	toolbarHideStop   func() bool
+	copyNoticeVisible *core.Signal[bool]
+	copyNoticeKind    *core.Signal[copyNoticeKind]
+	copyNoticeStop    func() bool
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -264,22 +275,25 @@ func newViewer(cx *core.Scope) *viewer {
 		settingsModal:       core.NewSignal(cx, false),
 		releaseNotesModal:   core.NewSignal(cx, false),
 
-		toolbarPinned:   core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
-		toolbarActive:   core.NewSignal(cx, false),
-		toolbarHover:    core.NewSignal(cx, false),
-		navHover:        core.NewSignal(cx, false),
-		toolbarMenuOpen: core.NewSignal(cx, false),
-		pairMenuOpen:    core.NewSignal(cx, false),
-		navMenuOpen:     core.NewSignal(cx, false),
-		appMenuOpen:     core.NewSignal(cx, false),
-		contextMenuOpen: core.NewSignal(cx, false),
-		toolbarFocused:  core.NewSignal(cx, false),
-		navFocused:      core.NewSignal(cx, false),
+		toolbarPinned:     core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
+		toolbarActive:     core.NewSignal(cx, false),
+		toolbarHover:      core.NewSignal(cx, false),
+		navHover:          core.NewSignal(cx, false),
+		toolbarMenuOpen:   core.NewSignal(cx, false),
+		pairMenuOpen:      core.NewSignal(cx, false),
+		navMenuOpen:       core.NewSignal(cx, false),
+		appMenuOpen:       core.NewSignal(cx, false),
+		contextMenuOpen:   core.NewSignal(cx, false),
+		toolbarFocused:    core.NewSignal(cx, false),
+		navFocused:        core.NewSignal(cx, false),
+		copyNoticeVisible: core.NewSignal(cx, false),
+		copyNoticeKind:    core.NewSignal(cx, copyNoticeNone),
 	}
 	v.initRaw()
 	v.initInspector()
 	v.initHistogram()
 	cx.Cleanup(v.cancelToolbarHide)
+	cx.Cleanup(v.cancelCopyNotice)
 	cx.Cleanup(v.cancelScrubSettle)
 	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
 	return v
@@ -994,6 +1008,7 @@ func (v *viewer) view() core.Node {
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoShown.Get() }, Then: v.closedRightSidebarToggle},
+					core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
 				}},
 				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.rightSidebar},
 			}},
@@ -1290,6 +1305,7 @@ var center = core.Style{
 // menu is the application menu.
 func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 	none := v.folder.Get() == nil
+	noPhoto := v.current() == ""
 	noDir := v.dir.Get() == ""
 	noParent := v.parentDir() == ""
 	appMenu := []desktop.MenuItem{{Role: desktop.MenuAbout}}
@@ -1314,7 +1330,9 @@ func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 		}},
 		{Label: tr.MenuEdit(), Items: []desktop.MenuItem{
 			{Role: desktop.MenuUndo}, {Role: desktop.MenuRedo}, {Separator: true},
-			{Role: desktop.MenuCut}, {Role: desktop.MenuCopy, OnSelect: v.copyPhoto}, {Role: desktop.MenuPaste}, {Role: desktop.MenuSelectAll},
+			{Role: desktop.MenuCut}, {Role: desktop.MenuCopy, OnSelect: v.copyPhoto},
+			{Label: tr.MenuCopyPath(), Shortcut: "mod+alt+c", Disabled: noPhoto, OnSelect: v.copyPath},
+			{Role: desktop.MenuPaste}, {Role: desktop.MenuSelectAll},
 		}},
 		{Label: tr.MenuView(), Items: v.viewMenu(tr)},
 		{Label: tr.MenuPhoto(), Items: v.photoMenu(tr)},

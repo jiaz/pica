@@ -150,6 +150,10 @@ const (
 	textMenuFullScreen
 	textMenuExitFullScreen
 	textMenuCopy
+	textMenuCopyPath
+	textMenuCopyFolderPath
+	textToastPathCopied
+	textToastFolderPathCopied
 	textPairFormatRaw
 	textPairFormatJpeg
 	textPairFormatHeic
@@ -329,6 +333,10 @@ var keyOfText = [numTexts]string{
 	"menuFullScreen",
 	"menuExitFullScreen",
 	"menuCopy",
+	"menuCopyPath",
+	"menuCopyFolderPath",
+	"toastPathCopied",
+	"toastFolderPathCopied",
 	"pairFormatRaw",
 	"pairFormatJpeg",
 	"pairFormatHeic",
@@ -506,6 +514,10 @@ var textsEn = i18n.NewTexts(""+
 	"Full Screen"+
 	"Exit Full Screen"+
 	"Copy"+
+	"Copy File Path"+
+	"Copy Path"+
+	"Copied File Path"+
+	"Copied Folder Path"+
 	"RAW"+
 	"JPEG"+
 	"HEIC"+
@@ -680,6 +692,10 @@ var textsEn = i18n.NewTexts(""+
 		11,
 		16,
 		4,
+		14,
+		9,
+		16,
+		18,
 		3,
 		4,
 		4,
@@ -1330,6 +1346,34 @@ func MenuCopy(cx *core.Scope) string { return For(cx).MenuCopy() }
 
 // MenuCopy is the package's MenuCopy in the language of msgs.
 func (msgs Messages) MenuCopy() string { return msgs.text(textMenuCopy) }
+
+// MenuCopyPath says "Copy File Path"
+// in the language the app shows under cx.
+func MenuCopyPath(cx *core.Scope) string { return For(cx).MenuCopyPath() }
+
+// MenuCopyPath is the package's MenuCopyPath in the language of msgs.
+func (msgs Messages) MenuCopyPath() string { return msgs.text(textMenuCopyPath) }
+
+// MenuCopyFolderPath says "Copy Path"
+// in the language the app shows under cx.
+func MenuCopyFolderPath(cx *core.Scope) string { return For(cx).MenuCopyFolderPath() }
+
+// MenuCopyFolderPath is the package's MenuCopyFolderPath in the language of msgs.
+func (msgs Messages) MenuCopyFolderPath() string { return msgs.text(textMenuCopyFolderPath) }
+
+// ToastPathCopied says "Copied File Path"
+// in the language the app shows under cx.
+func ToastPathCopied(cx *core.Scope) string { return For(cx).ToastPathCopied() }
+
+// ToastPathCopied is the package's ToastPathCopied in the language of msgs.
+func (msgs Messages) ToastPathCopied() string { return msgs.text(textToastPathCopied) }
+
+// ToastFolderPathCopied says "Copied Folder Path"
+// in the language the app shows under cx.
+func ToastFolderPathCopied(cx *core.Scope) string { return For(cx).ToastFolderPathCopied() }
+
+// ToastFolderPathCopied is the package's ToastFolderPathCopied in the language of msgs.
+func (msgs Messages) ToastFolderPathCopied() string { return msgs.text(textToastFolderPathCopied) }
 
 // PairFormatRaw says "RAW"
 // in the language the app shows under cx.
