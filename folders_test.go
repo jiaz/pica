@@ -579,6 +579,17 @@ func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
 	app.Press("id:sidebar-ctx-pin-toggle")
 	app.WaitForGone("id:sidebar-pinned:Hokkaido", time.Second)
 
+	// Right-click a folder row and choose Copy Path.
+	app.RightClick("id:sidebar-child:Hokkaido")
+	app.WaitFor("id:sidebar-ctx-copy-path", time.Second)
+	app.Press("id:sidebar-ctx-copy-path")
+	if app.Clipboard != hokkaido {
+		t.Fatalf("sidebar Copy Path copied %q, want %q", app.Clipboard, hokkaido)
+	}
+	if got := app.WaitFor("id:copy-toast-text", time.Second).Text; got != "Copied Folder Path" {
+		t.Fatalf("sidebar copy toast text = %q, want Copied Folder Path", got)
+	}
+
 	// Pin via the '+' button in the Places header.
 	app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory {
 		return []core.Directory{{Path: hokkaido}}

@@ -1605,7 +1605,7 @@ func (v *viewer) sidebarPinAction(cx *core.Scope, testID string, pathFn func() s
 }
 
 // sidebarFolderContextMenu wraps a sidebar folder row with right-click Pin /
-// Remove from Places and Show in Finder actions.
+// Remove from Places, Copy Path, and Show in Finder actions.
 func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, inPlaces bool, trigger core.Node) core.Node {
 	return ui.ContextMenu{
 		Trigger: trigger,
@@ -1642,6 +1642,16 @@ func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, 
 							},
 						},
 						ui.MenuSeparator{},
+					}
+				},
+			},
+			ui.MenuItem{
+				TestID:   "sidebar-ctx-copy-path",
+				TextFunc: func() string { return locales.MenuCopyFolderPath(cx) },
+				Icon:     icons.Copy,
+				OnSelect: func() {
+					if p := core.Untracked(v.cx, pathFn); p != "" {
+						v.copyFolderPath(p)
 					}
 				},
 			},

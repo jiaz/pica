@@ -7,10 +7,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/meta"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/locales"
@@ -220,22 +222,74 @@ func (v *viewer) infoSectionBody(cx *core.Scope) core.Node {
 
 // infoLine is one line of the panel.
 func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, index func() int) core.Node {
+	colors := ui.ColorsOf(cx)
 	return core.Show{
 		When: func() bool { return row().title },
 		Then: func(cx *core.Scope) core.Node {
-			return core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
-				top := core.Points(12)
-				if index() == 0 {
-					top = 2
-				}
+			heading := core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
 				return core.Style{FontSize: 10.5, FontWeight: core.FontWeightSemibold, LetterSpacing: 0.6,
-					Color: ui.ColorsOf(cx).Muted(), Margin: core.Edges{Top: top, Bottom: 2}}
+					Color: colors.Muted()}
 			}}
+			if index() != 0 {
+				return core.View{
+					Style:    core.Style{Margin: core.Edges{Top: 12, Bottom: 2}},
+					Children: []core.Node{heading},
+				}
+			}
+			copied := func() bool {
+				return v.copyNoticeVisible.Get() && v.copyNoticeKind.Get() == copyNoticeFilePath
+			}
+			copyBtn := ui.Tooltip{
+				Placement: core.PlaceLeft,
+				TextFunc:  func() string { return shortcutHint(cx, locales.MenuCopyPath(cx), "mod+alt+c") },
+				Trigger: base.Button{
+					TestID:    "info-copy-path",
+					LabelFunc: func() string { return locales.MenuCopyPath(cx) },
+					OnPress:   func(core.PressEvent) { v.copyPath() },
+					Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+					Style: core.Style{
+						Width:          core.Pt(22),
+						Height:         core.Pt(22),
+						CornerRadius:   5,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					},
+					StyleFunc: func() core.Style {
+						return core.Style{
+							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+							FocusVisible: ui.FocusRing(cx, -2),
+						}
+					},
+					Children: []core.Node{
+						ui.IconOf(func() *core.SVG {
+							if copied() {
+								return icons.Check()
+							}
+							return icons.Copy()
+						}, 12.5, func() core.Color {
+							if copied() {
+								return colors.Accent()
+							}
+							return colors.Muted()
+						}),
+					},
+				},
+			}
+			return core.View{
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Margin:         core.Edges{Top: 2, Bottom: 2},
+				},
+				Children: []core.Node{heading, copyBtn},
+			}
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(92), FlexShrink: core.NoShrink, FontSize: 12, Color: ui.ColorsOf(cx).Muted()}
+					return core.Style{Width: core.Pt(92), FlexShrink: core.NoShrink, FontSize: 12, Color: colors.Muted()}
 				}},
 				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value },
 					Style: core.Style{FlexShrink: core.Shrink(1), FontSize: 12}},
