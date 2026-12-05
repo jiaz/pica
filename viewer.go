@@ -618,7 +618,6 @@ func (v *viewer) togglePairFile() bool {
 	}
 	v.fastSteps = 0
 	v.cancelScrubSettle()
-	v.src.setScrubbing(false)
 	if !v.gridShown.GetUntracked() && !v.isLoaded(nextPath) && !v.broken[nextPath] {
 		v.src.setHeroBusy(true)
 	}
@@ -673,7 +672,6 @@ func (v *viewer) show(raw *folder.Folder, i int) {
 	v.fastSteps = 0
 	v.cancelScrubSettle()
 	v.clearStageProbe()
-	v.src.setScrubbing(false)
 	if f != nil {
 		if f.Dir != v.gridScroll.dir {
 			v.gridScroll = gridScrollState{}
@@ -891,11 +889,9 @@ func (v *viewer) goTo(i int) {
 				v.previous = ""
 			}
 			v.armScrubSettle()
-			v.src.setScrubbing(true)
 			v.src.setHeroBusy(false)
 		} else {
 			v.cancelScrubSettle()
-			v.src.setScrubbing(fast)
 			if unloaded {
 				v.src.setHeroBusy(true)
 			}
