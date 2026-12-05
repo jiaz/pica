@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -53,14 +54,19 @@ func (v *viewer) readDetails() {
 	}
 	v.details[p] = details{} // being read
 	go func() {
+		t0 := time.Now()
 		var d details
 		if st, err := os.Stat(p); err == nil {
 			d.size = st.Size()
 		}
 		d.meta, _ = meta.Read(p)
+		dur := time.Since(t0)
 		v.cx.Post(func() {
 			v.details[p] = d
 			v.detailsRead.Update(func(n uint64) uint64 { return n + 1 })
+			if onDetailsRead != nil {
+				onDetailsRead(p, dur)
+			}
 		})
 	}()
 }

@@ -228,9 +228,11 @@ var (
 // ~/Library/Caches/com.flintwright.pica/renders on macOS.
 func Default() *Cache {
 	defaultOnce.Do(func() {
-		dir := ""
-		if base, err := os.UserCacheDir(); err == nil && base != "" {
-			dir = filepath.Join(base, "com.flintwright.pica", "renders")
+		dir := os.Getenv("PICA_RENDER_CACHE_DIR")
+		if dir == "" {
+			if base, err := os.UserCacheDir(); err == nil && base != "" {
+				dir = filepath.Join(base, "com.flintwright.pica", "renders")
+			}
 		}
 		defaultCache = New(dir, DefaultMaxBytes)
 	})

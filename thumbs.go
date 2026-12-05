@@ -239,6 +239,9 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 				watched = next
 				if next.path != "" {
 					v.src.watch(next)
+					if onThumbEnter != nil {
+						onThumbEnter(kind, next.path)
+					}
 				}
 			}
 			src, _ := v.src.of(p, kind)
@@ -246,7 +249,14 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 		},
 		ResizeMode:   core.Cover,
 		FadeDuration: time.Nanosecond, // instant on scroll/recycle, no blank fade-in lag
-		LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
+		OnLoad: func(core.Size) {
+			if onThumbLoad != nil {
+				if p := path(); p != "" {
+					onThumbLoad(kind, p, true)
+				}
+			}
+		},
+		LabelFunc: func() string { return validUTF8(filepath.Base(path())) },
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(side()), Height: core.Pt(side()), CornerRadius: 4,
 				Background: ui.ColorsOf(v.cx).Surface()}
@@ -286,6 +296,9 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() cor
 			watched = next
 			if next.path != "" {
 				v.src.watch(next)
+				if onThumbEnter != nil {
+					onThumbEnter(sourceGrid, next.path)
+				}
 			}
 		}
 		if p != lockedPath {
@@ -325,7 +338,14 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() cor
 				},
 				ResizeMode:   core.Cover,
 				FadeDuration: 150 * time.Millisecond,
-				LabelFunc:    func() string { return validUTF8(filepath.Base(path())) },
+				OnLoad: func(core.Size) {
+					if onThumbLoad != nil {
+						if p := path(); p != "" {
+							onThumbLoad(sourceGrid, p, lockedPreview.Empty())
+						}
+					}
+				},
+				LabelFunc: func() string { return validUTF8(filepath.Base(path())) },
 				StyleFunc: func() core.Style {
 					return core.Style{Width: core.Pt(side()), Height: core.Pt(side())}
 				},
@@ -346,6 +366,9 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() cor
 				OnLoad: func(core.Size) {
 					if p := path(); p != "" {
 						sharpPath.Set(p)
+						if onThumbLoad != nil {
+							onThumbLoad(sourceGrid, p, true)
+						}
 					}
 				},
 				StyleFunc: func() core.Style {
@@ -384,6 +407,9 @@ func (v *viewer) toggleStrip() { _ = v.stripShown.Set(!core.Untracked(v.cx, v.st
 // the current one outlined and kept in view.
 func (v *viewer) strip(cx *core.Scope) core.Node {
 	list := &core.Ref{}
+	if onListRef != nil {
+		onListRef(sourceStrip, list)
+	}
 	var lastScroll time.Time
 	var lastFolder *folder.Folder
 	var lastIndex int
@@ -408,6 +434,7 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 				Borders: core.Edges{Top: 1}, BorderColor: c.Border()}
 		},
 		Children: []core.Node{core.List{
+			TestID:        "filmstrip-list",
 			Ref:           list,
 			Horizontal:    true,
 			Count:         v.photoCount,
@@ -485,6 +512,9 @@ func columns(width float64) int {
 // scroll position.
 func (v *viewer) grid(cx *core.Scope) core.Node {
 	list := &core.Ref{}
+	if onListRef != nil {
+		onListRef(sourceGrid, list)
+	}
 	window := core.NewSignal(cx, v.gridWidth)
 	height := core.NewSignal(cx, v.gridHeight)
 	cols := core.NewMemo(cx, func() int { return columns(window.Get()) })
@@ -661,6 +691,9 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					}
 					listCols = key.cols
 					scrollY = startY
+					if onGridScroll != nil {
+						onGridScroll(scrollY)
+					}
 					animating = false
 					pendingRevealOnLayout = needsRevealOnResize
 					cx.Cleanup(func() {
@@ -696,6 +729,9 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 								}
 							} else {
 								scrollY = e.Offset.Y
+							}
+							if onGridScroll != nil {
+								onGridScroll(scrollY)
 							}
 						},
 						OnScrollDragStart: func(e core.ScrollEvent) {

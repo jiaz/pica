@@ -107,7 +107,8 @@ type viewer struct {
 	scrubbing *core.Signal[bool]
 	scrubStop func() bool
 	// firstLogged says the first photo's time to show was logged.
-	firstLogged bool
+	firstLogged    bool
+	firstRawLogged bool
 	// src says what each photo's views show: a RAW's embedded preview.
 	src      *sources
 	cacheGen *core.Signal[uint64] // bumped on debug cache clear to remount grid/strip cold
@@ -297,6 +298,9 @@ func newViewer(cx *core.Scope) *viewer {
 	cx.Cleanup(v.cancelCopyNotice)
 	cx.Cleanup(v.cancelScrubSettle)
 	v.applyCacheLimit(core.Untracked(cx, v.cacheLimitMB.Get))
+	if onViewerCreated != nil {
+		onViewerCreated(v)
+	}
 	return v
 }
 
@@ -322,13 +326,18 @@ func (v *viewer) openDir(dir string) {
 	v.src.setOpening(true)
 	v.dir.Set(clean)
 	go func() {
+		t0 := time.Now()
 		f, err := folder.Read(clean)
+		readDur := time.Since(t0)
 		if err == nil && f.Len() == 0 {
 			err = folder.ErrNoPictures
 		}
 		v.cx.Post(func() {
 			if n != v.opening {
 				return
+			}
+			if onFolderRead != nil && err == nil {
+				onFolderRead(clean, f.Len(), readDur)
 			}
 			v.openingDir = ""
 			v.src.setOpening(false)
@@ -389,10 +398,15 @@ func (v *viewer) openPath(path string, quiet bool) {
 				})
 			}
 		}
+		t0 := time.Now()
 		f, i, err := folder.Open(path)
+		readDur := time.Since(t0)
 		v.cx.Post(func() {
 			if n != v.opening {
 				return
+			}
+			if onFolderRead != nil && err == nil {
+				onFolderRead(f.Dir, f.Len(), readDur)
 			}
 			if !quiet {
 				v.src.setOpening(false)
@@ -1096,6 +1110,13 @@ func (v *viewer) stagePlaceholder(cx *core.Scope) core.Node {
 		},
 		ResizeMode:   core.Contain,
 		FadeDuration: time.Nanosecond,
+		OnLoad: func(core.Size) {
+			if onStagePlaceholder != nil {
+				if p := v.currentUntracked(); p != "" {
+					onStagePlaceholder(p)
+				}
+			}
+		},
 		StyleFunc: func() core.Style {
 			stage := v.stage.Get()
 			v.changes.Get()

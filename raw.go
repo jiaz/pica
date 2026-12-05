@@ -1147,6 +1147,12 @@ func (v *viewer) applyRawFrame(path string, frame rawengine.Frame, lensfunGen ui
 	if onRawFrame != nil {
 		onRawFrame(path)
 	}
+	if onRawFrameInfo != nil {
+		onRawFrameInfo(path, frame.Full, frame.Profile)
+	}
+	if isCurrent {
+		v.logFirstRaw()
+	}
 	v.rawVersion++
 	v.rawFrames[path] = rawRender{
 		src:            core.ImageSource{Pixels: frame.Image, Version: v.rawVersion},
