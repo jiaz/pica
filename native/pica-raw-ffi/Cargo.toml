@@ -16,15 +16,9 @@ gpu-vulkan = ["rawmakase-core/gpu-vulkan"]
 gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 
 [dependencies]
-# Temporarily tracks jiaz/rawmakase (`pica` branch) while upstream PRs
-# https://github.com/pch/rawmakase/pull/1543 (preserve built-in lateral CA when
-# an Adobe LCP omits chromatic models) and
-# https://github.com/pch/rawmakase/pull/1545 (extend PreferMetadataDistort
-# camera distortion tables past r = 1.0 for zoom-out framing) are under review;
-# switch back to pch/rawmakase once merged.
-rawmakase-core = { git = "https://github.com/jiaz/rawmakase", rev = "32c71d64f857d201b70ea3156ac83179ca4daa47", default-features = false }
-rawmakase-decode = { git = "https://github.com/jiaz/rawmakase", rev = "32c71d64f857d201b70ea3156ac83179ca4daa47", default-features = false }
-rawmakase-model = { git = "https://github.com/jiaz/rawmakase", rev = "32c71d64f857d201b70ea3156ac83179ca4daa47", default-features = false }
+rawmakase-core = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
+rawmakase-decode = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
+rawmakase-model = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
