@@ -4,6 +4,10 @@ Pica is a small, fast native photo viewer written in Go with [NSGo](https://gith
 Go runs the logic, the reactive graph and layout, and each platform draws with its own views.
 **[docs/requirements.md](docs/requirements.md) is what it must do and how fast**; read it before
 changing behavior, and change it in the same PR when a decision changes.
+**[docs/manual/](docs/manual/README.md) is Pica's user manual** (written in static-site-friendly
+Markdown for the official website); update the relevant chapter—and add or refresh visual assets in
+`docs/manual/images/` when user-visible behavior changes—in the same PR for every new user-facing
+feature or notable optimization.
 
 ## Platforms
 
