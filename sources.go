@@ -68,12 +68,11 @@ type sources struct {
 	cond         *sync.Cond
 	activeDir    string
 	heroBusy     bool
-	scrubbing    bool
 	openingBusy  bool
 	closed       bool
 	watched      map[sourceKey]int
 	queued       map[thumbJob]bool
-	diskTried    map[sourceKey]bool // strip keys already checked against local disk cache during heroBusy+scrubbing
+	diskTried    map[sourceKey]bool // keys already checked against local disk cache during heroBusy
 	fastQueue    []thumbJob         // FIFO: visible viewport binds before overscan
 	fastInFlight int                // fast-pass jobs currently running in workers
 	upgradeQueue []thumbJob         // FIFO: low-priority 512px upgrades after fastQueue settles
@@ -152,7 +151,6 @@ func (s *sources) clear() {
 	clear(s.queued)
 	clear(s.watched)
 	clear(s.diskTried)
-	s.scrubbing = false
 	s.deferUpgradesLocked()
 	s.cond.Broadcast()
 	s.mu.Unlock()
@@ -218,7 +216,6 @@ func (s *sources) setActiveDir(dir string) {
 	s.fastQueue = keepQueue(s.fastQueue)
 	s.upgradeQueue = keepQueue(s.upgradeQueue)
 	clear(s.diskTried)
-	s.scrubbing = false
 	for k := range s.watched {
 		if dir == "" || filepath.Clean(filepath.Dir(k.path)) != dir {
 			delete(s.watched, k)
@@ -255,32 +252,17 @@ func (s *sources) setOpening(busy bool) {
 	s.mu.Unlock()
 }
 
-// setHeroBusy pauses starting new background thumbnail fetches while the
-// main stage photo is still loading, giving the hero photo full NAS/SMB
-// bandwidth.
+// setHeroBusy pauses cold NAS/source thumbnail extractions while the main
+// stage photo is still loading or developing, giving the hero photo
+// uncontested NAS/SMB bandwidth. Thumbnails already cached on local SSD
+// continue to be served immediately while heroBusy is true.
 func (s *sources) setHeroBusy(busy bool) {
 	s.mu.Lock()
 	if s.heroBusy != busy {
 		s.heroBusy = busy
 		if !busy {
-			s.scrubbing = false
 			clear(s.diskTried)
 			s.scheduleUpgradeLocked()
-			s.cond.Broadcast()
-		}
-	}
-	s.mu.Unlock()
-}
-
-// setScrubbing reports whether the user is rapidly stepping through photos
-// (holding an arrow key). While scrubbing and heroBusy are both true, workers
-// still serve local-SSD disk-cached filmstrip thumbnails without touching cold
-// NAS files so the filmstrip stays populated as it sweeps.
-func (s *sources) setScrubbing(active bool) {
-	s.mu.Lock()
-	if s.scrubbing != active {
-		s.scrubbing = active
-		if active {
 			s.cond.Broadcast()
 		}
 	}
@@ -470,7 +452,11 @@ func (s *sources) thumbWorker() {
 		}
 		k := job.key
 		if diskOnly {
-			if data, hit := s.thumbs.ReadCached(k.path, thumbcache.TierStrip); hit {
+			tier := thumbcache.TierStrip
+			if k.kind == sourceGrid {
+				tier = thumbcache.TierGrid
+			}
+			if data, hit := s.thumbs.ReadCached(k.path, tier); hit {
 				s.cx.Post(func() { s.keep(k, core.ImageSource{Data: data}) })
 			} else {
 				// Miss on local SSD: re-queue for full extraction once heroBusy clears.
@@ -549,10 +535,8 @@ func (s *sources) nextThumbJob() (thumbJob, bool, bool) {
 			continue
 		}
 		if s.heroBusy {
-			if s.scrubbing {
-				if job, ok := s.popStripDiskJobLocked(); ok {
-					return job, true, true
-				}
+			if job, ok := s.popDiskJobLocked(); ok {
+				return job, true, true
 			}
 			s.cond.Wait()
 			continue
@@ -608,12 +592,12 @@ func (s *sources) releaseOrRequeue(job thumbJob) {
 	}
 }
 
-// popStripDiskJobLocked pops the first queued sourceStrip job that has not yet
-// been checked against local disk cache during the current heroBusy+scrubbing
-// sweep. Caller holds s.mu.
-func (s *sources) popStripDiskJobLocked() (thumbJob, bool) {
+// popDiskJobLocked pops the first queued thumbnail job that has not yet been
+// checked against the local SSD disk cache during the current heroBusy period.
+// Caller holds s.mu.
+func (s *sources) popDiskJobLocked() (thumbJob, bool) {
 	for i, job := range s.fastQueue {
-		if job.key.kind != sourceStrip || s.diskTried[job.key] {
+		if (job.key.kind != sourceStrip && job.key.kind != sourceGrid) || s.diskTried[job.key] {
 			continue
 		}
 		s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
@@ -621,7 +605,7 @@ func (s *sources) popStripDiskJobLocked() (thumbJob, bool) {
 		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
 			j := job
 			s.cx.Post(func() { s.releaseOrRequeue(j) })
-			return s.popStripDiskJobLocked()
+			return s.popDiskJobLocked()
 		}
 		s.diskTried[job.key] = true
 		return job, true
