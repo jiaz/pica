@@ -258,6 +258,7 @@ func resetAllPerfHooks(t *testing.T) {
 		onViewerCreated = nil
 		onListRef = nil
 		onGridScroll = nil
+		onGridListMount = nil
 		launchPath = ""
 	})
 }

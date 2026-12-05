@@ -20,4 +20,5 @@ var (
 	onViewerCreated    func(v *viewer)
 	onListRef          func(kind sourceKind, ref *core.Ref)
 	onGridScroll       func(offset core.Points)
+	onGridListMount    func(cols int)
 )

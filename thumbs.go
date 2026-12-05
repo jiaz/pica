@@ -32,6 +32,11 @@ const (
 	// grid scrolling on keyboard navigation.
 	gridAnimateMinGap     = 180 * time.Millisecond
 	gridAnimateMaxRowStep = 2
+	// gridResizeSettleDelay is how long window width changes must pause before
+	// remounting the grid's List at a new column count. While actively resizing,
+	// cells remain in the mounted List and scale smoothly across the row; once
+	// resizing settles, the List transitions to the final column count.
+	gridResizeSettleDelay = 100 * time.Millisecond
 )
 
 func shouldAnimateStripScroll(sameFolder bool, dt time.Duration, delta int) bool {
@@ -156,6 +161,23 @@ func (m gridMetrics) topIndex(scrollY core.Points) int {
 	return min(row*m.cols, m.count-1)
 }
 
+// topIndexFromListPosition converts a List's live viewport-start position into
+// the first photo index of the row aligned with the grid's top safe edge
+// (scrollY + padTop). Using ListPosition avoids cumulative drift when rows
+// above the viewport still hold pre-resize measured heights during live drag.
+func (m gridMetrics) topIndexFromListPosition(pos core.ListPosition) int {
+	if m.cols <= 0 || m.count <= 0 {
+		return 0
+	}
+	baseRow := min(max(pos.Index, 0), m.count-1) / m.cols
+	stride := m.rowHeight + m.gap
+	if stride <= 0 {
+		return min(baseRow*m.cols, m.count-1)
+	}
+	extraRows := int(max(pos.Offset+m.padTop, 0) / stride)
+	return min((baseRow+extraRows)*m.cols, m.count-1)
+}
+
 // offsetForTopIndex maps a previously visible top photo index into this layout.
 func (m gridMetrics) offsetForTopIndex(idx int) core.Points {
 	if m.cols <= 0 || m.count <= 0 {
@@ -262,7 +284,7 @@ func gridVisiblePathsFor(f *folder.Folder, m gridMetrics, scrollY core.Points) [
 // and cancelling queued work when the cell recycles or unmounts.
 func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Points, kind sourceKind) core.Node {
 	if kind == sourceGrid {
-		return v.gridThumbnail(cx, index, side)
+		return v.gridThumbnail(cx, index)
 	}
 	path := func() string {
 		f := v.folder.Get()
@@ -319,7 +341,11 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 // steadily while the crisp 512px image decodes hidden in an overlay and
 // switches visible in one frame once loaded. When 512px arrives directly
 // (disk cache hit, MPF preview, or RAW), only the base image is ever used.
-func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() core.Points) core.Node {
+//
+// Sizing uses Width: 100% + AspectRatio: 1 so every cell adapts smoothly to
+// core.List's column width during live window resize in a single layout pass
+// with zero per-cell reactive StyleFunc updates.
+func (v *viewer) gridThumbnail(cx *core.Scope, index func() int) core.Node {
 	path := func() string {
 		f := v.folder.Get()
 		if f == nil || index() >= f.Len() {
@@ -330,6 +356,7 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() cor
 	var watched sourceKey
 	var lockedPath string
 	var lockedPreview core.ImageSource
+	hasOverlay := core.NewSignal(cx, false)
 	sharpPath := core.NewSignal(cx, "")
 	cx.Cleanup(func() {
 		if watched.path != "" {
@@ -354,88 +381,93 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int, side func() cor
 		if p != lockedPath {
 			lockedPath = p
 			lockedPreview = core.ImageSource{}
+			hasOverlay.Set(false)
 		}
 	}
-	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:        core.Pt(side()),
-				Height:       core.Pt(side()),
-				CornerRadius: 4,
-				Overflow:     core.Hidden,
-				Background:   ui.ColorsOf(v.cx).Surface(),
-			}
-		},
-		Children: []core.Node{
-			core.Image{
-				SourceFunc: func() core.ImageSource {
-					p := path()
-					syncWatch(p)
-					preview, final := v.src.gridSources(p)
-					if !lockedPreview.Empty() {
-						// Keep the base layer locked to the preview so NSGo
-						// never clears the cell to blank while 512px decodes.
-						return lockedPreview
-					}
-					if !final.Empty() {
-						return final
-					}
-					if !preview.Empty() {
-						lockedPreview = preview
-						return preview
-					}
-					return core.ImageSource{}
-				},
-				ResizeMode:   core.Cover,
-				FadeDuration: 150 * time.Millisecond,
-				OnLoad: func(core.Size) {
-					if onThumbLoad != nil {
-						if p := path(); p != "" {
-							onThumbLoad(sourceGrid, p, lockedPreview.Empty())
-						}
-					}
-				},
-				LabelFunc: func() string { return validUTF8(filepath.Base(path())) },
-				StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pt(side()), Height: core.Pt(side())}
-				},
-			},
-			core.Image{
-				ElementsHidden: true,
-				SourceFunc: func() core.ImageSource {
-					p := path()
-					syncWatch(p)
-					_, final := v.src.gridSources(p)
-					if lockedPreview.Empty() || final.Empty() {
-						return core.ImageSource{}
-					}
+	return core.Group{
+		core.Image{
+			SourceFunc: func() core.ImageSource {
+				p := path()
+				syncWatch(p)
+				preview, final := v.src.gridSources(p)
+				if !lockedPreview.Empty() {
+					// Keep the base layer locked to the preview so NSGo
+					// never clears the cell to blank while 512px decodes.
+					return lockedPreview
+				}
+				if !final.Empty() {
 					return final
-				},
-				ResizeMode:   core.Cover,
-				FadeDuration: time.Nanosecond,
-				OnLoad: func(core.Size) {
+				}
+				if !preview.Empty() {
+					lockedPreview = preview
+					hasOverlay.Set(true)
+					return preview
+				}
+				return core.ImageSource{}
+			},
+			ResizeMode:   core.Cover,
+			FadeDuration: 150 * time.Millisecond,
+			OnLoad: func(core.Size) {
+				if onThumbLoad != nil {
 					if p := path(); p != "" {
-						sharpPath.Set(p)
-						if onThumbLoad != nil {
-							onThumbLoad(sourceGrid, p, true)
+						onThumbLoad(sourceGrid, p, lockedPreview.Empty())
+					}
+				}
+			},
+			LabelFunc: func() string { return validUTF8(filepath.Base(path())) },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Width:        core.Pct(100),
+					AspectRatio:  1,
+					CornerRadius: 4,
+					Background:   ui.ColorsOf(v.cx).Surface(),
+				}
+			},
+		},
+		// Only mount the sharpening overlay when a fast 160px preview arrived
+		// first; warm cache hits, MPF previews, and RAWs render directly in
+		// the base image without paying for extra native views per cell.
+		core.Show{
+			When: hasOverlay.Get,
+			Then: func(*core.Scope) core.Node {
+				return core.Image{
+					ElementsHidden: true,
+					SourceFunc: func() core.ImageSource {
+						p := path()
+						syncWatch(p)
+						_, final := v.src.gridSources(p)
+						if lockedPreview.Empty() || final.Empty() {
+							return core.ImageSource{}
 						}
-					}
-				},
-				StyleFunc: func() core.Style {
-					p := path()
-					op := core.Alpha(0)
-					if p != "" && sharpPath.Get() == p && !lockedPreview.Empty() {
-						op = core.Alpha(1)
-					}
-					return core.Style{
-						Position: core.Absolute,
-						Top:      core.Pt(0),
-						Left:     core.Pt(0),
-						Width:    core.Pt(side()),
-						Height:   core.Pt(side()),
-						Opacity:  op,
-					}
-				},
+						return final
+					},
+					ResizeMode:   core.Cover,
+					FadeDuration: time.Nanosecond,
+					OnLoad: func(core.Size) {
+						if p := path(); p != "" {
+							sharpPath.Set(p)
+							if onThumbLoad != nil {
+								onThumbLoad(sourceGrid, p, true)
+							}
+						}
+					},
+					StyleFunc: func() core.Style {
+						p := path()
+						op := core.Alpha(0)
+						if p != "" && sharpPath.Get() == p && !lockedPreview.Empty() {
+							op = core.Alpha(1)
+						}
+						return core.Style{
+							Position:     core.Absolute,
+							Top:          core.Pt(2),
+							Right:        core.Pt(2),
+							Bottom:       core.Pt(2),
+							Left:         core.Pt(2),
+							CornerRadius: 4,
+							Opacity:      op,
+						}
+					},
+				}
 			},
 		},
 	}
@@ -553,6 +585,15 @@ func columns(width float64) int {
 	return max(1, int((width-gridGap)/(gridThumb+gridGap)))
 }
 
+// gridCellSide returns the thumbnail square side inside a cell ring for a grid
+// of width points split into cols columns.
+func gridCellSide(width float64, cols int) core.Points {
+	if cols <= 0 {
+		return gridThumb
+	}
+	return max(core.Points((width-gridGap)/float64(cols)-gridGap-gridRing), 1)
+}
+
 // grid is the folder as a grid of thumbnails over the photo, which stays
 // decoded under it. Arrows move the selection, which is the current photo:
 // left and right through the folder as with the photo, up and down by a
@@ -565,13 +606,15 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 	if onListRef != nil {
 		onListRef(sourceGrid, list)
 	}
-	window := core.NewSignal(cx, v.gridWidth)
-	height := core.NewSignal(cx, v.gridHeight)
-	cols := core.NewMemo(cx, func() int { return columns(window.Get()) })
-	// A cell's thumbnail fills its share of the row, inside its ring.
-	side := core.NewMemo(cx, func() core.Points {
-		return core.Points((window.Get()-gridGap)/float64(cols.Get()) - gridGap - gridRing)
-	})
+	initialCols := 0
+	if v.gridWidth > 0 && v.gridHeight > 0 {
+		initialCols = columns(v.gridWidth)
+	}
+	// activeCols is the column count currently mounted in core.List. Because
+	// core.List.NumColumns is static in NSGo, changing activeCols remounts the
+	// list; during live window resize we keep activeCols stable while cells
+	// adapt their square size in place, then transition once width settles.
+	activeCols := core.NewSignal(cx, initialCols)
 	gridTopPad := func() core.Points {
 		if core.Untracked(cx, func() bool { return v.usesWindowsTitleBar(cx) }) {
 			return gridGap
@@ -579,9 +622,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		return 64
 	}
 	metricsFor := func(c int) gridMetrics {
-		w := window.GetUntracked()
-		h := height.GetUntracked()
-		s := core.Points((w-gridGap)/float64(c) - gridGap - gridRing)
+		s := gridCellSide(v.gridWidth, c)
 		return gridMetrics{
 			cols:      c,
 			count:     v.photoCountUntracked(),
@@ -589,20 +630,58 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			gap:       gridGap,
 			padTop:    gridTopPad(),
 			padBottom: gridGap,
-			viewport:  core.Points(h),
+			viewport:  core.Points(v.gridHeight),
 		}
 	}
 
 	var listCols int
+	var listDir string
+	var listGen uint64
 	var scrollY core.Points
 	var animFrom core.Points
 	var animating bool
 	var skipReveal bool
 	var pendingRevealOnLayout bool
 	var initialized bool
+	var hasLaidOut bool
 	var lastDir string
 	var lastIndex int
 	var lastNav time.Time
+	var resizeSettleStop func() bool
+
+	cancelResizeSettle := func() {
+		if resizeSettleStop != nil {
+			resizeSettleStop()
+			resizeSettleStop = nil
+		}
+	}
+	cx.Cleanup(cancelResizeSettle)
+
+	topIndexFor := func(m gridMetrics, y core.Points) int {
+		if pos, ok := list.ListPosition(); ok && listCols == m.cols {
+			// Guard against reading ListPosition before a newly mounted List
+			// has applied its initial ContentOffset.
+			if y <= 0.5 || pos.Index > 0 || pos.Offset > -m.padTop+0.5 {
+				return m.topIndexFromListPosition(pos)
+			}
+		}
+		return m.topIndex(y)
+	}
+
+	saveScrollState := func(cols int, dir string) {
+		if cols <= 0 {
+			return
+		}
+		curM := metricsFor(cols)
+		v.gridScroll = gridScrollState{
+			dir:      dir,
+			cols:     cols,
+			offset:   curM.clamp(scrollY),
+			topIndex: topIndexFor(curM, scrollY),
+			index:    v.index.GetUntracked(),
+			valid:    true,
+		}
+	}
 
 	cx.Effect(func() {
 		f := v.folder.Get()
@@ -657,7 +736,11 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 	})
 	moveRow := func(rowDelta int) func() {
 		return func() {
-			if next, ok := gridVerticalTarget(v.index.GetUntracked(), cols.Get(), v.photoCountUntracked(), rowDelta); ok {
+			c := activeCols.GetUntracked()
+			if c <= 0 {
+				c = columns(v.gridWidth)
+			}
+			if next, ok := gridVerticalTarget(v.index.GetUntracked(), c, v.photoCountUntracked(), rowDelta); ok {
 				v.goTo(next)
 			}
 		}
@@ -683,13 +766,32 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			if w <= 0 || h <= 0 {
 				return
 			}
-			prevH := height.GetUntracked()
+			prevW, prevH := v.gridWidth, v.gridHeight
 			v.gridWidth, v.gridHeight = w, h
-			v.cx.Batch(func() {
-				window.Set(w)
-				height.Set(h)
-			})
-			if pendingRevealOnLayout && h != prevH && listCols > 0 && columns(w) == listCols {
+
+			targetCols := columns(w)
+			curCols := activeCols.GetUntracked()
+			if !hasLaidOut {
+				hasLaidOut = true
+				if curCols != targetCols {
+					cancelResizeSettle()
+					activeCols.Set(targetCols)
+				}
+			} else if w != prevW {
+				if targetCols == curCols {
+					cancelResizeSettle()
+				} else {
+					cancelResizeSettle()
+					resizeSettleStop = cx.AfterFunc(gridResizeSettleDelay, func() {
+						resizeSettleStop = nil
+						if next := columns(v.gridWidth); next != activeCols.GetUntracked() {
+							activeCols.Set(next)
+						}
+					})
+				}
+			}
+
+			if pendingRevealOnLayout && h != prevH && listCols > 0 && activeCols.GetUntracked() == listCols {
 				pendingRevealOnLayout = false
 				m := metricsFor(listCols)
 				if target, ok := m.revealOffset(scrollY, v.index.GetUntracked()); ok {
@@ -704,25 +806,33 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 				Background: ui.ColorsOf(cx).Background()}
 		},
 		Children: []core.Node{
-			// Rebuild the list when the column count or active folder changes
-			// so switching folders starts cleanly at scroll offset 0 and runs
-			// cleanup on every cell of the previous folder. Wait until the
-			// grid has a layout size so the first mount uses the real column
+			// Rebuild the list when the settled column count or active folder
+			// changes so switching folders starts cleanly at scroll offset 0
+			// and runs cleanup on every cell of the previous folder. Wait until
+			// the grid has a layout size so the first mount uses the real column
 			// count and initial scroll offset without a throwaway 1-column pass.
 			core.Each(
 				func() []gridListKey {
-					if window.Get() <= 0 || height.Get() <= 0 {
+					c := activeCols.Get()
+					if c <= 0 {
 						return nil
 					}
 					dir := ""
 					if f := v.folder.Get(); f != nil {
 						dir = f.Dir
 					}
-					return []gridListKey{{cols: cols.Get(), dir: dir, cacheGen: v.cacheGen.Get()}}
+					return []gridListKey{{cols: c, dir: dir, cacheGen: v.cacheGen.Get()}}
 				},
 				func(k gridListKey) gridListKey { return k },
 				func(cx *core.Scope, k func() gridListKey, _ func() int) core.Node {
 					key := core.Untracked(cx, k)
+					// core.Each mounts the replacement key before disposing the
+					// previous one; snapshot the still-live list's scroll state
+					// here so column transitions (and cache refreshes) preserve
+					// the current viewport anchor and selection.
+					if listCols > 0 && listDir == key.dir {
+						saveScrollState(listCols, listDir)
+					}
 					m := metricsFor(key.cols)
 					curIdx := v.index.GetUntracked()
 					startY := m.initialOffset(curIdx)
@@ -739,7 +849,13 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 							needsRevealOnResize = false
 						}
 					}
+					listGen++
+					myGen := listGen
 					listCols = key.cols
+					listDir = key.dir
+					if onGridListMount != nil {
+						onGridListMount(key.cols)
+					}
 					scrollY = startY
 					if onGridScroll != nil {
 						onGridScroll(scrollY)
@@ -756,14 +872,13 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					})
 					cx.Cleanup(func() {
 						v.src.clearGridVisible(visGen)
-						curM := metricsFor(key.cols)
-						v.gridScroll = gridScrollState{
-							dir:      key.dir,
-							cols:     key.cols,
-							offset:   curM.clamp(scrollY),
-							topIndex: curM.topIndex(scrollY),
-							index:    v.index.GetUntracked(),
-							valid:    true,
+						// Only save scroll state on actual grid teardown; if a
+						// newer key already replaced us, it already snapshotted
+						// our scroll state before mounting.
+						if myGen == listGen {
+							saveScrollState(key.cols, key.dir)
+							listCols = 0
+							listDir = ""
 						}
 					})
 					return core.List{
@@ -838,7 +953,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 									}
 								},
 								StyleFunc: func() core.Style { return v.selectedRing(r.Index) },
-								Children:  []core.Node{v.thumbnail(cx, r.Index, side.Get, sourceGrid)},
+								Children:  []core.Node{v.thumbnail(cx, r.Index, nil, sourceGrid)},
 							}
 						},
 					}
