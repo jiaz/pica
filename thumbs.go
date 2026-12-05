@@ -207,6 +207,56 @@ func (m gridMetrics) revealOffset(currentY core.Points, index int) (target core.
 	return cur, false
 }
 
+// visibleRange returns the inclusive photo index range whose rows overlap the
+// visible viewport [scrollY, scrollY+viewport).
+func (m gridMetrics) visibleRange(scrollY core.Points) (first, last int, ok bool) {
+	if m.cols <= 0 || m.count <= 0 || m.viewport <= 0 {
+		return 0, 0, false
+	}
+	stride := m.rowHeight + m.gap
+	if stride <= 0 {
+		return 0, 0, false
+	}
+	totalRows := m.rows()
+	viewTop := scrollY
+	viewBottom := scrollY + m.viewport
+	firstRow, lastRow := -1, -1
+	for r := range totalRows {
+		rowTop := m.padTop + core.Points(r)*stride
+		rowBottom := rowTop + m.rowHeight
+		if rowBottom <= viewTop {
+			continue
+		}
+		if rowTop >= viewBottom {
+			break
+		}
+		if firstRow < 0 {
+			firstRow = r
+		}
+		lastRow = r
+	}
+	if firstRow < 0 {
+		return 0, 0, false
+	}
+	return firstRow * m.cols, min((lastRow+1)*m.cols-1, m.count-1), true
+}
+
+func gridVisiblePathsFor(f *folder.Folder, m gridMetrics, scrollY core.Points) []string {
+	if f == nil || f.Len() == 0 {
+		return nil
+	}
+	first, last, ok := m.visibleRange(scrollY)
+	if !ok {
+		return nil
+	}
+	last = min(last, f.Len()-1)
+	paths := make([]string, 0, last-first+1)
+	for i := first; i <= last; i++ {
+		paths = append(paths, f.Path(i))
+	}
+	return paths
+}
+
 // thumbnail is the picture of the folder's photo at index, cropped to a
 // square of side points, using a fast disk-cached thumbnail when available
 // and cancelling queued work when the cell recycles or unmounts.
@@ -696,7 +746,16 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					}
 					animating = false
 					pendingRevealOnLayout = needsRevealOnResize
+					visGen := v.src.beginGridVisible(gridVisiblePathsFor(v.folder.GetUntracked(), m, startY))
+					cx.Effect(func() {
+						f := v.folder.Get()
+						if f == nil || f.Dir != key.dir {
+							return
+						}
+						v.src.refreshGridVisible(visGen, gridVisiblePathsFor(f, metricsFor(key.cols), scrollY))
+					})
 					cx.Cleanup(func() {
+						v.src.clearGridVisible(visGen)
 						curM := metricsFor(key.cols)
 						v.gridScroll = gridScrollState{
 							dir:      key.dir,
@@ -717,10 +776,20 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 						Gap:           gridGap,
 						ColumnGap:     gridGap,
 						ContentOffset: core.Point{Y: startY},
+						OnViewableItemsChange: func(vi core.ViewableItems) {
+							paths := make([]string, 0, len(vi.Viewable))
+							for _, tok := range vi.Viewable {
+								if p, ok := tok.Key.(string); ok && p != "" {
+									paths = append(paths, p)
+								}
+							}
+							v.src.setGridVisible(visGen, paths)
+						},
 						OnScroll: func(e core.ScrollEvent) {
 							if e.Stale {
 								return
 							}
+							prevY := scrollY
 							if animating {
 								lo, hi := min(animFrom, scrollY)-1, max(animFrom, scrollY)+1
 								if absPoints(e.Offset.Y-scrollY) <= 1 || e.Offset.Y < lo || e.Offset.Y > hi {
@@ -730,6 +799,9 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 							} else {
 								scrollY = e.Offset.Y
 							}
+							if absPoints(scrollY-prevY) > 0.5 {
+								v.src.noteGridScroll(visGen)
+							}
 							if onGridScroll != nil {
 								onGridScroll(scrollY)
 							}
@@ -737,6 +809,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 						OnScrollDragStart: func(e core.ScrollEvent) {
 							animating = false
 							scrollY = e.Offset.Y
+							v.src.noteGridScroll(visGen)
 						},
 						OnScrollEnd: func(e core.ScrollEvent) {
 							animating = false

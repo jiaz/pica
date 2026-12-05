@@ -426,3 +426,195 @@ func TestSourcesPersistsRAWFullPreviewToDiskCache(t *testing.T) {
 		return okStrip && okGrid
 	})
 }
+
+func TestSourcesGridFastQueuePrioritizesVisibleFIFOAndOffscreenLIFO(t *testing.T) {
+	var s *sources
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.setHeroBusy(true)
+		off1 := sourceKey{"/tmp/off1.jpg", sourceGrid}
+		off2 := sourceKey{"/tmp/off2.jpg", sourceGrid}
+		vis1 := sourceKey{"/tmp/vis1.jpg", sourceGrid}
+		vis2 := sourceKey{"/tmp/vis2.jpg", sourceGrid}
+		strip := sourceKey{"/tmp/strip.jpg", sourceStrip}
+		for _, k := range []sourceKey{off1, off2, vis1, vis2, strip} {
+			s.watch(k)
+		}
+		s.beginGridVisible([]string{vis1.path, vis2.path})
+		for _, k := range []sourceKey{off1, off2, vis1, vis2, strip} {
+			s.enqueueJob(thumbJob{key: k})
+		}
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var gotHigh []string
+		for {
+			job, ok := s.popFastJobLocked(true)
+			if !ok {
+				break
+			}
+			gotHigh = append(gotHigh, job.key.path)
+		}
+		wantHigh := []string{vis1.path, vis2.path, strip.path}
+		if fmt.Sprint(gotHigh) != fmt.Sprint(wantHigh) {
+			t.Fatalf("high-priority pop order = %v, want %v", gotHigh, wantHigh)
+		}
+
+		var gotOff []string
+		for {
+			job, ok := s.popFastJobLocked(false)
+			if !ok {
+				break
+			}
+			gotOff = append(gotOff, job.key.path)
+		}
+		// Offscreen Grid overscan pops LIFO so freshly mounted leading overscan
+		// beats stale trailing overscan behind the scroll direction.
+		wantOff := []string{off2.path, off1.path}
+		if fmt.Sprint(gotOff) != fmt.Sprint(wantOff) {
+			t.Fatalf("offscreen pop order = %v, want %v", gotOff, wantOff)
+		}
+		return core.View{}
+	})
+}
+
+func TestSourcesGridSkipsOffscreenUpgradesAndUpgradesWhenVisible(t *testing.T) {
+	dir := t.TempDir()
+	jpgBytes := makeJPEGWithExifThumb(t)
+	visPath := filepath.Join(dir, "vis.jpg")
+	offPath := filepath.Join(dir, "off.jpg")
+	if err := os.WriteFile(visPath, jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(offPath, jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kVis := sourceKey{visPath, sourceGrid}
+	kOff := sourceKey{offPath, sourceGrid}
+	var s *sources
+	var visGen uint64
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = thumbcache.New(filepath.Join(dir, "cache"), thumbcache.DefaultMaxBytes)
+		s.upgradeDelay = 40 * time.Millisecond
+		s.scrollUpgradeDelay = 120 * time.Millisecond
+		s.setHeroBusy(true)
+		visGen = s.beginGridVisible([]string{visPath})
+		s.watch(kVis)
+		s.watch(kOff)
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				vp, vf := s.gridSources(visPath)
+				op, of := s.gridSources(offPath)
+				return fmt.Sprintf("vis=%v/%v off=%v/%v", !vp.Empty(), !vf.Empty(), !op.Empty(), !of.Empty())
+			},
+		}
+	})
+
+	s.setHeroBusy(false)
+
+	// Visible cell upgrades to 512px final; offscreen cell gets its fast preview
+	// after visible work completes, but must NOT upgrade while offscreen.
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "vis=false/true off=true/false"
+	})
+	time.Sleep(180 * time.Millisecond)
+	app.Settle()
+	if got := app.Find("id:state").Text; got != "vis=false/true off=true/false" {
+		t.Fatalf("offscreen cell upgraded while not visible: %q", got)
+	}
+
+	// Scrolling offPath into the visible viewport triggers its 512px upgrade
+	// once scrollUpgradeDelay settles.
+	s.setGridVisible(visGen, []string{offPath})
+	scrolledAt := time.Now()
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Find("id:state").Text == "vis=false/true off=false/true"
+	})
+	if waited := time.Since(scrolledAt); waited < 70*time.Millisecond {
+		t.Fatalf("upgrade ran too soon after scroll (%v, want >= 70ms for 120ms scroll settle)", waited)
+	}
+}
+
+func TestSourcesUpgradeCapPreservesFastWorkersDuringActiveUpgrades(t *testing.T) {
+	var s *sources
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.setHeroBusy(true)
+		s.maxUpgradeWorkers = 2
+		s.upgradeDelay = 0
+		s.scrollUpgradeDelay = 0
+
+		u1 := sourceKey{"/tmp/u1.jpg", sourceGrid}
+		u2 := sourceKey{"/tmp/u2.jpg", sourceGrid}
+		u3 := sourceKey{"/tmp/u3.jpg", sourceGrid}
+		fast := sourceKey{"/tmp/new.jpg", sourceGrid}
+		for _, k := range []sourceKey{u1, u2, u3, fast} {
+			s.watch(k)
+		}
+		s.beginGridVisible([]string{u1.path, u2.path, u3.path, fast.path})
+		for _, k := range []sourceKey{u1, u2, u3} {
+			s.enqueueJob(thumbJob{key: k, upgrade: true})
+		}
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		// Simulate maxUpgradeWorkers upgrades already in flight.
+		s.upgradeInFlight = s.upgradeWorkerCapLocked()
+		if s.upgradeInFlight != 2 {
+			t.Fatalf("upgradeWorkerCapLocked() = %d, want 2", s.upgradeInFlight)
+		}
+		// Newly visible fast-pass job must still pop immediately even when
+		// upgrades are at their concurrency cap.
+		s.fastQueue = append(s.fastQueue, thumbJob{key: fast})
+		s.queued[thumbJob{key: fast}] = true
+		job, ok := s.popFastJobLocked(true)
+		if !ok || job.key != fast {
+			t.Fatalf("popFastJobLocked(true) = (%v, %v), want %v", job, ok, fast)
+		}
+		return core.View{}
+	})
+}
+
+func TestSourcesOffscreenFastEnqueueDoesNotDeferVisibleUpgrades(t *testing.T) {
+	var s *sources
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.setHeroBusy(true)
+		s.upgradeDelay = 500 * time.Millisecond
+
+		vis := sourceKey{"/tmp/vis.jpg", sourceGrid}
+		off := sourceKey{"/tmp/off.jpg", sourceGrid}
+		s.watch(vis)
+		s.watch(off)
+		s.beginGridVisible([]string{vis.path})
+
+		// Pretend visible upgrades are already past their delay.
+		s.mu.Lock()
+		past := time.Now().Add(-time.Second)
+		s.upgradeAfter = past
+		s.mu.Unlock()
+
+		// Enqueuing an offscreen overscan fast job must NOT push upgradeAfter forward.
+		s.enqueueJob(thumbJob{key: off})
+		s.mu.Lock()
+		afterOff := s.upgradeAfter
+		s.mu.Unlock()
+		if !afterOff.Equal(past) {
+			t.Fatalf("offscreen fast enqueue deferred upgradeAfter from %v to %v", past, afterOff)
+		}
+
+		// Enqueuing a visible fast job MUST defer upgradeAfter.
+		s.enqueueJob(thumbJob{key: vis})
+		s.mu.Lock()
+		afterVis := s.upgradeAfter
+		s.mu.Unlock()
+		if !afterVis.After(past) {
+			t.Fatalf("visible fast enqueue did not defer upgradeAfter (%v <= %v)", afterVis, past)
+		}
+		return core.View{}
+	})
+}
