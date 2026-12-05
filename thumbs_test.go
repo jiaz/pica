@@ -492,3 +492,193 @@ func TestGridMetricsVisibleRange(t *testing.T) {
 		t.Fatalf("empty visibleRange(0) returned ok=true, want false")
 	}
 }
+
+func TestGridCellSideAndTopIndexFromListPosition(t *testing.T) {
+	if got := gridCellSide(760, 4); absPoints(got-174.5) > 0.01 {
+		t.Fatalf("gridCellSide(760, 4) = %v, want 174.5", got)
+	}
+	// Very narrow temporary width during live shrink must stay >= 1pt.
+	if got := gridCellSide(80, 8); got < 1 {
+		t.Fatalf("gridCellSide(80, 8) = %v, want >= 1", got)
+	}
+	if got := gridCellSide(760, 0); got != gridThumb {
+		t.Fatalf("gridCellSide(760, 0) = %v, want %v", got, gridThumb)
+	}
+
+	m := gridMetrics{
+		cols:      4,
+		count:     40,
+		rowHeight: 182.5,
+		gap:       6,
+		padTop:    64,
+		padBottom: 6,
+		viewport:  500,
+	}
+	cases := []struct {
+		name string
+		pos  core.ListPosition
+		want int
+	}{
+		{"top of list", core.ListPosition{Index: 0, Offset: -64}, 0},
+		{"partially inside top pad", core.ListPosition{Index: 0, Offset: -20}, 0},
+		{"start of row 0", core.ListPosition{Index: 0, Offset: 0}, 0},
+		{"safe edge reaches row 1", core.ListPosition{Index: 0, Offset: 124.5}, 4},
+		{"mid row 1", core.ListPosition{Index: 4, Offset: 47.5}, 4},
+		{"deep row after resize", core.ListPosition{Index: 24, Offset: 10}, 24},
+		{"clamped to last item", core.ListPosition{Index: 36, Offset: 500}, 39},
+	}
+	for _, c := range cases {
+		if got := m.topIndexFromListPosition(c.pos); got != c.want {
+			t.Errorf("%s: topIndexFromListPosition(%+v) = %d, want %d", c.name, c.pos, got, c.want)
+		}
+	}
+}
+
+func TestGridLiveResizeKeepsColumnsDuringDragAndSettlesWithScrollAndSelection(t *testing.T) {
+	var mountedCols []int
+	onGridListMount = func(cols int) {
+		mountedCols = append(mountedCols, cols)
+	}
+	t.Cleanup(func() { onGridListMount = nil })
+
+	absY := func(app *nsgotest.App, sel string) core.Points {
+		t.Helper()
+		v := app.Find(sel)
+		y := v.Frame.Origin.Y
+		for p := v.Parent; p != nil; p = p.Parent {
+			y += p.Frame.Origin.Y
+		}
+		return y
+	}
+
+	// 760×500 fits 4 columns; 24 photos (a.png..x.png) make 6 rows.
+	app := folderOf(t, 24, 760, 500)
+	app.Key("g")
+	app.WaitFor("id:grid-list", time.Second)
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+
+	if len(mountedCols) != 1 || mountedCols[0] != 4 {
+		t.Fatalf("initial grid mounts = %v, want [4]", mountedCols)
+	}
+	aFrame0 := app.Find("id:grid >> label:a.png").Frame
+	if absPoints(aFrame0.Size.Width-aFrame0.Size.Height) > 1 {
+		t.Fatalf("initial cell not square: %+v", aFrame0.Size)
+	}
+	aY0, dY0, eY0 := absY(app, "id:grid >> label:a.png"), absY(app, "id:grid >> label:d.png"), absY(app, "id:grid >> label:e.png")
+	if absPoints(aY0-dY0) > 1 || eY0 <= aY0+10 {
+		t.Fatalf("expected 4 columns initially: aY=%v dY=%v eY=%v", aY0, dY0, eY0)
+	}
+
+	// Scroll down into the middle of the grid (row 3 -> topIndex 12, m.png)
+	// and select n.png (index 13) in place.
+	const wantY core.Points = 600
+	app.ScrollTo("id:grid-list", core.Point{Y: wantY})
+	app.WaitFor("id:grid >> label:n.png", time.Second)
+	app.Press("id:grid >> label:n.png")
+	app.Settle()
+
+	nBefore := app.Find("id:grid >> label:n.png").Frame
+
+	// Sweep width across multiple column breakpoints (4 -> 5 -> 6 -> 7) faster
+	// than gridResizeSettleDelay so the grid must NOT remount mid-drag.
+	for _, w := range []core.Points{940, 1120, 1360} {
+		app.Resize(w, 500)
+		app.Advance(30 * time.Millisecond)
+	}
+	if len(mountedCols) != 1 {
+		t.Fatalf("grid remounted mid-drag: mounts = %v, want single initial mount [4]", mountedCols)
+	}
+
+	// While still mid-drag at 1360pt, cells keep 4 columns and grow smoothly
+	// in width and height (square).
+	nMid := app.Find("id:grid >> label:n.png").Frame
+	if nMid.Size.Width <= nBefore.Size.Width+80 {
+		t.Fatalf("cell width did not adapt during live drag: before=%v mid=%v", nBefore.Size.Width, nMid.Size.Width)
+	}
+	if absPoints(nMid.Size.Width-nMid.Size.Height) > 1 {
+		t.Fatalf("cell not square during live drag: %+v", nMid.Size)
+	}
+	mYMid, nYMid, qYMid := absY(app, "id:grid >> label:m.png"), absY(app, "id:grid >> label:n.png"), absY(app, "id:grid >> label:q.png")
+	if absPoints(mYMid-nYMid) > 1 || qYMid <= mYMid+10 {
+		t.Fatalf("column count changed before settle: mY=%v nY=%v qY=%v", mYMid, nYMid, qYMid)
+	}
+
+	// After resizing settles, the grid transitions once to 7 columns while
+	// preserving both scroll position (anchored at topIndex 12 -> row 1 of 7)
+	// and selection (n.png).
+	app.Advance(gridResizeSettleDelay + 50*time.Millisecond)
+	app.Settle()
+	if len(mountedCols) != 2 || mountedCols[1] != 7 {
+		t.Fatalf("settled grid mounts = %v, want [4 7]", mountedCols)
+	}
+	wantSettledM := gridMetrics{
+		cols:      7,
+		count:     24,
+		rowHeight: gridCellSide(1360, 7) + gridRing,
+		gap:       gridGap,
+		padTop:    64,
+		padBottom: gridGap,
+		viewport:  500,
+	}
+	wantSettledY := wantSettledM.offsetForTopIndex(12)
+	settledY := app.Find("id:grid-list").Offset.Y
+	if absPoints(settledY-wantSettledY) > 2 {
+		t.Fatalf("settled scroll offset = %v, want ~%v (anchored at topIndex 12)", settledY, wantSettledY)
+	}
+	nSettled := app.Find("id:grid >> label:n.png").Frame
+	if absPoints(nSettled.Size.Width-nSettled.Size.Height) > 1 {
+		t.Fatalf("settled cell not square: %+v", nSettled.Size)
+	}
+	if nSettled.Size.Width >= nMid.Size.Width-40 {
+		t.Fatalf("settled 7-col cell width %v should be smaller than live 4-col width %v", nSettled.Size.Width, nMid.Size.Width)
+	}
+
+	// Dragging across breakpoints and returning to the settled column count
+	// before settling cancels the pending remount (zero extra remounts).
+	for _, w := range []core.Points{940, 760, 1360} {
+		app.Resize(w, 500)
+		app.Advance(30 * time.Millisecond)
+	}
+	app.Advance(gridResizeSettleDelay + 50*time.Millisecond)
+	app.Settle()
+	if len(mountedCols) != 2 {
+		t.Fatalf("returning to same column count before settle remounted: mounts = %v, want [4 7]", mountedCols)
+	}
+
+	// Selection must remain on n.png across the resize and column transition.
+	app.Key("enter")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "n.png")
+}
+
+func TestGridProgressiveOverlayAlignsWithBaseImage(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless layout check for progressive grid overlay alignment")
+	}
+	dir := t.TempDir()
+	jpg := filepath.Join(dir, "photo.jpg")
+	if err := os.WriteFile(jpg, makeJPEGWithExifThumb(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(760, 500))
+	app.ImageSizes = map[string]core.Size{fileURL(jpg): {Width: 800, Height: 600}}
+	app.DropFiles("id:stage", fileURL(jpg))
+	shown(t, app, "photo.jpg")
+
+	app.Key("g")
+	app.WaitFor("id:grid >> label:photo.jpg", time.Second)
+	// Wait until the 160px EXIF preview arrives and mounts the sharpening overlay
+	// directly inside the selectedRing button beside the base image.
+	app.WaitUntil(2*time.Second, func() bool {
+		base := app.Query("id:grid >> label:photo.jpg")
+		return len(base) == 1 && base[0].Parent != nil && len(base[0].Parent.Children) == 2
+	})
+	base := app.Find("id:grid >> label:photo.jpg")
+	overlay := base.Parent.Children[1]
+	if absPoints(base.Frame.Origin.X-overlay.Frame.Origin.X) > 0.5 ||
+		absPoints(base.Frame.Origin.Y-overlay.Frame.Origin.Y) > 0.5 ||
+		absPoints(base.Frame.Size.Width-overlay.Frame.Size.Width) > 0.5 ||
+		absPoints(base.Frame.Size.Height-overlay.Frame.Size.Height) > 0.5 {
+		t.Fatalf("progressive overlay frame %+v does not match base image frame %+v", overlay.Frame, base.Frame)
+	}
+}
