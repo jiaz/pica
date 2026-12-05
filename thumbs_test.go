@@ -464,3 +464,31 @@ func TestScrubSettleKeepsThumbnailPlaceholderWithoutFlippingToOldPhoto(t *testin
 	shown(t, app, "f.arw")
 	app.WaitForGone("id:stage-placeholder", time.Second)
 }
+
+func TestGridMetricsVisibleRange(t *testing.T) {
+	m := gridMetrics{
+		cols:      4,
+		count:     40,
+		rowHeight: 180,
+		gap:       6,
+		padTop:    64,
+		padBottom: 6,
+		viewport:  500,
+	}
+	// At y=0: rows 0 (64..244), 1 (250..430), 2 (436..616) overlap [0, 500).
+	first, last, ok := m.visibleRange(0)
+	if !ok || first != 0 || last != 11 {
+		t.Fatalf("visibleRange(0) = (%d, %d, %v), want (0, 11, true)", first, last, ok)
+	}
+	// At y=440: row 1 ends at 430 (above 440); rows 2 (436..616), 3 (622..802), 4 (808..988) overlap [440, 940).
+	first, last, ok = m.visibleRange(440)
+	if !ok || first != 8 || last != 19 {
+		t.Fatalf("visibleRange(440) = (%d, %d, %v), want (8, 19, true)", first, last, ok)
+	}
+	// Empty folder returns ok=false.
+	empty := m
+	empty.count = 0
+	if _, _, ok := empty.visibleRange(0); ok {
+		t.Fatalf("empty visibleRange(0) returned ok=true, want false")
+	}
+}

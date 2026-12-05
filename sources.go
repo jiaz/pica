@@ -21,10 +21,20 @@ const previewBudget = 192 << 20
 // per-file SMB open/seek latency (~15-20 ms on NAS) without flooding the link.
 const thumbWorkers = 8
 
+// defaultMaxUpgradeWorkers caps concurrent heavy 512px Grid upgrades so
+// fast-pass workers stay immediately available for newly visible previews if
+// the user starts scrolling while upgrades are in flight.
+const defaultMaxUpgradeWorkers = 4
+
 // defaultUpgradeDelay is how long background 512px grid sharpening waits
-// after the last fast-pass thumbnail finishes so the entire visible grid
-// finishes loading before any cell upgrades.
-const defaultUpgradeDelay = 500 * time.Millisecond
+// after the last visible fast-pass thumbnail finishes so the visible grid
+// finishes loading its instant previews before any cell upgrades.
+const defaultUpgradeDelay = 100 * time.Millisecond
+
+// defaultScrollUpgradeDelay is how long 512px grid sharpening waits after
+// Grid viewport motion so active scrolling never launches heavy full-file
+// upgrades for cells that are about to scroll offscreen.
+const defaultScrollUpgradeDelay = 220 * time.Millisecond
 
 // sourceKind distinguishes the main stage image from filmstrip and grid
 // thumbnails so each surface uses the smallest suitable data path.
@@ -41,17 +51,26 @@ type thumbJob struct {
 	upgrade bool // low-priority pass upgrading a low-res grid preview to 512px
 }
 
+type thumbDispatch struct {
+	job      thumbJob
+	diskOnly bool
+	highPrio bool // counted in visibleFastInFlight
+}
+
 // sources resolves what each photo view displays: the file itself, a camera
 // RAW's embedded JPEG preview, or a fast disk-cached thumbnail for the
 // filmstrip and folder grid. Background thumbnail work runs on a bounded
-// FIFO worker pool (matching core.List's visible-viewport-first mounting),
-// yields to the currently loading hero photo, skips jobs whose views
-// scrolled away before starting, and delays low-priority grid sharpening
-// until all fast-pass jobs have settled.
+// worker pool that strictly prioritizes currently visible Grid cells and
+// filmstrip cells ahead of offscreen overscan cells, yields to the currently
+// loading hero photo, skips unwatched jobs without I/O, never runs 512px
+// upgrades for offscreen cells, and caps concurrent upgrades so fast-pass
+// capacity stays free when scrolling resumes.
 type sources struct {
-	cx           *core.Scope
-	thumbs       *thumbcache.Cache
-	upgradeDelay time.Duration
+	cx                 *core.Scope
+	thumbs             *thumbcache.Cache
+	upgradeDelay       time.Duration
+	scrollUpgradeDelay time.Duration
+	maxUpgradeWorkers  int
 
 	// Engine-goroutine state.
 	changed   *core.Signal[uint64]
@@ -64,20 +83,27 @@ type sources struct {
 	bytes     int
 
 	// Worker-pool coordination (shared between engine and workers).
-	mu           sync.Mutex
-	cond         *sync.Cond
-	activeDir    string
-	heroBusy     bool
-	openingBusy  bool
-	closed       bool
-	watched      map[sourceKey]int
-	queued       map[thumbJob]bool
-	diskTried    map[sourceKey]bool // keys already checked against local disk cache during heroBusy
-	fastQueue    []thumbJob         // FIFO: visible viewport binds before overscan
-	fastInFlight int                // fast-pass jobs currently running in workers
-	upgradeQueue []thumbJob         // FIFO: low-priority 512px upgrades after fastQueue settles
-	upgradeAfter time.Time
-	upgradeTimer *time.Timer
+	mu                  sync.Mutex
+	cond                *sync.Cond
+	activeDir           string
+	heroBusy            bool
+	openingBusy         bool
+	closed              bool
+	watched             map[sourceKey]int
+	queued              map[thumbJob]bool
+	diskTried           map[sourceKey]bool // keys already checked against local disk cache during heroBusy
+	gridVisGen          uint64
+	gridVisActive       bool
+	gridVisible         map[string]bool // photo paths currently overlapping the visible Grid viewport
+	fastQueue           []thumbJob      // visible/strip popped FIFO; offscreen Grid overscan popped LIFO
+	fastInFlight        int             // all fast-pass jobs currently running in workers
+	visibleFastInFlight int             // high-priority (visible Grid / strip) fast-pass jobs currently running
+	upgradeQueue        []thumbJob      // low-priority 512px upgrades; only currently visible Grid cells run
+	upgradeInFlight     int             // 512px upgrade jobs currently running in workers
+	upgradeAfter        time.Time
+	scrollSettleAfter   time.Time
+	upgradeTimer        *time.Timer
+	upgradeTimerAt      time.Time
 }
 
 type sourceKey struct {
@@ -91,18 +117,21 @@ var defaultThumbCache = thumbcache.Default
 
 func newSources(cx *core.Scope) *sources {
 	s := &sources{
-		cx:           cx,
-		thumbs:       defaultThumbCache(),
-		upgradeDelay: defaultUpgradeDelay,
-		changed:      core.NewSignal(cx, uint64(0)),
-		signals:      map[sourceKey]*core.Signal[uint64]{},
-		kept:         map[sourceKey]core.ImageSource{},
-		previews:     map[string]core.ImageSource{},
-		pending:      map[sourceKey]bool{},
-		persisted:    map[string]bool{},
-		watched:      map[sourceKey]int{},
-		queued:       map[thumbJob]bool{},
-		diskTried:    map[sourceKey]bool{},
+		cx:                 cx,
+		thumbs:             defaultThumbCache(),
+		upgradeDelay:       defaultUpgradeDelay,
+		scrollUpgradeDelay: defaultScrollUpgradeDelay,
+		maxUpgradeWorkers:  defaultMaxUpgradeWorkers,
+		changed:            core.NewSignal(cx, uint64(0)),
+		signals:            map[sourceKey]*core.Signal[uint64]{},
+		kept:               map[sourceKey]core.ImageSource{},
+		previews:           map[string]core.ImageSource{},
+		pending:            map[sourceKey]bool{},
+		persisted:          map[string]bool{},
+		watched:            map[sourceKey]int{},
+		queued:             map[thumbJob]bool{},
+		diskTried:          map[sourceKey]bool{},
+		gridVisible:        map[string]bool{},
 	}
 	s.cond = sync.NewCond(&s.mu)
 	for range thumbWorkers {
@@ -134,10 +163,9 @@ func (s *sources) close() {
 	s.fastQueue = nil
 	s.upgradeQueue = nil
 	s.queued = nil
-	if s.upgradeTimer != nil {
-		s.upgradeTimer.Stop()
-		s.upgradeTimer = nil
-	}
+	s.gridVisActive = false
+	clear(s.gridVisible)
+	s.stopUpgradeTimerLocked()
 	s.cond.Broadcast()
 	s.mu.Unlock()
 }
@@ -151,7 +179,7 @@ func (s *sources) clear() {
 	clear(s.queued)
 	clear(s.watched)
 	clear(s.diskTried)
-	s.deferUpgradesLocked()
+	s.resetUpgradeScheduleLocked()
 	s.cond.Broadcast()
 	s.mu.Unlock()
 
@@ -221,7 +249,12 @@ func (s *sources) setActiveDir(dir string) {
 			delete(s.watched, k)
 		}
 	}
-	s.deferUpgradesLocked()
+	for p := range s.gridVisible {
+		if dir == "" || filepath.Clean(filepath.Dir(p)) != dir {
+			delete(s.gridVisible, p)
+		}
+	}
+	s.resetUpgradeScheduleLocked()
 	s.cond.Broadcast()
 	s.mu.Unlock()
 	for _, k := range dropped {
@@ -267,6 +300,139 @@ func (s *sources) setHeroBusy(busy bool) {
 		}
 	}
 	s.mu.Unlock()
+}
+
+// beginGridVisible registers a mounted Grid List's initial visible paths and
+// returns a generation token for subsequent updates and cleanup.
+func (s *sources) beginGridVisible(paths []string) uint64 {
+	s.mu.Lock()
+	s.gridVisGen++
+	gen := s.gridVisGen
+	s.gridVisActive = true
+	s.replaceGridVisibleLocked(paths)
+	s.scrollSettleAfter = time.Time{}
+	s.scheduleUpgradeLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+	return gen
+}
+
+// setGridVisible updates the set of currently visible Grid photo paths from
+// core.List.OnViewableItemsChange. When the visible set changes (scrolling or
+// jumping), it defers new 512px upgrades until scroll settles and wakes
+// workers for newly visible cells.
+func (s *sources) setGridVisible(gen uint64, paths []string) {
+	s.mu.Lock()
+	if !s.gridVisActive || gen != s.gridVisGen {
+		s.mu.Unlock()
+		return
+	}
+	if s.sameGridVisibleLocked(paths) {
+		s.mu.Unlock()
+		return
+	}
+	s.replaceGridVisibleLocked(paths)
+	s.markGridScrollingLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+}
+
+// refreshGridVisible updates visible Grid paths when folder contents change
+// in place (e.g. Trash or RAW+JPEG grouping) without treating it as a scroll.
+func (s *sources) refreshGridVisible(gen uint64, paths []string) {
+	s.mu.Lock()
+	if !s.gridVisActive || gen != s.gridVisGen {
+		s.mu.Unlock()
+		return
+	}
+	if s.sameGridVisibleLocked(paths) {
+		s.mu.Unlock()
+		return
+	}
+	s.replaceGridVisibleLocked(paths)
+	s.scheduleUpgradeLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+}
+
+// noteGridScroll records active Grid scroll motion so pending 512px upgrades
+// wait until scrolling settles.
+func (s *sources) noteGridScroll(gen uint64) {
+	s.mu.Lock()
+	if !s.gridVisActive || gen != s.gridVisGen {
+		s.mu.Unlock()
+		return
+	}
+	s.markGridScrollingLocked()
+	s.cond.Broadcast()
+	s.mu.Unlock()
+}
+
+// clearGridVisible disables Grid viewport filtering when the Grid List for
+// gen unmounts.
+func (s *sources) clearGridVisible(gen uint64) {
+	s.mu.Lock()
+	if gen == s.gridVisGen {
+		s.gridVisActive = false
+		clear(s.gridVisible)
+		s.scrollSettleAfter = time.Time{}
+		s.scheduleUpgradeLocked()
+		s.cond.Broadcast()
+	}
+	s.mu.Unlock()
+}
+
+func (s *sources) sameGridVisibleLocked(paths []string) bool {
+	if len(paths) != len(s.gridVisible) {
+		return false
+	}
+	for _, p := range paths {
+		if !s.gridVisible[p] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *sources) replaceGridVisibleLocked(paths []string) {
+	clear(s.gridVisible)
+	for _, p := range paths {
+		if p != "" {
+			s.gridVisible[p] = true
+		}
+	}
+}
+
+func (s *sources) isGridVisibleLocked(path string) bool {
+	if !s.gridVisActive {
+		return true
+	}
+	return s.gridVisible[path]
+}
+
+func (s *sources) isHighPriorityFastLocked(job thumbJob) bool {
+	return job.key.kind != sourceGrid || s.isGridVisibleLocked(job.key.path)
+}
+
+func (s *sources) upgradeWorkerCapLocked() int {
+	if s.maxUpgradeWorkers <= 0 {
+		return thumbWorkers
+	}
+	return min(s.maxUpgradeWorkers, thumbWorkers)
+}
+
+func (s *sources) markGridScrollingLocked() {
+	if s.scrollUpgradeDelay <= 0 {
+		return
+	}
+	until := time.Now().Add(s.scrollUpgradeDelay)
+	if until.After(s.scrollSettleAfter) {
+		s.scrollSettleAfter = until
+	}
+	if until.After(s.upgradeAfter) {
+		s.upgradeAfter = until
+	}
+	s.scheduleUpgradeLocked()
 }
 
 // watch registers an active thumbnail view for k so queued work stays valid.
@@ -328,7 +494,8 @@ func (s *sources) gridSources(path string) (preview, final core.ImageSource) {
 	}
 	if !s.pending[k] {
 		s.pending[k] = true
-		s.enqueueJob(thumbJob{key: k})
+		_, hasPreview := s.previews[path]
+		s.enqueueJob(thumbJob{key: k, upgrade: hasPreview})
 	}
 	return s.previews[path], core.ImageSource{}
 }
@@ -391,29 +558,72 @@ func (s *sources) enqueueJob(job thumbJob) {
 			s.scheduleUpgradeLocked()
 		} else {
 			s.fastQueue = append(s.fastQueue, job)
-			// Any new fast-pass request pushes back low-priority upgrades so
-			// visible cells always finish their first pass uninterrupted.
-			s.deferUpgradesLocked()
+			if s.isHighPriorityFastLocked(job) {
+				// Only visible Grid / strip fast-pass requests push back
+				// visible upgrades; offscreen overscan cells must never delay
+				// visible Grid sharpening.
+				s.deferUpgradesLocked(s.upgradeDelay)
+			}
 		}
 		s.cond.Signal()
 	}
 	s.mu.Unlock()
 }
 
-// deferUpgradesLocked pushes upgradeAfter forward and cancels any pending
-// wakeup timer while fast-pass work is queued or running.
-func (s *sources) deferUpgradesLocked() {
-	s.upgradeAfter = time.Now().Add(s.upgradeDelay)
+func (s *sources) stopUpgradeTimerLocked() {
 	if s.upgradeTimer != nil {
 		s.upgradeTimer.Stop()
 		s.upgradeTimer = nil
+		s.upgradeTimerAt = time.Time{}
 	}
 }
 
-// scheduleUpgradeLocked arms a one-shot wakeup timer once all fast-pass jobs
-// are idle and upgradeQueue has pending work. Zero timers stay running while idle.
+func (s *sources) resetUpgradeScheduleLocked() {
+	s.upgradeAfter = time.Time{}
+	s.scrollSettleAfter = time.Time{}
+	s.stopUpgradeTimerLocked()
+}
+
+func (s *sources) bumpUpgradeAfterLocked(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	target := time.Now().Add(d)
+	if target.After(s.upgradeAfter) {
+		s.upgradeAfter = target
+	}
+}
+
+// deferUpgradesLocked pushes upgradeAfter forward and cancels any pending
+// wakeup timer while high-priority fast-pass work is queued or running.
+func (s *sources) deferUpgradesLocked(d time.Duration) {
+	s.bumpUpgradeAfterLocked(d)
+	s.stopUpgradeTimerLocked()
+}
+
+func (s *sources) hasHighPriorityFastLocked() bool {
+	for _, job := range s.fastQueue {
+		if s.watched[job.key] > 0 && s.matchesActiveDirLocked(job.key.path) && s.isHighPriorityFastLocked(job) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *sources) hasVisibleUpgradeLocked() bool {
+	for _, job := range s.upgradeQueue {
+		if s.watched[job.key] > 0 && s.matchesActiveDirLocked(job.key.path) && s.isGridVisibleLocked(job.key.path) {
+			return true
+		}
+	}
+	return false
+}
+
+// scheduleUpgradeLocked arms a one-shot wakeup timer once high-priority
+// fast-pass jobs are idle and a currently visible Grid cell has a pending
+// upgrade. Zero timers stay running while idle.
 func (s *sources) scheduleUpgradeLocked() {
-	if s.closed || s.heroBusy || s.openingBusy || len(s.upgradeQueue) == 0 || len(s.fastQueue) > 0 || s.fastInFlight > 0 {
+	if s.closed || s.heroBusy || s.openingBusy || s.visibleFastInFlight > 0 || s.upgradeInFlight >= s.upgradeWorkerCapLocked() || s.hasHighPriorityFastLocked() || !s.hasVisibleUpgradeLocked() {
 		return
 	}
 	wait := time.Until(s.upgradeAfter)
@@ -422,36 +632,65 @@ func (s *sources) scheduleUpgradeLocked() {
 		return
 	}
 	if s.upgradeTimer != nil {
+		if !s.upgradeTimerAt.IsZero() && !s.upgradeTimerAt.After(s.upgradeAfter) {
+			// Existing timer wakes at or before upgradeAfter and re-arms if
+			// scrolling pushed upgradeAfter further out.
+			return
+		}
 		s.upgradeTimer.Stop()
 	}
+	s.upgradeTimerAt = s.upgradeAfter
 	s.upgradeTimer = time.AfterFunc(wait, func() {
 		s.mu.Lock()
 		s.upgradeTimer = nil
+		s.upgradeTimerAt = time.Time{}
 		if !s.closed {
-			s.cond.Broadcast()
+			if time.Now().Before(s.upgradeAfter) {
+				s.scheduleUpgradeLocked()
+			} else {
+				s.cond.Broadcast()
+			}
 		}
 		s.mu.Unlock()
 	})
 }
 
-func (s *sources) finishFastJob() {
+func (s *sources) finishFastJob(highPrio bool) {
 	s.mu.Lock()
 	s.fastInFlight--
-	if len(s.fastQueue) == 0 && s.fastInFlight == 0 {
-		s.upgradeAfter = time.Now().Add(s.upgradeDelay)
-		s.scheduleUpgradeLocked()
+	if highPrio {
+		s.visibleFastInFlight--
+		if s.visibleFastInFlight == 0 && !s.hasHighPriorityFastLocked() {
+			s.bumpUpgradeAfterLocked(s.upgradeDelay)
+			s.scheduleUpgradeLocked()
+			s.cond.Broadcast()
+		}
+	}
+	s.mu.Unlock()
+}
+
+func (s *sources) finishUpgradeJob() {
+	s.mu.Lock()
+	s.upgradeInFlight--
+	if s.upgradeInFlight == 0 {
+		// Wake sleeping workers so offscreen overscan fast jobs can resume
+		// once visible upgrades finish (or another upgrade can start).
+		s.cond.Broadcast()
+	} else {
+		s.cond.Signal()
 	}
 	s.mu.Unlock()
 }
 
 func (s *sources) thumbWorker() {
 	for {
-		job, diskOnly, ok := s.nextThumbJob()
+		d, ok := s.nextThumbJob()
 		if !ok {
 			return
 		}
+		job := d.job
 		k := job.key
-		if diskOnly {
+		if d.diskOnly {
 			tier := thumbcache.TierStrip
 			if k.kind == sourceGrid {
 				tier = thumbcache.TierGrid
@@ -479,13 +718,14 @@ func (s *sources) thumbWorker() {
 		var err error
 		if job.upgrade {
 			res, err = s.thumbs.UpgradeGrid(k.path)
+			s.finishUpgradeJob()
 		} else {
 			tier := thumbcache.TierStrip
 			if k.kind == sourceGrid {
 				tier = thumbcache.TierGrid
 			}
 			res, err = s.thumbs.GetFast(k.path, tier)
-			s.finishFastJob()
+			s.finishFastJob(d.highPrio)
 		}
 		s.cx.Post(func() {
 			if err != nil {
@@ -523,12 +763,12 @@ func (s *sources) thumbWorker() {
 	}
 }
 
-func (s *sources) nextThumbJob() (thumbJob, bool, bool) {
+func (s *sources) nextThumbJob() (thumbDispatch, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for {
 		if s.closed {
-			return thumbJob{}, false, false
+			return thumbDispatch{}, false
 		}
 		if s.openingBusy {
 			s.cond.Wait()
@@ -536,46 +776,136 @@ func (s *sources) nextThumbJob() (thumbJob, bool, bool) {
 		}
 		if s.heroBusy {
 			if job, ok := s.popDiskJobLocked(); ok {
-				return job, true, true
+				return thumbDispatch{job: job, diskOnly: true}, true
 			}
 			s.cond.Wait()
 			continue
 		}
-		if len(s.fastQueue) > 0 {
-			job := s.fastQueue[0]
-			s.fastQueue[0] = thumbJob{}
-			s.fastQueue = s.fastQueue[1:]
-			delete(s.queued, job)
-			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
-				j := job
-				s.cx.Post(func() { s.releaseOrRequeue(j) })
-				if len(s.fastQueue) == 0 && s.fastInFlight == 0 {
-					s.scheduleUpgradeLocked()
-				}
-				continue
-			}
+
+		// Priority 1: Currently visible Grid cells and filmstrip cells (FIFO).
+		if job, ok := s.popFastJobLocked(true); ok {
 			s.fastInFlight++
-			return job, false, true
+			s.visibleFastInFlight++
+			return thumbDispatch{job: job, highPrio: true}, true
 		}
-		if len(s.upgradeQueue) > 0 && s.fastInFlight == 0 {
-			if time.Now().Before(s.upgradeAfter) {
-				s.scheduleUpgradeLocked()
-				s.cond.Wait()
-				continue
+
+		// Priority 2: Visible Grid 512px upgrades once visible fast-pass work
+		// has drained and the settle/scroll delay has elapsed, bounded so
+		// fast-pass workers stay free if scrolling resumes mid-upgrade.
+		hasVisUpgrade := s.pruneUpgradeQueueLocked()
+		now := time.Now()
+		scrolling := now.Before(s.scrollSettleAfter)
+		if hasVisUpgrade && s.visibleFastInFlight == 0 && !scrolling {
+			if !now.Before(s.upgradeAfter) && s.upgradeInFlight < s.upgradeWorkerCapLocked() {
+				if job, ok := s.popVisibleUpgradeLocked(); ok {
+					s.upgradeInFlight++
+					return thumbDispatch{job: job}, true
+				}
 			}
-			job := s.upgradeQueue[0]
-			s.upgradeQueue[0] = thumbJob{}
-			s.upgradeQueue = s.upgradeQueue[1:]
-			delete(s.queued, job)
-			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
-				j := job
-				s.cx.Post(func() { s.releaseOrRequeue(j) })
-				continue
+		}
+
+		// Priority 3: Offscreen Grid overscan fast-pass jobs (LIFO so newly
+		// mounted leading overscan beats stale trailing overscan). While not
+		// scrolling, yield to visible upgrades so visible cells get uncontested
+		// bandwidth until they finish sharpening.
+		if scrolling || (!hasVisUpgrade && s.upgradeInFlight == 0) {
+			if job, ok := s.popFastJobLocked(false); ok {
+				s.fastInFlight++
+				return thumbDispatch{job: job}, true
 			}
-			return job, false, true
+		}
+
+		if hasVisUpgrade && s.visibleFastInFlight == 0 && s.upgradeInFlight < s.upgradeWorkerCapLocked() {
+			s.scheduleUpgradeLocked()
 		}
 		s.cond.Wait()
 	}
+}
+
+// popFastJobLocked pops the next valid fast-pass job matching highPriority.
+// High-priority jobs (visible Grid and filmstrip) pop FIFO; offscreen Grid
+// overscan jobs pop LIFO so leading overscan beats stale trailing overscan.
+// Caller holds s.mu.
+func (s *sources) popFastJobLocked(highPriority bool) (thumbJob, bool) {
+	if highPriority {
+		for i := 0; i < len(s.fastQueue); {
+			job := s.fastQueue[i]
+			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
+				s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+				delete(s.queued, job)
+				j := job
+				s.cx.Post(func() { s.releaseOrRequeue(j) })
+				continue
+			}
+			if !s.isHighPriorityFastLocked(job) {
+				i++
+				continue
+			}
+			s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+			delete(s.queued, job)
+			return job, true
+		}
+		return thumbJob{}, false
+	}
+	for i := len(s.fastQueue) - 1; i >= 0; i-- {
+		job := s.fastQueue[i]
+		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
+			s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+			delete(s.queued, job)
+			j := job
+			s.cx.Post(func() { s.releaseOrRequeue(j) })
+			continue
+		}
+		if s.isHighPriorityFastLocked(job) {
+			continue
+		}
+		s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+		delete(s.queued, job)
+		return job, true
+	}
+	return thumbJob{}, false
+}
+
+// pruneUpgradeQueueLocked drops queued upgrades for unwatched or non-active-dir
+// cells and reports whether any currently visible Grid cell has a pending
+// upgrade. Offscreen watched cells stay parked in upgradeQueue (never started
+// while offscreen) so scrolling back to them upgrades without re-reading fast.
+// Caller holds s.mu.
+func (s *sources) pruneUpgradeQueueLocked() bool {
+	out := s.upgradeQueue[:0]
+	hasVisible := false
+	for _, job := range s.upgradeQueue {
+		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
+			delete(s.queued, job)
+			j := job
+			s.cx.Post(func() { s.releaseOrRequeue(j) })
+			continue
+		}
+		if s.isGridVisibleLocked(job.key.path) {
+			hasVisible = true
+		}
+		out = append(out, job)
+	}
+	clear(s.upgradeQueue[len(out):])
+	s.upgradeQueue = out
+	return hasVisible
+}
+
+// popVisibleUpgradeLocked pops the first queued upgrade whose cell is
+// currently visible in the Grid viewport. Caller holds s.mu.
+func (s *sources) popVisibleUpgradeLocked() (thumbJob, bool) {
+	for i, job := range s.upgradeQueue {
+		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
+			continue
+		}
+		if !s.isGridVisibleLocked(job.key.path) {
+			continue
+		}
+		s.upgradeQueue = slices.Delete(s.upgradeQueue, i, i+1)
+		delete(s.queued, job)
+		return job, true
+	}
+	return thumbJob{}, false
 }
 
 // releaseOrRequeue runs on the engine goroutine when a worker skipped a
@@ -593,22 +923,29 @@ func (s *sources) releaseOrRequeue(job thumbJob) {
 }
 
 // popDiskJobLocked pops the first queued thumbnail job that has not yet been
-// checked against the local SSD disk cache during the current heroBusy period.
+// checked against the local SSD disk cache during the current heroBusy period,
+// checking visible Grid and filmstrip jobs before offscreen Grid overscan.
 // Caller holds s.mu.
 func (s *sources) popDiskJobLocked() (thumbJob, bool) {
-	for i, job := range s.fastQueue {
-		if (job.key.kind != sourceStrip && job.key.kind != sourceGrid) || s.diskTried[job.key] {
-			continue
+	for _, wantHigh := range []bool{true, false} {
+		for i := 0; i < len(s.fastQueue); {
+			job := s.fastQueue[i]
+			if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
+				s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+				delete(s.queued, job)
+				j := job
+				s.cx.Post(func() { s.releaseOrRequeue(j) })
+				continue
+			}
+			if (job.key.kind != sourceStrip && job.key.kind != sourceGrid) || s.diskTried[job.key] || s.isHighPriorityFastLocked(job) != wantHigh {
+				i++
+				continue
+			}
+			s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
+			delete(s.queued, job)
+			s.diskTried[job.key] = true
+			return job, true
 		}
-		s.fastQueue = slices.Delete(s.fastQueue, i, i+1)
-		delete(s.queued, job)
-		if s.watched[job.key] <= 0 || !s.matchesActiveDirLocked(job.key.path) {
-			j := job
-			s.cx.Post(func() { s.releaseOrRequeue(j) })
-			return s.popDiskJobLocked()
-		}
-		s.diskTried[job.key] = true
-		return job, true
 	}
 	return thumbJob{}, false
 }
