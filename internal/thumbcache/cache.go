@@ -83,6 +83,10 @@ var (
 // directory (e.g. ~/Library/Caches/com.flintwright.pica/thumbs on macOS).
 func Default() *Cache {
 	defaultOnce.Do(func() {
+		if dir := os.Getenv("PICA_THUMB_CACHE_DIR"); dir != "" {
+			defaultCache = New(dir, DefaultMaxBytes)
+			return
+		}
 		base, err := os.UserCacheDir()
 		if err != nil || base == "" {
 			defaultCache = &Cache{}

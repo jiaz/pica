@@ -626,17 +626,22 @@ func (v *viewer) syncNeighbors() {
 		return
 	}
 	go func() {
+		t0 := time.Now()
 		var nb folder.Neighbors
 		if haveChildren {
 			nb = folder.ReadNeighborsWithChildren(clean, children)
 		} else {
 			nb = folder.ReadNeighbors(clean)
 		}
+		dur := time.Since(t0)
 		v.cx.Post(func() {
 			if gen != v.neighborsGen || filepath.Clean(v.dir.GetUntracked()) != clean {
 				return
 			}
 			v.neighbors.Set(nb)
+			if onNeighborsReady != nil {
+				onNeighborsReady(clean, len(nb.Siblings), dur)
+			}
 		})
 	}()
 }

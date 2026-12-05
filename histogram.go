@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -279,6 +280,7 @@ func (v *viewer) syncHistogram() {
 	v.histInFlight = key
 
 	go func() {
+		t0 := time.Now()
 		var sample *image.RGBA
 		var err error
 		switch {
@@ -301,6 +303,7 @@ func (v *viewer) syncHistogram() {
 				entry.failed = true
 			}
 		}
+		dur := time.Since(t0)
 		v.cx.Post(func() {
 			if gen != v.histGen {
 				return
@@ -308,6 +311,9 @@ func (v *viewer) syncHistogram() {
 			v.histInFlight = histKey{}
 			v.putHistCache(key, entry)
 			v.histSync.Update(func(n uint64) uint64 { return n + 1 })
+			if onHistogramReady != nil && !entry.failed {
+				onHistogramReady(key.path, dur)
+			}
 		})
 	}()
 }
