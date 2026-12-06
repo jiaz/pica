@@ -73,7 +73,7 @@ broken out into separate **Preview Fill** and **Final 512px Fill** metrics.
 | `thumb.grid.open.enter_to_preview_ms` | Initial Grid open: first visible image per visible cell (160px EXIF or 512px) | `nas-cold` (JPEG/ARW/CR3/RAF), `cache-cold`, `disk-warm`, `ram-hot` | p50, p95, max | ≤ 80 ms (warm) / ≤ 350 ms (cold) |
 | `thumb.grid.open.enter_to_final_ms` | Initial Grid open: crisp 512px thumbnail ready per visible cell | `nas-cold`, `cache-cold`, `disk-warm`, `ram-hot` | p50, p95, max | ≤ 100 ms (warm) |
 | `thumb.grid.open.preview_fill_ms` | Initial Grid open: time until 95% / 100% of visible viewport cells show preview | `nas-cold`, `cache-cold`, `disk-warm`, `ram-hot` | p95, 100% | ≤ 120 ms (warm) |
-| `thumb.grid.open.final_fill_ms` | Initial Grid open: time until 95% / 100% of visible viewport cells reach 512px final | `nas-cold`, `cache-cold`, `disk-warm`, `ram-hot` | p95, 100% | ≤ 150 ms (warm) |
+| `thumb.grid.open.final_fill_ms` | Initial Grid open: time until 95% / 100% of visible viewport cells reach 512px final | `nas-cold`, `cache-cold`, `disk-warm`, `ram-hot` | p95, 100% | per row, below (warm) |
 | `thumb.grid.scroll.*` | Grid scroll: per-cell latency + scroll-stop → Preview Fill / Final Fill on visible landing cells | `cache-cold`, `disk-warm` | p50, p95, 100% | ≤ 80 ms (warm) |
 | `thumb.strip.open.*` | Filmstrip open: visible strip cells entering viewport → `OnLoad` + Preview/Final Fill | `nas-cold`, `cache-cold`, `disk-warm` | p50, p95, 100% | ≤ 60 ms (warm) |
 | `thumb.strip.scroll.*` | Filmstrip jump/scroll: visible landing strip cells + scroll-stop → Fill | `cache-cold`, `disk-warm` | p50, p95, 100% | ≤ 60 ms (warm) |
@@ -83,6 +83,20 @@ few hundred KB read), or, when its only embedded image is the 160 px EXIF thumbn
 photos, panoramas, edited exports), from decoding the whole file. The `cache-cold` /
 `disk-warm` `grid_open` rows time each on its own set: `jpeg` (MPF preview) and `jpeg_plain`
 (EXIF thumbnail only).
+
+Each warm `grid_open` row has its own Final Fill target (100% of the 40 visible cells at
+1440×900). The floor is the time to build those 40 thumbnails with the files already in memory,
+four at a time as the viewer does (`TestGridThumbsOnVolume`'s second build, `2026-12-05`); the
+target adds up to about 100 ms for opening the folder and mounting the grid:
+
+| Tier | Format | Where the 512 px thumbnail comes from | Floor | Final Fill target |
+| --- | --- | --- | ---: | ---: |
+| `cache-cold` | `jpeg` | MPF preview | 108 ms | ≤ 150 ms |
+| `cache-cold` | `arw` | embedded preview | 91 ms | ≤ 150 ms |
+| `cache-cold` | `jpeg_plain` | whole-file decode | 416 ms | ≤ 500 ms |
+| `cache-cold` | `mixed_300` | whole-file decode (38 cells), MPF preview (2) | 401 ms | ≤ 500 ms |
+| `disk-warm` | all four | Pica's disk cache | - | ≤ 100 ms |
+| `ram-hot` | `jpeg` (`grid_reopen`) | in memory | - | ≤ 50 ms |
 
 ### M3. Single Photo Load-to-Viewable (`photo.viewable.*`)
 Elapsed time from navigation/trigger (`t0`) until the user sees viewable content of the
@@ -234,71 +248,78 @@ or NAS directory names leak into reports or commits.
 
 ## Reference Baseline (macOS / Apple M5 Pro, SMB NAS)
 
-Measured on the high-resolution local NAS corpus (full-res JPEGs `6.1–10.3 MB`, ARW `36–49 MB`,
-CR3 `27–33 MB`, RAF `54–55 MB`; 60 Hz display; `2026-12-05`). Its `cache-cold` and
-`disk-warm` rows were recorded with the system cache as the two minutes before each row
-left it: a row whose files had not just been read includes their transfer
-(`cache-cold | grid_open | jpeg`: 294 MB for its 40 cells, about 2.6 s of its Final Fill
-on 1 GbE):
+Measured on the high-resolution local NAS corpus (JPEGs `6.7–10.8 MB` with an MPF preview and
+`6.3–14.5 MB` without, ARW `37.9–51.3 MB`, CR3 `28.6–33.2 MB`, RAF `56.3–57.5 MB`; 1 GbE; 60 Hz
+display; `2026-12-05`, run `20261206-045913`, saved as `~/.pica-perf/baselines/baseline.json`).
+Its `cache-cold` and `disk-warm` tests held their files in the system cache.
+Two more `--suite thumbs` runs on the same code, a minute and two hours later (`20261206-050850`,
+`20261206-071512`), kept every `cache-cold` row free of the NAS transfer. Their 100% Final Fill
+across the three runs: `grid_open` `jpeg` 236–264 ms and `arw` 248–263 ms; `jpeg_plain` 675–872 ms
+and `mixed_300` 704–977 ms, whose cells decode whole files; `strip_open` 20–52 ms; `strip_scroll`
+`arw` 1065–1566 ms. `nas-cold` rows read a different cold epoch each run (7, 0 and 1 here):
+`grid_open` `jpeg` took 207, 712 and 561 ms.
 
 ### M1. App Launch Latency
 | Scenario | Cache Tier | First Viewable p50 | First Full RAW p50 | Wall p50 |
 | --- | --- | ---: | ---: | ---: |
-| `jpeg_nas_cold` | `nas-cold` | 585 ms | - | 619 ms |
-| `jpeg_cache_cold` | `cache-cold` | 456 ms | - | 561 ms |
-| `jpeg_open_a` | `cache-cold` | 421 ms | - | 469 ms |
-| `raw_arw_nas_cold` | `nas-cold` | 486 ms | 1462 ms | 1527 ms |
-| `raw_arw_disk_warm` | `disk-warm` | 474 ms | 475 ms | 557 ms |
-| `nas_folder_346` | `cache-cold` | 503 ms | - | 577 ms |
+| `jpeg_nas_cold` | `nas-cold` | 537 ms | - | 557 ms |
+| `jpeg_cache_cold` | `cache-cold` | 461 ms | - | 526 ms |
+| `jpeg_open_a` | `cache-cold` | 381 ms | - | 467 ms |
+| `raw_arw_nas_cold` | `nas-cold` | 473 ms | 1410 ms | 1488 ms |
+| `raw_arw_disk_warm` | `disk-warm` | 444 ms | 502 ms | 654 ms |
+| `nas_folder_346` | `cache-cold` | 602 ms | - | 698 ms |
 
 ### M2. Grid & Filmstrip Thumbnail Viewport-to-Render (Visible Cells Only)
 | Tier | Surface | Format | Visible Cells | Preview p50 / p95 | Final 512px p50 / p95 | Preview Fill 95% / 100% | Final Fill 95% / 100% |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `nas-cold` | `grid_open` | `jpeg` | 24/24 | 420.0 / 570.6 ms | 420.0 / 570.6 ms | 637.9 / 639.5 ms | 637.9 / 639.5 ms |
-| `nas-cold` | `grid_open` | `arw` | 24/24 | 753.9 / 1282.9 ms | 753.9 / 1282.9 ms | 1355.0 / 1355.4 ms | 1355.0 / 1355.4 ms |
-| `nas-cold` | `grid_open` | `cr3` | 16/16 | 315.1 / 388.7 ms | 315.1 / 388.7 ms | 440.2 / 440.2 ms | 440.2 / 440.2 ms |
-| `nas-cold` | `grid_open` | `raf` | 16/16 | 87.3 / 155.0 ms | 1170.2 / 1677.6 ms | 203.2 / 203.2 ms | 1725.8 / 1725.8 ms |
-| `nas-cold` | `strip_open` | `jpeg` | 10/10 | 466.9 / 528.6 ms | 466.9 / 528.6 ms | 528.9 / 528.9 ms | 528.9 / 528.9 ms |
-| `nas-cold` | `strip_open` | `arw` | 10/10 | 1349.3 / 1407.7 ms | 1349.3 / 1407.7 ms | 1408.0 / 1408.0 ms | 1408.0 / 1408.0 ms |
-| `cache-cold` | `grid_open` | `jpeg` | 40/40 | 60.2 / 153.5 ms | 3107.6 / 4112.1 ms | 165.1 / 251.6 ms | 4124.1 / 4163.0 ms |
-| `cache-cold` | `grid_open` | `arw` | 40/40 | 272.2 / 431.1 ms | 272.2 / 431.1 ms | 439.0 / 461.4 ms | 439.0 / 461.4 ms |
-| `cache-cold` | `grid_open` | `mixed_300` | 40/40 | 76.3 / 76.7 ms | 2124.1 / 3111.2 ms | 629.5 / 630.1 ms | 3664.2 / 3677.0 ms |
-| `cache-cold` | `grid_scroll` | `mixed_300` | 48/48 | 419.8 / 540.6 ms | 419.8 / 540.6 ms | 0.0 / 0.0 ms | 0.0 / 0.0 ms |
-| `cache-cold` | `strip_open` | `jpeg` | 22/22 | 23.4 / 23.8 ms | 23.4 / 23.8 ms | 24.2 / 24.2 ms | 24.2 / 24.2 ms |
-| `cache-cold` | `strip_scroll` | `jpeg` | 22/22 | 145.2 / 145.6 ms | 145.2 / 145.6 ms | 146.2 / 146.7 ms | 146.2 / 146.7 ms |
-| `cache-cold` | `strip_open` | `arw` | 22/22 | 1120.5 / 1122.0 ms | 1120.5 / 1122.0 ms | 1122.3 / 1122.9 ms | 1122.3 / 1122.9 ms |
-| `cache-cold` | `strip_scroll` | `arw` | 22/22 | 1517.6 / 1662.4 ms | 1517.6 / 1662.4 ms | 1662.8 / 1709.3 ms | 1662.8 / 1709.3 ms |
-| `disk-warm` | `grid_open` | `jpeg` | 40/40 | 41.6 / 43.0 ms | 41.6 / 43.0 ms | 47.4 / 48.3 ms | 47.4 / 48.3 ms |
-| `disk-warm` | `grid_open` | `arw` | 40/40 | 57.5 / 58.1 ms | 57.5 / 58.1 ms | 60.1 / 60.3 ms | 60.1 / 60.3 ms |
-| `disk-warm` | `grid_open` | `mixed_300` | 40/40 | 49.3 / 49.9 ms | 49.3 / 49.9 ms | 53.2 / 53.5 ms | 53.2 / 53.5 ms |
-| `disk-warm` | `grid_scroll` | `mixed_300` | 48/48 | 21.8 / 22.3 ms | 21.8 / 22.3 ms | 0.0 / 0.0 ms | 0.0 / 0.0 ms |
-| `ram-hot` | `grid_reopen` | `jpeg` | 40/40 | 21.2 / 21.4 ms | 21.2 / 21.4 ms | 22.2 / 22.2 ms | 22.2 / 22.2 ms |
-| `disk-warm` | `strip_open` | `jpeg` | 22/22 | 37.2 / 37.7 ms | 37.2 / 37.7 ms | 38.2 / 38.2 ms | 38.2 / 38.2 ms |
-| `disk-warm` | `strip_scroll` | `jpeg` | 22/22 | 66.0 / 67.3 ms | 66.0 / 67.3 ms | 67.7 / 67.8 ms | 67.7 / 67.8 ms |
-| `disk-warm` | `strip_open` | `arw` | 22/22 | 590.0 / 590.3 ms | 590.0 / 590.3 ms | 590.8 / 590.8 ms | 590.8 / 590.8 ms |
-| `disk-warm` | `strip_scroll` | `arw` | 22/22 | 1021.5 / 1022.0 ms | 1021.5 / 1022.0 ms | 1022.4 / 1022.4 ms | 1022.4 / 1022.4 ms |
+| `nas-cold` | `grid_open` | `jpeg` | 24/24 | 90.8 / 136.8 ms | 90.8 / 136.8 ms | 206.4 / 207.4 ms | 206.4 / 207.4 ms |
+| `nas-cold` | `grid_open` | `arw` | 24/24 | 491.6 / 803.5 ms | 491.6 / 803.5 ms | 866.5 / 867.6 ms | 866.5 / 867.6 ms |
+| `nas-cold` | `grid_open` | `cr3` | 16/16 | 239.2 / 418.5 ms | 239.2 / 418.5 ms | 484.1 / 484.1 ms | 484.1 / 484.1 ms |
+| `nas-cold` | `grid_open` | `raf` | 16/16 | 85.3 / 153.3 ms | 732.3 / 1267.0 ms | 220.2 / 220.2 ms | 1333.9 / 1333.9 ms |
+| `nas-cold` | `strip_open` | `jpeg` | 10/10 | 151.8 / 206.2 ms | 151.8 / 206.2 ms | 206.6 / 206.6 ms | 206.6 / 206.6 ms |
+| `nas-cold` | `strip_open` | `arw` | 10/10 | 1331.2 / 1350.7 ms | 1331.2 / 1350.7 ms | 1351.0 / 1351.0 ms | 1351.0 / 1351.0 ms |
+| `cache-cold` | `grid_open` | `jpeg` | 40/40 | 41.2 / 50.4 ms | 41.2 / 50.4 ms | 235.2 / 236.1 ms | 235.2 / 236.1 ms |
+| `cache-cold` | `grid_open` | `jpeg_plain` | 40/40 | 34.2 / 34.5 ms | 310.9 / 462.6 ms | 418.5 / 419.0 ms | 847.1 / 872.2 ms |
+| `cache-cold` | `grid_open` | `arw` | 40/40 | 43.1 / 44.4 ms | 43.1 / 44.4 ms | 247.9 / 248.0 ms | 247.9 / 248.0 ms |
+| `cache-cold` | `grid_open` | `mixed_300` | 40/40 | 38.3 / 38.7 ms | 303.2 / 468.0 ms | 461.0 / 461.6 ms | 890.4 / 897.5 ms |
+| `cache-cold` | `grid_scroll` | `mixed_300` | 48/48 | 37.2 / 67.0 ms | 37.2 / 67.0 ms | 0.0 / 0.0 ms | 0.0 / 0.0 ms |
+| `cache-cold` | `strip_open` | `jpeg` | 22/22 | 21.5 / 21.8 ms | 21.5 / 21.8 ms | 22.3 / 22.4 ms | 22.3 / 22.4 ms |
+| `cache-cold` | `strip_scroll` | `jpeg` | 22/22 | 13.6 / 14.2 ms | 13.6 / 14.2 ms | 14.9 / 15.0 ms | 14.9 / 15.0 ms |
+| `cache-cold` | `strip_open` | `arw` | 22/22 | 22.3 / 22.8 ms | 22.3 / 22.8 ms | 23.1 / 52.2 ms | 23.1 / 52.2 ms |
+| `cache-cold` | `strip_scroll` | `arw` | 22/22 | 1300.3 / 1462.6 ms | 1300.3 / 1462.6 ms | 1463.1 / 1482.2 ms | 1463.1 / 1482.2 ms |
+| `disk-warm` | `grid_open` | `jpeg` | 40/40 | 44.5 / 45.7 ms | 44.5 / 45.7 ms | 238.9 / 239.1 ms | 238.9 / 239.1 ms |
+| `disk-warm` | `grid_open` | `jpeg_plain` | 40/40 | 41.2 / 42.2 ms | 41.2 / 42.2 ms | 260.5 / 260.5 ms | 260.5 / 260.5 ms |
+| `disk-warm` | `grid_open` | `arw` | 40/40 | 42.1 / 42.8 ms | 42.1 / 42.8 ms | 256.0 / 256.2 ms | 256.0 / 256.2 ms |
+| `disk-warm` | `grid_open` | `mixed_300` | 40/40 | 39.1 / 39.9 ms | 39.1 / 39.9 ms | 189.1 / 189.4 ms | 189.1 / 189.4 ms |
+| `disk-warm` | `grid_scroll` | `mixed_300` | 48/48 | 34.0 / 40.0 ms | 34.0 / 40.0 ms | 0.0 / 0.0 ms | 0.0 / 0.0 ms |
+| `ram-hot` | `grid_reopen` | `jpeg` | 40/40 | 16.6 / 17.3 ms | 16.6 / 17.3 ms | 17.9 / 18.1 ms | 17.9 / 18.1 ms |
+| `disk-warm` | `strip_open` | `jpeg` | 22/22 | 18.8 / 18.9 ms | 18.8 / 18.9 ms | 19.3 / 19.3 ms | 19.3 / 19.3 ms |
+| `disk-warm` | `strip_scroll` | `jpeg` | 22/22 | 18.2 / 18.7 ms | 18.2 / 18.7 ms | 20.2 / 20.2 ms | 20.2 / 20.2 ms |
+| `disk-warm` | `strip_open` | `arw` | 22/22 | 17.7 / 46.5 ms | 17.7 / 46.5 ms | 46.7 / 48.8 ms | 46.7 / 48.8 ms |
+| `disk-warm` | `strip_scroll` | `arw` | 22/22 | 12.9 / 13.3 ms | 12.9 / 13.3 ms | 13.7 / 14.1 ms | 13.7 / 14.1 ms |
 
 ### M3–M4. Single Photo Viewable & Full Render
-- `nas-cold` jump: JPEG `163.8 ms`, ARW `299.4 / 1387.5 ms`, CR3 `468.6 / 760.9 ms`, RAF `382.5 / 1370.6 ms`
-- `disk-warm` jump: JPEG `198.9 ms`, ARW `106.6 ms`, CR3 `109.1 ms`, RAF `101.5 ms`
-- `zoom_100_raw_stage2`: `2009–2309 ms`
-- `grid_to_single` (`disk-warm`): JPEG `28.3 / 190.4 ms`, ARW `23.1 / 107.9 ms`
+- `nas-cold` jump: JPEG `268.1 ms`, ARW `335.0 / 1291.2 ms`, CR3 `478.6 / 729.9 ms`, RAF `365.4 / 1316.5 ms`
+- `cache-cold` jump: JPEG `59.8 ms`, ARW `66.3 / 607.8 ms`, CR3 `45.9 / 338.2 ms`, RAF `296.6 / 1254.0 ms`
+- `disk-warm` jump: JPEG `59.2 ms`, ARW `105.5 ms`, CR3 `105.4 ms`, RAF `220.3 ms`
+- `zoom_100_raw_stage2`: `1781 ms` (`cache-cold`), `1846 ms` (`disk-warm`)
+- `grid_to_single` (`disk-warm`): JPEG `23.9 / 73.7 ms`, ARW `27.8 / 114.1 ms`
 
 ### M5–M6. Button Click & Key Press Visual Feedback
-- Buttons p50: `10.3–35.1 ms` (`sidebar_toggle` `35.1 ms`, `inspector_toggle` `31.7 ms`, `filmstrip_toggle` `25.5 ms`, `rotate`/`zoom`/`next` `10.3–16.0 ms`)
-- Keys p50: `9.6–33.3 ms` (`key_i_inspector` `33.3 ms`, `key_g_grid_toggle` `28.9 ms`, `key_right_left_prefetched` `10.4 ms`, `key_rotate` `9.6 ms`)
+- Buttons p50: `11.8–33.5 ms` (`inspector_toggle` `33.5 ms`, `filmstrip_toggle` `33.4 ms`, `sidebar_toggle` `28.1 ms`, `grid_photo_switch` `25.3 ms`, `rotate`/`zoom`/`next`/section collapse `11.8–13.8 ms`)
+- Keys p50: `6.7–28.5 ms` (`key_g_grid_toggle` `28.5 ms`, `key_i_inspector` `26.6 ms`, `key_t_filmstrip` `20.8 ms`, `key_b_sidebar` `19.0 ms`, `key_right_left_prefetched` `11.4 ms`, `key_rotate` `10.2 ms`, `key_zoom_1_0` `6.7 ms`)
 
 ### M7–M8. Window Resize, Animation & 200-File Rapid Scroll
-- Regular animations & single-photo resize: `60.0 / 60 Hz` (`0.0–2.8%` dropped frames, `3.3–25.4 ms/s` hitch)
-- `resize_grid_300`: `53.1 / 60 Hz`, `22.2%` dropped frames, `150.4 ms/s` hitch, NSGo Main p95 `20.21 ms`
+- Regular animations & single-photo resize: `59.9–60.0 / 60 Hz` (`0.0–4.3%` dropped frames, `4.6–32.6 ms/s` hitch)
+- `resize_grid_300`: `60.0 / 60 Hz`, `5.4%` dropped frames, `19.8 ms/s` hitch, NSGo Main p95 `11.29 ms`
 - 200-file rapid scroll (`grid_200` / `filmstrip_200`, 1st pass `0→200` enter-to-render percentiles):
-  - `cache-cold grid_200`: `60.0 fps`, Preview `p50 499.3 / p95 635.3 / p99 668.4 ms`, Final 512px `p50 534.1 / p95 700.2 / p99 1217.8 ms`
-  - `disk-warm grid_200`: `60.0 fps`, Preview & Final `p50 21.6 / p95 25.1 / p99 27.3 ms`
-  - `cache-cold filmstrip_200`: `60.0 fps`, `p50 17.4 / p95 18.3 / p99 23.1 ms`
-  - `disk-warm filmstrip_200`: `60.0 fps`, `p50 18.6 / p95 19.9 / p99 21.2 ms`
+  - `cache-cold grid_200`: `60.0 fps`, Preview `p50 19.9 / p95 23.3 / p99 23.4 ms`, Final 512px `p50 19.5 / p95 20.9 / p99 21.0 ms`
+  - `disk-warm grid_200`: `60.0 fps`, Preview & Final `p50 21.8 / p95 24.0 / p99 25.6 ms`
+  - `cache-cold filmstrip_200`: `60.0 fps`, `p50 18.8 / p95 19.9 / p99 20.4 ms`
+  - `disk-warm filmstrip_200`: `60.0 fps`, `p50 18.3 / p95 20.0 / p99 24.8 ms`
 
 ### M9–M12. Guardrails
-- Browse JPEG: dwell `1.15 ms`, rapid tap `1.15 ms`, scrub recovery `80.8 ms`, `0%` blank frames
-- NAS `ReadDir`: `paired_medium` `153 ms`, `jpeg_large` `160 ms`, `raf_medium` `1117 ms`, `cr3_large` `2385 ms`, sidebar neighbors (48 siblings) `170 ms`
-- Inspector: JPEG exif `3.8 ms` / hist `60.8 ms`; ARW exif `30.2 ms` / hist `47.0 ms`
-- Resources: idle CPU `0.02%`, idle mem `99 MB`, JPEG browse peak `397 MB`, RAW peak/settled `2758 / 1387 MB`, Grid 300 peak/settled `1307 MB`
+- Browse JPEG: dwell `1.3 ms`, rapid tap `1.25 ms`, scrub recovery `82.0 ms`, `0%` blank frames
+- NAS `ReadDir`: `paired_medium` `93 ms`, `jpeg_large` `160 ms`, `paired_alt` `271 ms`, `raf_medium` `1594 ms`, `cr3_large` `2399 ms`, sidebar neighbors (48 siblings) `167 ms`
+- Inspector: JPEG exif `5.5 ms` / hist `39.3 ms`; ARW exif `47.0 ms` / hist `44.6 ms`
+- Resources: idle CPU `0.03%`, idle mem `107 MB`, JPEG browse peak `446 MB`, RAW peak/settled `2824 / 1411 MB`, Grid 300 peak/settled `1450 MB`
