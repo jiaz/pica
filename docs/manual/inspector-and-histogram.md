@@ -1,37 +1,53 @@
 ---
-title: Inspector & Histogram
-description: Analyze exposure, tonal zones, shadow/highlight clipping, color profiles, and EXIF metadata in Pica's right sidebar.
+title: Inspector, Live Histogram & Clipping
+description: Analyze exposure with Pica's Lightroom-style 7-color histogram, hover tonal zones and pixel RGB values, toggle clipping overlays, and inspect full EXIF & ICC metadata.
 order: 3
 ---
 
-# Inspector & Histogram
+# Inspector, Live Histogram & Clipping
 
-Press `I` (or `⌘I`, or click the top-right inspector button) to toggle Pica's right sidebar. Each section collapses and expands independently, and its open/closed state is remembered between sessions.
+Press `I` (or `⌘I`, or click the circular glass toggle button in the top-right corner) to open Pica's extensible **280 pt Right Inspector Sidebar**. Its macOS vibrancy surface matches the left Folders sidebar, and every section collapses and expands independently with its state remembered between sessions.
 
-## Histogram & Clipping Warnings
+![Pica Right Inspector Sidebar showing the 7-color RGB Histogram, Basic Adjustment, Lens Correction, and EXIF File Info on a Sony A7 V RAW](./images/inspector-raw-histogram.webp)
 
-The **Histogram** section at the top of the Inspector displays a Lightroom-style RGB + luminance histogram computed lazily from the displayed color-managed image (or directly from the developed RAW frame, updating live when you change RAW profiles or lens correction).
+## Live 7-Color Histogram
 
-- **Additive 7-color RGB curves**: Red, Green, Blue, Yellow, Magenta, Cyan, and neutral overlap drawn over a soft luminance silhouette.
-- **Five tonal zones**: hovering over the graph highlights **Blacks**, **Shadows**, **Exposure**, **Highlights**, or **Whites** along with the level percentage.
-- **Live RGB pixel probe**: hovering over the photo displays live `R`, `G`, and `B` percentages beneath the histogram; moving away returns to the camera exposure summary (`ISO`, focal length, aperture, and shutter speed).
-- **Shadow & highlight clipping overlays**:
-  - The upper-left and upper-right triangles light up in the clipped channel color(s) (or white when all three channels clip).
-  - Hover either triangle to preview clipped areas temporarily on the photo.
-  - Click either triangle—or press `J` (**View → Show Clipping**)—to toggle blue shadow and red highlight clipping overlays on the stage.
+The **Histogram** section sits at the top of the Inspector and computes lazily only while visible (or while clipping overlays are active), adding zero overhead when closed. On RAW photos it reads directly from the developed GPU frame and updates live whenever you switch RAW profiles or toggle Lens Correction.
+
+- **Additive 7-color RGB + Luminance**: Displays Red, Green, Blue, Yellow (`R+G`), Magenta (`R+B`), Cyan (`G+B`), and neutral overlap curves layered over a soft luminance silhouette.
+- **Five interactive tonal zones**: Hover anywhere across the graph to highlight **Blacks**, **Shadows**, **Exposure**, **Highlights**, or **Whites** and see the exact tonal zone and level readout beneath the graph.
+- **Live RGB pixel probe**: Move your cursor over the photograph itself to read live `R`, `G`, and `B` channel percentages under the pointer in real time. Moving off the stage returns the strip to the camera's resting exposure summary (`ISO`, focal length, aperture, and shutter speed).
+
+## Shadow & Highlight Clipping Warnings
+
+Check for crushed blacks or blown highlights in an instant using the two triangular clipping indicators in the upper corners of the Histogram:
+
+- **Color-coded warnings**:
+  - The **top-left triangle** lights up whenever shadow pixels clip to `0`—tinted in the specific clipped channel color(s), or **white** when all three RGB channels clip.
+  - The **top-right triangle** lights up whenever highlight pixels clip to `255`—tinted in the clipped channel color(s), or **white** when all three channels clip.
+- **Hover to peek**: Hover either corner triangle to temporarily preview clipped pixels on the stage without changing your persistent toggle.
+- **Click or press `J` to toggle overlays**: Click either triangle—or press `J` (**View → Show Clipping**)—to paint **blue shadow clipping** and **red highlight clipping** overlays directly onto the photograph.
+
+![Shadow and highlight clipping warnings active on Mount Rainier RAW with blue shadow and red highlight indicators](./images/inspector-clipping-overlay.webp)
 
 ## Basic Adjustment & Lens Correction
 
-On RAW photos, the Inspector provides quick access to:
+When viewing a camera RAW file, the Inspector surfaces two dedicated RAW sections directly beneath the Histogram:
 
-- **Basic Adjustment** (`P`): switch camera color profiles in place.
-- **Lens Correction**: toggle **Enable Profile Corrections** on or off, inspect the matched profile name and source (`Adobe Profile`, `Built-in`, or `Lensfun`), or download the optional Lensfun fallback database when no profile matches.
+- **Basic Adjustment (`P`)**: Switch camera color profiles in place from the grouped **Profile** dropdown (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`). Pressing `P` opens the Inspector, expands Basic Adjustment, and focuses the picker. (Omitted on non-RAW photos.)
+- **Lens Correction**: Toggle **Enable Profile Corrections** on or off on GPU in real time, inspect the matched profile name and source (`Adobe Profile`, `Built-in`, or `Lensfun`), or click **Download Lensfun** when an unsupported lens needs the optional fallback database.
 
-## Info
+## EXIF, Camera & Color Profile Info
 
-The **Info** section summarizes what the file records about itself:
+The **Info** section organizes everything the file records about itself into four scannable groups:
 
-- **File**: folder, file size, pixel dimensions (and megapixels), format, paired file (when RAW + JPEG grouping is enabled), active RAW profile, active lens correction, and embedded ICC color profile / color space—plus a one-click **Copy File Path** icon in the section header.
-- **Camera**: camera make and model, lens, focal length (with 35 mm equivalent when recorded), aperture, shutter speed, ISO, exposure bias, and flash state.
-- **Taken**: capture date and time (with time zone when present).
-- **Location**: GPS coordinates when embedded in the file.
+| Group | Details Shown |
+| --- | --- |
+| **File** | Folder path, file size on disk, exact pixel dimensions & megapixels, format, paired companion file (when **Group RAW + JPEG** is enabled), active RAW profile, active lens correction, and embedded ICC color profile / color space (`Display P3`, `Adobe RGB`, `sRGB`, etc.). Includes a **one-click Copy File Path icon** in the section header (`⌥⌘C`). |
+| **Camera** | Camera make & model, lens model, focal length (with 35 mm equivalent when recorded), aperture, shutter speed, ISO, exposure bias, and flash state. |
+| **Taken** | Capture date and time, including embedded time zone offset when recorded. |
+| **Location** | Embedded GPS coordinates (latitude and longitude) when present. |
+
+> **Tip:** Both sidebars can stay open together on wide displays—browse your folder tree in the left **Folders** sidebar (`B`) while inspecting live histograms, lens correction, and EXIF in the right **Inspector** (`I`).
+
+![Pica with both Folders Sidebar and Right Inspector open side by side on a 20 mm RAW architectural photograph](./images/inspector-dual-sidebars.webp)

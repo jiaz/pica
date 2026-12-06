@@ -12,6 +12,9 @@ on:
       - 'CHANGELOG.md'
       - 'internal/changelog/**'
       - 'cmd/changelog/**'
+      - 'docs/manual/**'
+      - 'internal/manual/**'
+      - 'cmd/manual/**'
       - '.github/workflows/site.yml'
   workflow_dispatch:
 
@@ -38,6 +41,9 @@ jobs:
 
       - name: Generate /releases pages from CHANGELOG.md
         run: go run ./cmd/changelog site -in CHANGELOG.md -out site/releases
+
+      - name: Generate /manual pages from docs/manual
+        run: go run ./cmd/manual site -in docs/manual -out site/manual
 
       - name: Set up Node
         uses: actions/setup-node@v4

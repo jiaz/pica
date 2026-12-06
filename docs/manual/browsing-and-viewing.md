@@ -1,50 +1,86 @@
 ---
-title: Browsing & Viewing
-description: Navigate folders, switch views, zoom and pan, and work seamlessly with RAW + JPEG pairs.
+title: Browsing, Views & Folder Management
+description: Open folders directly, master the auto-hiding HUD, pin favorite folders to Places, scrub with Filmstrip and Grid, zoom up to 1600%, and manage RAW + JPEG pairs.
 order: 1
 ---
 
-# Browsing & Viewing
+# Browsing, Views & Folder Management
+
+Pica treats every folder on your drive or NAS as a ready-to-browse shoot. No catalog import is required, and Pica never writes sidecar files into your photo directories.
 
 ## Opening Photos & Folders
 
-Open photos or folders in whichever way fits your workflow:
+Open images in whichever way fits your workflow:
 
-- Double-click any supported photo in Finder, or choose **Open With → Pica**.
-- Drag a photo or folder onto the Pica window or Dock icon.
-- Press `⌘O` (**File → Open…**) for a file or `⇧⌘O` (**File → Open Folder…**) for a folder.
-- Launch from Terminal: `open -a Pica /path/to/photo.arw`.
+- **Finder / File Manager**: Double-click any supported photo, or right-click and choose **Open With → Pica**.
+- **Drag and Drop**: Drag a single photo or an entire folder onto the Pica window or Dock icon.
+- **File Menu & Shortcuts**: Press `⌘O` (**File → Open…**) to pick a photo, or `⇧⌘O` (**File → Open Folder…**) to open a directory.
+- **Command Line**: Run `open -a Pica /path/to/photo.arw` or `open -a Pica /path/to/folder`.
 
-Opening a photo automatically loads its folder in Finder's natural sort order (`IMG_2` before `IMG_10`). Pica decodes the two neighboring photos ahead on either side so stepping through a shoot never flashes a blank frame.
+When you open a single photo, Pica automatically loads all supported photos in its folder in **Finder's natural sort order** (`IMG_2` comes before `IMG_10`, case-insensitive). Two neighboring photos on each side are decoded ahead of time so stepping with arrow keys never flashes a blank frame.
 
-## Views & Navigation
+## Single Photo Stage & Floating HUD
 
-- **Single Photo** (`←` / `→` or `Space` / `⇧Space` to step, `Home` / `End` to jump to the first or last photo): displays the current image fitted to the window without upscaling past 100%.
-- **Filmstrip** (`T`): toggles a thumbnail strip along the bottom edge for quick scrubbing.
-- **All Photos Grid** (`G`): shows the entire folder as a lazy-loaded contact sheet. Use arrow keys to move the selection, press `Return` or double-click to open a photo, and press `G` or `Esc` to return. Your scroll position is preserved when re-entering the grid.
-- **Folders Sidebar** (`B` or `⌘B`): toggles the left sidebar with **Places** (Pictures, Desktop, Downloads, plus your own pinned folders) and **Navigation** (parent, sibling folders, and subfolders).
-  - Pin any folder by clicking its pin icon, right-clicking it, clicking `+` in **Places**, or dragging a folder from **Navigation** or Finder onto **Places**.
-  - Even with the sidebar closed, press `⌘↑` for the parent folder and `⌥⌘←` / `⌥⌘→` to switch sibling folders.
+Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuring the frame:
 
-## Zoom & Pan
+- **Stepping**: Press `→` / `←` (or `Space` / `⇧Space`) to move one photo at a time, and `Home` / `End` to jump to the first or last photo in the folder.
+- **Auto-hiding floating HUD**: Move the pointer over the stage to reveal two floating Liquid Glass pills—the top-left **Navigation & View pill** (`Folder · 1 / 8`) and the bottom **Photo Action toolbar**. Both fade away cleanly after **2 seconds** of stillness (leaving zero timers running while idle).
+- **Pinning the HUD**: If you prefer controls always visible, enable **View → Keep Toolbar Visible** (also inside the bottom `•••` menu). Your preference persists across restarts.
+- **Right-click Context Menu**: Right-clicking anywhere on the photo opens quick access to Copy, Copy File Path, Show in Finder, Group RAW + JPEG, Switch RAW/JPEG, Rotate, Settings, and Move to Trash.
 
-- Press `1` for **Actual Size (100%)** and `0` for **Zoom to Fit** (double-click toggles between them centered on the clicked point).
-- Pinch on a trackpad, hold `⌘` while scrolling, or press `+` / `-` to zoom from fit up to **1600%**.
-- Drag or two-finger scroll to pan while zoomed in.
-- Zoomed photos automatically re-decode at the displayed resolution so 100% inspection stays tack-sharp.
+## Folders Sidebar & Pinned Places
+
+Press `B` (or `⌘B`, or click the circular sidebar button next to the window controls) to toggle the left **Folders** sidebar in both Single Photo and Grid modes.
+
+The sidebar is split into two zones:
+
+1. **Places** (fixed at the top): Quick shortcuts to **Pictures**, **Desktop**, **Downloads**, plus any **pinned favorite folders** you add (persisted between sessions).
+   - **Pin a folder**: Hover any folder in **Navigation** and click its pin icon, right-click a folder and choose **Pin to Places**, click the `+` button in the **Places** header, or drag a folder straight from **Navigation** or **Finder** into **Places**.
+   - **Reorder or remove**: Drag pinned items within **Places** to reorder them; hover and click remove (or right-click → **Remove from Places**) to unpin.
+2. **Navigation** (independently scrollable): Shows the parent folder row, sibling folders in natural Finder order, the currently open folder highlighted, and its immediate subfolders indented beneath it. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
+
+> **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top-left **Navigation menu**.
+
+![Pica All Photos contact grid with the left Folders sidebar showing Places and Navigation](./images/browsing-sidebar-grid.webp)
+
+## All Photos Grid & Filmstrip
+
+- **All Photos Grid (`G`)**: Displays the entire folder as a responsive contact sheet with lazy-loaded thumbnails. Move selection with arrow keys, press `Return` or double-click to open a photo, and press `G` or `Esc` to return. Pica preserves your exact Grid scroll position when jumping back and forth within the same folder.
+- **Bottom Filmstrip (`T`)**: Keeps a horizontal thumbnail strip along the bottom edge in Single Photo view with the current frame centered, making visual scrubbing across a shoot effortless.
+
+![Single photo stage with the bottom Filmstrip and floating Liquid Glass toolbar](./images/browsing-filmstrip.webp)
+
+![Animated walkthrough of instant arrow-key stepping, Filmstrip scrubbing, and All Photos Grid navigation](./images/demo-browse-grid.webp)
+
+## Precision Zoom & Pan
+
+Pica keeps zoomed pixels tack-sharp by automatically re-decoding the photograph at the exact displayed resolution (and upgrading camera RAWs to full-resolution sensor demosaicing past 1.25×):
+
+| Action | Control |
+| --- | --- |
+| **Zoom to Fit** | `0` (never upscales small images past 100%) |
+| **Actual Size (100%)** | `1` (one image pixel per screen pixel) |
+| **Toggle Fit ↔ 100% at pointer** | Double-click anywhere on the photo |
+| **Smooth zoom (Fit to 1600%)** | Trackpad pinch, `⌘` + scroll wheel, or `+` / `-` (`⌘+` / `⌘-`) |
+| **Pan while zoomed** | Click-drag or two-finger trackpad scroll (edge-clamped) |
+
+Moving to the next or previous photo automatically resets zoom to Fit.
 
 ## Grouping RAW + JPEG Pairs
 
-If your camera shoots RAW + JPEG (or RAW + HEIF), enable **View → Group RAW + JPEG** so each frame appears once across single-photo stepping, the filmstrip, and the grid.
+If your camera writes both a RAW file and a companion JPEG or HEIF (`DSC01061.ARW` + `DSC01061.JPG`), enable **View → Group RAW + JPEG** (also in the top-left navigation menu and right-click context menu) so each shot appears once across Single Photo stepping, the Filmstrip, and the Grid.
 
-- Choose which file opens first with **View → Default in Pair** (**JPEG** by default, or **RAW**).
-- Press `R` (or click the **JPEG / RAW** pill in the bottom floating toolbar) to switch the current frame in place between its RAW and JPEG/HEIF files.
-- Moving a grouped photo to the Trash (`⌘⌫`) deletes only the currently displayed file and reveals its companion.
+- **Choose your default view**: Under **View → Default in Pair**, pick **JPEG** (default, fastest on cold folders) or **RAW** (opens straight into GPU RAW rendering).
+- **Switch in place (`R`)**: Press `R`—or click the floating **`RAW` / `JPEG` / `HEIC` pill** in the bottom toolbar—to toggle the current frame immediately between its RAW and JPEG/HEIF files without losing your place or zoom.
+- **Safe Move to Trash**: Pressing `⌘⌫` on a grouped pair trashes **only the currently displayed file** and reveals its companion file, so you never delete a RAW by accident when cleaning up JPEGs (or vice versa).
 
 ## Quick Actions
 
-- **Rotate view** (`[` / `]`): rotates display orientation without modifying the file on disk.
-- **Full Screen** (`F`, `Esc` to exit): hides window chrome for distraction-free viewing.
-- **Copy** (`⌘C`): copies both the file reference (for pasting into Finder) and image data (for pasting into other apps).
-- **Copy File Path** (`⌥⌘C`): copies the full local file path as plain text.
-- **Show in Finder** (`⌘R` / menu) and **Move to Trash** (`⌘⌫`).
+| Action | Shortcut | Behavior |
+| --- | --- | --- |
+| **Rotate Left / Right** | `[` / `]` | Non-destructive display rotation; never modifies the file on disk. |
+| **Full Screen** | `F` (`Esc` to exit) | Hides window chrome for distraction-free viewing. |
+| **Copy Photo & File** | `⌘C` | On macOS, copies both the file reference (paste into Finder) and image pixels (paste into chat/editors). |
+| **Copy File Path** | `⌥⌘C` | Copies the full local path as plain text and shows a brief confirmation pill. Also available via the copy icon in **Inspector → File**. |
+| **Show in Finder** | Menu / Context menu | Highlights the current file in Finder (or File Explorer / Linux file manager). |
+| **Move to Trash** | `⌘⌫` | Moves the active file to Trash and advances smoothly to the next photo. |
