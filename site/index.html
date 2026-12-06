@@ -248,9 +248,9 @@
       padding: 9px 16px;
     }
 
-    /* Section 1: Hero (fits initial viewport, top padding <= 96px) */
+    /* Section 1: Hero + Interactive View Explorer */
     .hero {
-      padding: 40px 0 72px;
+      padding: 40px 0 76px;
     }
 
     .hero-top {
@@ -258,7 +258,7 @@
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
       gap: 28px;
-      margin-bottom: 34px;
+      margin-bottom: 30px;
     }
 
     .hero-copy {
@@ -279,7 +279,7 @@
       font-size: clamp(16px, 1.45vw, 18.5px);
       line-height: 1.5;
       color: var(--ink-muted);
-      max-width: 52ch;
+      max-width: 54ch;
     }
 
     .hero-cta {
@@ -288,52 +288,6 @@
       gap: 12px;
       flex-wrap: nowrap;
       padding-bottom: 4px;
-    }
-
-    /* Hero macOS window: floats naturally with alpha-aware shadow matching native macOS corners */
-    .hero-stage {
-      position: relative;
-      max-width: 960px;
-      margin: 0 auto;
-    }
-
-    .hero-stage img {
-      width: 100%;
-      height: auto;
-      display: block;
-      filter:
-        drop-shadow(0 28px 54px rgba(14, 22, 41, 0.22))
-        drop-shadow(0 6px 16px rgba(14, 22, 41, 0.12));
-    }
-
-    .hero-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 16px;
-    }
-
-    .hero-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 9px;
-      border-radius: var(--radius);
-      background: var(--surface);
-      border: 1.5px solid var(--ink);
-      box-shadow: 2px 2px 0 var(--ink);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--ink);
-      max-width: 100%;
-    }
-
-    .hero-pill svg {
-      width: 14px;
-      height: 14px;
-      color: var(--accent);
-      flex-shrink: 0;
     }
 
     /* Interactive Before/After Lens Correction Compare Slider */
@@ -622,9 +576,9 @@
       background: transparent;
       color: var(--ink);
       font-family: var(--font-mono);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 550;
-      padding: 10px 16px;
+      padding: 9px 12px;
       cursor: pointer;
       white-space: nowrap;
       transition: background-color 0.14s ease, color 0.14s ease;
@@ -673,10 +627,12 @@
       width: 100%;
       aspect-ratio: 3 / 2;
       object-fit: cover;
+      border-radius: clamp(10px, 1.65vw, 18px);
+      overflow: hidden;
       transition: opacity 0.18s ease;
-      filter:
-        drop-shadow(0 20px 38px rgba(14, 22, 41, 0.2))
-        drop-shadow(0 4px 12px rgba(14, 22, 41, 0.1));
+      box-shadow:
+        0 20px 38px rgba(14, 22, 41, 0.22),
+        0 4px 12px rgba(14, 22, 41, 0.12);
     }
 
     .explorer-media img.is-switching {
@@ -1562,9 +1518,6 @@
       .hero-cta {
         flex-wrap: wrap;
       }
-      .hero-stage {
-        padding: 0;
-      }
       .explorer-media {
         padding: 16px;
       }
@@ -1645,59 +1598,19 @@
   </header>
 
   <main id="top">
-    <section class="hero">
+    <section id="views" class="hero">
       <div class="container">
         <div class="hero-top">
           <div class="hero-copy">
             <h1>Zoom over your Photos</h1>
             <p class="hero-sub">A small, fast native photo viewer built in Go. Open any folder directly—with GPU RAW developing, automatic lens correction, and a live 7-color histogram.</p>
-            <div class="hero-pills" aria-label="Key highlights">
-              <span class="hero-pill">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-                40 ms RAW Masters
-              </span>
-              <span class="hero-pill">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
-                Auto Lens Correction
-              </span>
-              <span class="hero-pill">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M3 20h18M5 20V12l4-4 4 6 4-9 2 5v10"/></svg>
-                Live 7-Color Histogram
-              </span>
-              <span class="hero-pill">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-                60 fps NAS Grid
-              </span>
-            </div>
           </div>
           <div class="hero-cta">
             <a class="btn btn-primary" href="#download">Download</a>
-            <a class="btn btn-secondary" href="manual/">Read Manual</a>
           </div>
         </div>
 
-        <div class="hero-stage">
-          <img
-            src="assets/pica-hero.webp"
-            alt="Pica on macOS displaying a Sony A7 V Mount Rainier RAW photograph with floating Liquid Glass navigation and RAW pair switcher controls"
-            width="1920"
-            height="1280"
-            fetchpriority="high"
-          />
-        </div>
-      </div>
-    </section>
-
-    <div class="pixel-rule" aria-hidden="true"></div>
-
-    <section id="views" class="block">
-      <div class="container">
-        <div class="section-head reveal">
-          <h2>Quiet until you ask. Powerful when you look closer.</h2>
-          <p>Start with the photograph alone. Pull in a live 7-color histogram, GPU RAW profile &amp; lens controls, pinned folders, a 60 fps contact grid, or a filmstrip in one keystroke.</p>
-        </div>
-
-        <div class="explorer-controls reveal">
+        <div class="explorer-controls">
           <div class="pixel-tabs" role="tablist" aria-label="Pica app views">
             <button class="tab-btn" role="tab" aria-selected="true" data-view="raw-demo">RAW &amp; Inspector <span class="tab-badge">Live</span></button>
             <button class="tab-btn" role="tab" aria-selected="false" data-view="inspector">Histogram &amp; EXIF</button>
@@ -1707,11 +1620,11 @@
             <button class="tab-btn" role="tab" aria-selected="false" data-view="browse-demo">Browse &amp; Filmstrip <span class="tab-badge">Live</span></button>
           </div>
           <span class="explorer-hint">
-            Press <kbd>←</kbd> <kbd>→</kbd> to switch views
+            <kbd>←</kbd> <kbd>→</kbd> switch views
           </span>
         </div>
 
-        <div class="explorer-frame reveal">
+        <div class="explorer-frame">
           <div class="explorer-media">
             <img
               id="explorer-img"
@@ -1719,6 +1632,7 @@
               alt="Animated demo of Pica toggling shadow and highlight clipping, switching RAW and JPEG pairs, and toggling automatic GPU lens correction"
               width="1080"
               height="720"
+              fetchpriority="high"
             />
           </div>
           <div class="explorer-caption">
