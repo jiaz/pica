@@ -102,6 +102,8 @@ they keep compiling.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
   decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
   there.
+- `showcase_darwin_test.go` plays the showcase tour `./scripts/showcase.sh` records
+  ([docs/showcase.md](docs/showcase.md)); it skips unless `PICA_SHOWCASE` names a manifest.
 
 ## Commands
 
@@ -119,6 +121,7 @@ go tool nsgo test                                    # headless tests, every pac
 ./scripts/pr-evidence.sh upload --pair "Before vs After=/tmp/ev/before.png:/tmp/ev/after.png" --video "Interaction=/tmp/ev/demo.mp4"
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
+./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 
