@@ -300,8 +300,7 @@ func parseTIFFExif(tiff []byte, minSide int) (ori uint16, thumb []byte, ok bool)
 	if err != nil || cfg.ColorModel == color.GrayModel || max(cfg.Width, cfg.Height) < minSide {
 		return ori, nil, true
 	}
-	out := make([]byte, len(raw))
-	copy(out, raw)
+	out := trimLetterbox(bytes.Clone(raw))
 	if ori > 1 && ori <= 8 {
 		out = rawpreview.WithOrientation(out, ori)
 	}
