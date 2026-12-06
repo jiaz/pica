@@ -39,7 +39,8 @@ they keep compiling.
 - **No cgo and no hand-written C.** Reach system APIs through NSGo's services first, then purego or
   `syscall`. NSGo rejects app packages with cgo files.
 - On macOS, NSGo decodes images with ImageIO at the size the image view shows them
-  (`internal/platform/apple/image.go`), and decodes again when the view grows past 1.25 times that.
+  (`internal/platform/apple/image.go`), and decodes again when the view grows past 1.25 times that
+  or shrinks to 0.75 times it (a decoded source only, not drawn pixels).
   Pica relies on it: a photo's view mounts at once, hidden, at the stage's size (its fitted size),
   so decoding starts without first reading its size; its load reports its upright pixel size, which
   lays it out, and it shows then. Fitting decodes small and fast, and zooming in makes it sharp.
