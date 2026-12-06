@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
-	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261204.0.20261205114855-f492eb10a776
+	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261205.0.20261206115703-7b0668c02820
 	golang.org/x/sys v0.50.0
 )
 
