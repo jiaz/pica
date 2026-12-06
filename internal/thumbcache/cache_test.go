@@ -37,9 +37,12 @@ func makeJPEG(t *testing.T, w, h int) []byte {
 // Orientation and an IFD1 embedded JPEG thumbnail, padded past smallFileCutoff.
 func jpegWithExifThumb(t *testing.T, mainW, mainH, thumbW, thumbH int, ori uint16) []byte {
 	t.Helper()
-	mainJPG := makeJPEG(t, mainW, mainH)
-	thumbJPG := makeJPEG(t, thumbW, thumbH)
+	return jpegWithExifThumbData(t, makeJPEG(t, mainW, mainH), makeJPEG(t, thumbW, thumbH), ori)
+}
 
+// jpegWithExifThumbData is jpegWithExifThumb with the two pictures given.
+func jpegWithExifThumbData(t *testing.T, mainJPG, thumbJPG []byte, ori uint16) []byte {
+	t.Helper()
 	// Build a minimal little-endian TIFF for APP1:
 	// Header (8) + IFD0 (2 + 12 + 4 = 18) + IFD1 (2 + 24 + 4 = 30) + thumbJPG.
 	ifd0Off := uint32(8)

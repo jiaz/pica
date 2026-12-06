@@ -205,7 +205,7 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 	if data, ok := c.readDisk(gridKey); ok {
 		return Result{Data: data}, nil
 	}
-	stripKey := cacheKey("s", abs, size, modNano)
+	stripKey := cacheKey(stripTag, abs, size, modNano)
 	if tier == TierStrip {
 		if data, ok := c.readDisk(stripKey); ok {
 			return Result{Data: data}, nil
@@ -380,7 +380,7 @@ func (c *Cache) ReadCached(path string, tier Tier) ([]byte, bool) {
 		return data, true
 	}
 	if tier == TierStrip {
-		if data, ok := c.readDisk(cacheKey("s", abs, size, modNano)); ok {
+		if data, ok := c.readDisk(cacheKey(stripTag, abs, size, modNano)); ok {
 			return data, true
 		}
 	}
@@ -410,6 +410,11 @@ func (c *Cache) SaveFromBytes(path string, preview []byte) bool {
 	c.writeDisk(gridKey, thumb)
 	return true
 }
+
+// stripTag keys filmstrip thumbnails and fast grid previews. It is s2, not s,
+// so thumbnails cached with an EXIF thumbnail's black bars (trimLetterbox)
+// are made again; the cache prunes the old files as it fills.
+const stripTag = "s2"
 
 func cacheKey(tier, abs string, size, modNano int64) string {
 	h := sha256.New()
