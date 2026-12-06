@@ -42,6 +42,9 @@ type showcaseScene struct {
 	Start  float64          `json:"start_s"`
 	End    float64          `json:"end_s"`
 	Frames perfFrameSummary `json:"frames"`
+	// JumpWaits is how long each jump took to show its photo, in ms; -1
+	// when it had not shown in 3 s.
+	JumpWaits []float64 `json:"jump_waits_ms,omitempty"`
 }
 
 // Showcase window geometry: the region scripts/record-window.swift records,
@@ -302,10 +305,27 @@ func TestShowcaseOnMac(t *testing.T) {
 
 	// 6. Jumps across the folder, then back and forth a step at a time.
 	jumps := []int{n - 1, 0, n / 2, n - 1, n / 4, 3 * n / 4, from + sweep}
+	var waits []float64
 	play("jumps", nil, func() {
+		// Each jump comes once the one before shows its photo, and a moment
+		// after, as a person jumps on.
 		for _, i := range jumps {
+			target := onEngine(vRef, func() string {
+				f := vRef.folder.GetUntracked()
+				return f.Path(min(max(i, 0), f.Len()-1))
+			})
+			start := time.Now()
 			postNow(vRef, func() { vRef.goTo(i) })
-			time.Sleep(500 * time.Millisecond)
+			wait := -1.0
+			for time.Since(start) < 3*time.Second {
+				if onEngine(vRef, func() bool { return vRef.isLoaded(target) }) {
+					wait = round2(float64(time.Since(start).Microseconds()) / 1000)
+					break
+				}
+				time.Sleep(4 * time.Millisecond)
+			}
+			waits = append(waits, wait)
+			time.Sleep(400 * time.Millisecond)
 		}
 		for k := range 16 {
 			d := 1
@@ -317,6 +337,7 @@ func TestShowcaseOnMac(t *testing.T) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	})
+	scenes[len(scenes)-1].JumpWaits = waits
 
 	// 7. Another folder as a grid, reflowing while it loads and the window
 	// resizes.

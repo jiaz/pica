@@ -13,7 +13,7 @@ records it with ScreenCaptureKit.
 | `grid_fling` | Glides to the bottom of the grid as its thumbnails load, then flings back to the top. |
 | `filmstrip` | Opens a photo from the grid and steps through it with the filmstrip. |
 | `sweep` | Speeds through 150 photos and slows to land; photos passed too fast to open show their thumbnails. |
-| `jumps` | Jumps to the last photo, the first, the middle and back, then steps back and forth. |
+| `jumps` | Jumps to the last photo, the first, the middle and back, each once the one before shows, then steps back and forth. |
 | `reflow` | Opens another folder as a grid while the window shrinks, grows and returns. |
 | `raw` | Opens camera RAW files, each shown at once and developed after. |
 | `zoom` | Zooms into a RAW's actual pixels, waits there for its full-resolution development, pans across it and zooms out. |
@@ -55,5 +55,6 @@ video. `showcase.mov` is HEVC at the display's pixels and 60 fps; `showcase.mp4`
 once. Keep the Mac idle while the window plays: it comes to the front for about a minute.
 
 `scenes.json` has each scene's start and end in seconds of the video and how evenly the window
-drew its frames (the same summary as the smoothness benchmark's); `recorder.json` has how many
-frames with new content the recorder received.
+drew its frames (the same summary as the smoothness benchmark's), and for `jumps`, how long each
+jump took to show its photo (`jump_waits_ms`); `recorder.json` has how many frames with new
+content the recorder received.
