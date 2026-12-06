@@ -45,6 +45,8 @@ Some cameras—most notably **Sony E-mount interchangeable-lens bodies** (such a
 
 > **Note:** Fixed-lens Sony compacts (such as RX100 / ZV-1 series), Adobe `.lcp` profiles with their own calibrated polynomial models, and other camera makers (such as Canon RF/EF) are unaffected and keep their native calibration in both modes.
 
+In both modes a photo is framed the same with or without the lens's Adobe `.lcp` profile installed: without it, Pica frames Sony's built-in table the way Lightroom frames the profile, which keeps that same table.
+
 ![Comparison of Sony ILCE-7M5 and FE 20-70mm F4 G at 20 mm showing Match Lightroom and Match Camera full frames side by side with 300% outer-right corner detail crops and an alignment grid across Correction Off, Match Lightroom, Match Camera, and In-Camera JPEG](./images/lens-distortion-alignment.webp)
 
 ### Changing Distortion Alignment
