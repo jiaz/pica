@@ -39,6 +39,8 @@ type perfManifest struct {
 type perfCanonical struct {
 	JPEGDir          string `json:"jpeg_dir"`
 	JPEGCount        int    `json:"jpeg_count"`
+	JPEGPlainDir     string `json:"jpeg_plain_dir"`
+	JPEGPlainCount   int    `json:"jpeg_plain_count"`
 	ARWDir           string `json:"arw_dir"`
 	ARWCount         int    `json:"arw_count"`
 	PairedDir        string `json:"paired_dir"`
@@ -681,7 +683,7 @@ func TestPerfBenchThumbsWarmOnMac(t *testing.T) {
 		cacheMode = "cache-cold"
 	}
 	setupIsolatedCaches(t, thumbDir, t.TempDir())
-	systemCache := holdInSystemCache(t, m.Canonical.JPEGDir, m.Canonical.ARWDir, m.Canonical.GridLargeDir)
+	systemCache := holdInSystemCache(t, m.Canonical.JPEGDir, m.Canonical.JPEGPlainDir, m.Canonical.ARWDir, m.Canonical.GridLargeDir)
 
 	var vRef *viewer
 	onViewerCreated = func(v *viewer) { vRef = v }
@@ -748,6 +750,7 @@ func TestPerfBenchThumbsWarmOnMac(t *testing.T) {
 	}
 
 	runGrid(cacheMode, "jpeg", m.Canonical.JPEGDir)
+	runGrid(cacheMode, "jpeg_plain", m.Canonical.JPEGPlainDir)
 	runGrid(cacheMode, "arw", m.Canonical.ARWDir)
 	runGrid(cacheMode, "mixed_300", m.Canonical.GridLargeDir)
 

@@ -265,12 +265,121 @@ if len(all_jpegs) < 300:
 all_cr3s = collect_by_ext(cr3_dirs[:6], {".cr3"}, MIN_CR3_BYTES)
 all_rafs = collect_by_ext(raf_dirs[:6], {".raf"}, MIN_RAF_BYTES)
 
+# Grid thumbnails take a JPEG's embedded MPF preview when it has one, reading a
+# few hundred KB, and decode the whole file otherwise. has_grid_preview mirrors
+# that check (extractJPEGGridFast in internal/thumbcache/exif_thumb.go): an MPF
+# Large Thumbnail (class 1 or 2) of at most 4 MiB inside the file, a color JPEG
+# whose long side is at least 512 pixels.
+HEAD_BYTES = 128 << 10
+MAX_MPF_PREVIEW = 4 << 20
+GRID_MIN_SIDE = 512
+
+def jpeg_segments(buf):
+    """Yield (marker, payload offset, payload) for a JPEG's header segments."""
+    if buf[:2] != b"\xff\xd8":
+        return
+    i = 2
+    while i + 4 <= len(buf) and buf[i] == 0xFF:
+        while i < len(buf) and buf[i] == 0xFF:
+            i += 1
+        if i >= len(buf):
+            return
+        marker = buf[i]
+        i += 1
+        if marker in (0xDA, 0xD9):
+            return
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            continue
+        if i + 2 > len(buf):
+            return
+        seg_len = int.from_bytes(buf[i:i + 2], "big")
+        if seg_len < 2 or i + seg_len > len(buf):
+            return
+        yield marker, i + 2, buf[i + 2:i + seg_len]
+        i += seg_len
+
+def mpf_preview(tiff, base):
+    """Return (file offset, length) of an MPF index's best display preview."""
+    if tiff[:4] == b"II*\x00":
+        order = "little"
+    elif tiff[:4] == b"MM\x00*":
+        order = "big"
+    else:
+        return None
+    u16 = lambda b: int.from_bytes(b[:2], order)
+    u32 = lambda b: int.from_bytes(b[:4], order)
+    ifd = u32(tiff[4:8])
+    if ifd < 8 or ifd + 2 > len(tiff):
+        return None
+    count = u16(tiff[ifd:ifd + 2])
+    if ifd + 2 + count * 12 > len(tiff):
+        return None
+    n_images = entries = 0
+    for k in range(count):
+        e = tiff[ifd + 2 + k * 12:ifd + 14 + k * 12]
+        tag = u16(e[0:2])
+        if tag == 0xB001:
+            n_images = u32(e[8:12])
+        elif tag == 0xB002:
+            entries = u32(e[8:12])
+    if n_images < 2 or entries < 8 or entries + n_images * 16 > len(tiff):
+        return None
+    best, found = 0, None
+    for k in range(1, n_images):
+        ent = tiff[entries + k * 16:entries + (k + 1) * 16]
+        mp_type = u32(ent[0:4]) & 0x00FFFFFF
+        size, rel = u32(ent[4:8]), u32(ent[8:12])
+        if rel <= 0 or size <= 4 or size > MAX_MPF_PREVIEW:
+            continue
+        score = {0x010002: 3, 0x010001: 2}.get(mp_type, 0)
+        if score > best:
+            best, found = score, (base + rel, size)
+    return found
+
+def mpf_preview_slice(head):
+    """Return (file offset, length) of the MPF preview grid thumbnails would use."""
+    for marker, start, payload in jpeg_segments(head):
+        if marker == 0xE2 and payload.startswith(b"MPF\x00"):
+            found = mpf_preview(payload[4:], start + 4)
+            if found:
+                return found
+    return None
+
+def jpeg_frame(buf):
+    """Return (width, height, components) from a JPEG's start-of-frame, or None."""
+    for marker, _, payload in jpeg_segments(buf):
+        if marker in (0xC0, 0xC1, 0xC2) and len(payload) >= 6:
+            return int.from_bytes(payload[3:5], "big"), int.from_bytes(payload[1:3], "big"), payload[5]
+    return None
+
+def has_grid_preview(path):
+    try:
+        with open(path, "rb") as f:
+            found = mpf_preview_slice(f.read(HEAD_BYTES))
+            if not found or found[0] + found[1] > file_size(path):
+                return False
+            f.seek(found[0])
+            frame = jpeg_frame(f.read(found[1]))
+    except OSError:
+        return False
+    return bool(frame) and frame[2] != 1 and max(frame[0], frame[1]) >= GRID_MIN_SIDE
+
+def first_by_preview(pool, want_preview, count):
+    out = []
+    for p in pool:
+        if len(out) == count:
+            break
+        if has_grid_preview(p) == want_preview:
+            out.append(p)
+    return out
+
 # Reserve canonical slices (completely disjoint from cold epochs!).
 # CANON_ARWS=80 ensures filmstrip open (0..21 + overscan 22..43) and scroll-to-end
 # (58..79) have zero overlap.
 CANON_PAIRS = 48
 CANON_ARWS = 80
 CANON_JPEGS = 80
+CANON_JPEG_PLAINS = 80
 CANON_CR3S = 36
 CANON_RAFS = 36
 LARGE_JPGS = 150
@@ -280,16 +389,19 @@ LARGE_RAFS = 30
 
 canon_pairs = all_pairs[:CANON_PAIRS]
 canon_arws = all_arws[:CANON_ARWS]
-canon_jpegs = all_jpegs[:CANON_JPEGS]
+# Two canonical JPEG sets, one per grid thumbnail path: camera JPEGs with an MPF
+# preview, and JPEGs whose only embedded image is the small EXIF thumbnail.
+canon_jpegs = first_by_preview(all_jpegs, True, CANON_JPEGS)
+canon_jpeg_plains = first_by_preview(all_jpegs, False, CANON_JPEG_PLAINS)
 canon_cr3s = all_cr3s[:CANON_CR3S]
 canon_rafs = all_rafs[:CANON_RAFS]
 
 canon_arw_used = set(canon_arws) | {p["arw"] for p in canon_pairs}
-canon_jpg_used = set(all_jpegs[:LARGE_JPGS]) | {p["jpg"] for p in canon_pairs}
+canon_jpg_used = set(all_jpegs[:LARGE_JPGS]) | set(canon_jpegs) | set(canon_jpeg_plains) | {p["jpg"] for p in canon_pairs}
 
 rem_pairs = [p for p in all_pairs[CANON_PAIRS:] if p["arw"] not in canon_arw_used]
 rem_arws = [p for p in all_arws if p not in canon_arw_used]
-rem_jpegs = [p for p in all_jpegs[LARGE_JPGS:] if p not in canon_jpg_used]
+rem_jpegs = [p for p in all_jpegs if p not in canon_jpg_used]
 rem_cr3s = all_cr3s[max(CANON_CR3S, LARGE_CR3S):]
 rem_rafs = all_rafs[max(CANON_RAFS, LARGE_RAFS):]
 
@@ -314,6 +426,7 @@ def make_symlink_dir(rel_name, entries):
 
 # Build canonical symlink sets (anonymized names, real NAS symlink targets!)
 canon_jpeg_dir, canon_jpeg_links = make_symlink_dir("canonical/jpeg", canon_jpegs)
+canon_jpeg_plain_dir, canon_jpeg_plain_links = make_symlink_dir("canonical/jpeg_plain", canon_jpeg_plains)
 canon_arw_dir, canon_arw_links = make_symlink_dir("canonical/arw", canon_arws)
 canon_pair_entries = []
 for i, p in enumerate(canon_pairs):
@@ -465,6 +578,8 @@ manifest = {
     "canonical": {
         "jpeg_dir": canon_jpeg_dir,
         "jpeg_count": len(canon_jpeg_links),
+        "jpeg_plain_dir": canon_jpeg_plain_dir,
+        "jpeg_plain_count": len(canon_jpeg_plain_links),
         "arw_dir": canon_arw_dir,
         "arw_count": len(canon_arw_links),
         "paired_dir": canon_paired_dir,
@@ -492,7 +607,7 @@ if force or not os.path.exists(state_path):
         json.dump({"next_epoch": 0}, f, indent=2)
 
 print(f"Wrote corpus manifest: {manifest_path}")
-print(f"  Canonical sets: jpeg={len(canon_jpeg_links)}, arw={len(canon_arw_links)}, paired={len(canon_pairs)}, cr3={len(canon_cr3_links)}, raf={len(canon_raf_links)}, grid_large={len(canon_grid_large_links)}")
+print(f"  Canonical sets: jpeg={len(canon_jpeg_links)}, jpeg_plain={len(canon_jpeg_plain_links)}, arw={len(canon_arw_links)}, paired={len(canon_pairs)}, cr3={len(canon_cr3_links)}, raf={len(canon_raf_links)}, grid_large={len(canon_grid_large_links)}")
 nas_summary = ", ".join(f"{k}({v['count']})" for k, v in nas_folders.items())
 print(f"  Real NAS dirs:  {nas_summary}")
 print(f"  Cold epochs:    {len(cold_epochs)} disjoint NAS epochs (zero file overlap)")

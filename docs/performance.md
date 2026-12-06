@@ -78,6 +78,12 @@ broken out into separate **Preview Fill** and **Final 512px Fill** metrics.
 | `thumb.strip.open.*` | Filmstrip open: visible strip cells entering viewport → `OnLoad` + Preview/Final Fill | `nas-cold`, `cache-cold`, `disk-warm` | p50, p95, 100% | ≤ 60 ms (warm) |
 | `thumb.strip.scroll.*` | Filmstrip jump/scroll: visible landing strip cells + scroll-stop → Fill | `cache-cold`, `disk-warm` | p50, p95, 100% | ≤ 60 ms (warm) |
 
+A JPEG's grid thumbnail comes one of two ways: from its embedded MPF preview (camera JPEGs, a
+few hundred KB read), or, when its only embedded image is the 160 px EXIF thumbnail (phone
+photos, panoramas, edited exports), from decoding the whole file. The `cache-cold` /
+`disk-warm` `grid_open` rows time each on its own set: `jpeg` (MPF preview) and `jpeg_plain`
+(EXIF thumbnail only).
+
 ### M3. Single Photo Load-to-Viewable (`photo.viewable.*`)
 Elapsed time from navigation/trigger (`t0`) until the user sees viewable content of the
 target photo (Stage 0 embedded preview for cold RAW, cached master if held, stage
@@ -214,6 +220,11 @@ and 8 completely disjoint NAS cold epochs. Instead:
 # 4. Compare any two saved runs directly
 python3 ./scripts/perf-compare.py ~/.pica-perf/baselines/baseline.json ~/.pica-perf/runs/<latest>/report.json
 ```
+
+The canonical JPEGs come in two sets of 80, split by what grid thumbnails read
+(`has_grid_preview` in `perf-corpus.sh` mirrors `internal/thumbcache`'s check): `jpeg` holds
+JPEGs with an MPF preview, and `jpeg_plain` JPEGs whose only embedded image is the EXIF
+thumbnail. The other tests that open a canonical JPEG folder use `jpeg`.
 
 All outputs live under `~/.pica-perf/` (outside git) and contain anonymized corpus
 labels (`jpeg_001`, `arw_001`, etc.) in shareable summaries so no personal filenames
