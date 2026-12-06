@@ -219,7 +219,8 @@ Personal photos and NAS paths are **never committed** to this repository. To ens
 high-resolution camera workloads (never tiny web exports or phone thumbnails), `perf-corpus.sh`
 filters every corpus pool by minimum file size (`JPEG ≥ 6 MB`, `ARW ≥ 20 MB`, `CR3 ≥ 20 MB`,
 `RAF ≥ 35 MB`) and builds 80-file canonical JPEG/ARW sets, 200/300-file mixed grid/scroll sets,
-and 8 completely disjoint NAS cold epochs. Instead:
+and 8 completely disjoint NAS cold epochs. Each epoch's 24 `grid_jpeg` files have an MPF preview,
+so `nas-cold | grid_open | jpeg` times the same thumbnail path in every epoch. Instead:
 
 ```sh
 # 1. Build (or refresh) the local standard corpus manifest under ~/.pica-perf/corpus.json
