@@ -46,6 +46,11 @@ const (
 	pruneEveryWrites = 200
 )
 
+// maxInMemorySource is the largest file whose bytes are read into memory to
+// decode its full image for a thumbnail; ImageIO opens larger files from
+// their path.
+var maxInMemorySource int64 = 64 << 20
+
 // Stats summarizes the thumbnail files currently stored on disk.
 type Stats struct {
 	Files int
@@ -333,12 +338,29 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 		}
 	}
 
-	data, _, err := encodeThumbFromFile(abs, GridMaxPixels, true)
+	data, err := fullImageThumb(abs, size, isRAW)
 	if err != nil {
 		return Result{}, err
 	}
 	c.writeDisk(gridKey, data)
 	return Result{Data: data}, nil
+}
+
+// fullImageThumb decodes the full image of the file at abs into a 512px
+// thumbnail. Decoding it takes every byte of the file, so a file of up to
+// maxInMemorySource is read with ordinary file reads, which keep it in the
+// system's cache for its next reader (see encodeThumbFromFileData). ImageIO
+// opens from their path the files it identifies by their name (a RAW with no
+// embedded preview, which read as bytes is taken for a plain TIFF), the
+// larger ones, and any it could not decode from bytes.
+func fullImageThumb(abs string, size int64, isRAW bool) ([]byte, error) {
+	if !isRAW && size <= maxInMemorySource {
+		if data, _, err := encodeThumbFromFileData(abs, GridMaxPixels); err == nil {
+			return data, nil
+		}
+	}
+	data, _, err := encodeThumbFromFile(abs, GridMaxPixels, true)
+	return data, err
 }
 
 // ReadCached checks only the local disk cache without touching the source
