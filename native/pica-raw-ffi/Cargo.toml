@@ -16,9 +16,13 @@ gpu-vulkan = ["rawmakase-core/gpu-vulkan"]
 gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 
 [dependencies]
-rawmakase-core = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
-rawmakase-decode = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
-rawmakase-model = { git = "https://github.com/pch/rawmakase", rev = "694672cf856058c9bc9967e7a434d8575912025d", default-features = false }
+# Temporarily tracks jiaz/rawmakase (`pica` branch) while upstream PR
+# https://github.com/pch/rawmakase/pull/1564 (frame Sony's stand-in tables as the
+# Adobe profile they stand in for) is under review; switch back to pch/rawmakase
+# once merged.
+rawmakase-core = { git = "https://github.com/jiaz/rawmakase", rev = "e5279390f5b6179716d3a66c1b6a6c50699f85f8", default-features = false }
+rawmakase-decode = { git = "https://github.com/jiaz/rawmakase", rev = "e5279390f5b6179716d3a66c1b6a6c50699f85f8", default-features = false }
+rawmakase-model = { git = "https://github.com/jiaz/rawmakase", rev = "e5279390f5b6179716d3a66c1b6a6c50699f85f8", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

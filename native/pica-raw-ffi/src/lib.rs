@@ -1815,6 +1815,13 @@ mod tests {
     /// FocalLength=35mm, FNumber=f/2, and the given EXIF LensModel plus a
     /// high-contrast grid pattern so radial lens distortion visibly shifts pixels.
     fn write_test_dng(path: &Path, lens_model: &str) {
+        write_test_dng_with(path, lens_model, None);
+    }
+
+    /// `write_test_dng` with Sony's distortion table (SubIFD tag `0x7037`: its count,
+    /// then that many values of `(ratio - 1) * 16384` from the centre to the corner,
+    /// zero-padded to 16), as an interchangeable-lens body stores it.
+    fn write_test_dng_with(path: &Path, lens_model: &str, sony_distortion: Option<&[i16]>) {
         let w: u32 = 64;
         let h: u32 = 64;
         let mut pixels = Vec::with_capacity((w * h * 2) as usize);
@@ -1827,7 +1834,8 @@ mod tests {
         }
 
         // Build little-endian TIFF/DNG:
-        // Header (8) + IFD0 (17 entries = 2 + 17*12 + 4 = 210) + ExifIFD (4 entries = 2 + 4*12 + 4 = 54)
+        // Header (8) + IFD0 (17 entries = 2 + 17*12 + 4 = 210, 18 with Sony's SubIFD)
+        // + ExifIFD (4 entries = 2 + 4*12 + 4 = 54) + Sony's SubIFD (1 entry = 18)
         // + overflow values + pixel strip.
         let mut buf: Vec<u8> = Vec::new();
         buf.extend_from_slice(b"II");
@@ -1835,12 +1843,15 @@ mod tests {
         buf.extend_from_slice(&8u32.to_le_bytes()); // IFD0 at offset 8
 
         let mut extra: Vec<u8> = Vec::new();
-        let ifd0_count: u16 = 17;
+        let ifd0_count: u16 = 17 + u16::from(sony_distortion.is_some());
         let ifd0_size = 2 + usize::from(ifd0_count) * 12 + 4;
         let exif_ifd_off = (8 + ifd0_size) as u32;
         let exif_count: u16 = 4;
         let exif_size = 2 + usize::from(exif_count) * 12 + 4;
-        let extra_base = exif_ifd_off + exif_size as u32;
+        // Sony's SubIFD: one entry, the distortion table.
+        let sub_ifd_off = exif_ifd_off + exif_size as u32;
+        let sub_ifd_size = if sony_distortion.is_some() { 2 + 12 + 4 } else { 0 };
+        let extra_base = sub_ifd_off + sub_ifd_size;
 
         let push_extra = |extra: &mut Vec<u8>, data: &[u8]| -> u32 {
             let off = extra_base + extra.len() as u32;
@@ -1885,6 +1896,10 @@ mod tests {
         let exp_off = push_extra(&mut extra, &[1u32.to_le_bytes(), 100u32.to_le_bytes()].concat());
 
         let strip_off = push_extra(&mut extra, &pixels);
+        let sony_distortion = sony_distortion.map(|table| {
+            let bytes: Vec<u8> = table.iter().flat_map(|v| v.to_le_bytes()).collect();
+            (table.len() as u32, push_extra(&mut extra, &bytes))
+        });
 
         let write_entry = |buf: &mut Vec<u8>, tag: u16, ty: u16, count: u32, val: u32| {
             buf.extend_from_slice(&tag.to_le_bytes());
@@ -1907,6 +1922,9 @@ mod tests {
         write_entry(&mut buf, 277, 3, 1, 1); // SamplesPerPixel = 1
         write_entry(&mut buf, 278, 4, 1, h); // RowsPerStrip
         write_entry(&mut buf, 279, 4, 1, pixels.len() as u32); // StripByteCounts
+        if sony_distortion.is_some() {
+            write_entry(&mut buf, 330, 4, 1, sub_ifd_off); // SubIFDs
+        }
         write_entry(&mut buf, 33421, 3, 2, (2u32 << 16) | 2u32); // CFARepeatPatternDim = [2, 2]
         write_entry(&mut buf, 33422, 1, 4, u32::from_le_bytes([0, 1, 1, 2])); // CFAPattern = RGGB
         write_entry(&mut buf, 34665, 4, 1, exif_ifd_off); // ExifIFD
@@ -1925,6 +1943,13 @@ mod tests {
         write_entry(&mut buf, 0x920A, 5, 1, focal_off); // FocalLength
         write_entry(&mut buf, 0xA434, 2, lens_bytes.len() as u32, lens_off); // LensModel
         buf.extend_from_slice(&0u32.to_le_bytes());
+
+        if let Some((count, off)) = sony_distortion {
+            assert_eq!(buf.len() as u32, sub_ifd_off);
+            buf.extend_from_slice(&1u16.to_le_bytes());
+            write_entry(&mut buf, 0x7037, 8, count, off); // SSHORT
+            buf.extend_from_slice(&0u32.to_le_bytes());
+        }
 
         assert_eq!(buf.len() as u32, extra_base);
         buf.extend_from_slice(&extra);
@@ -2025,6 +2050,136 @@ mod tests {
         pica_raw_image_free(img);
         pica_raw_photo_free(photo);
         pica_raw_ctx_free(ctx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sony's distortion table frames a photo alike whether it renders as the built-in
+    /// stand-in (no imported profile) or through an Adobe profile that keeps the
+    /// camera's distortion (`PreferMetadataDistort`), in both alignments. Rendered
+    /// tighter without the profile before (jiaz/pica#79): the stand-in only zoomed
+    /// in, and a profile zooms out to the default crop's edge.
+    #[test]
+    fn ffi_sony_stand_in_frames_as_the_profile_that_keeps_its_distortion() {
+        let _freeing = FREEING.lock().unwrap_or_else(|e| e.into_inner());
+        use std::ffi::CString;
+
+        let root = std::env::temp_dir().join(format!("pica-sony-framing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        // A barrel correction, 1 - 0.12 r^2 from the centre (r = 0) to the corner
+        // (r = 1): the kind a wide lens stores, which a profile zooms out for.
+        let mut table = vec![16i16];
+        table.extend((0..16).map(|i| {
+            let r = f64::from(i) / 15.;
+            (-0.12 * r * r * 16384.).round() as i16
+        }));
+        let dng_path = root.join("test.dng");
+        write_test_dng_with(&dng_path, "PicaTest 35mm F2 Wide", Some(&table));
+
+        // The profile brings nothing of its own: no distortion, vignetting or CA
+        // model. It only says to keep the camera's distortion.
+        let lcp_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmlns:stCamera="http://ns.adobe.com/photoshop/1.0/camera-profile">
+<photoshop:CameraProfiles><rdf:Seq>
+<rdf:li><rdf:Description stCamera:Make="SONY" stCamera:CameraRawProfile="True" stCamera:Lens="PicaTest 35mm F2 Wide"
+ stCamera:LensPrettyName="Sony PicaTest 35mm F2 Wide" stCamera:ProfileName="Adobe (Sony PicaTest 35mm F2 Wide)" stCamera:SensorFormatFactor="1"
+ stCamera:PreferMetadataDistort="True" stCamera:FocalLength="35" stCamera:ApertureValue="2">
+ <stCamera:PerspectiveModel><rdf:Description stCamera:RadialDistortParam1="0">
+  <stCamera:VignetteModel stCamera:VignetteModelParam1="0"/>
+ </rdf:Description></stCamera:PerspectiveModel></rdf:Description></rdf:li>
+</rdf:Seq></photoshop:CameraProfiles></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+
+        // The photo's lens source, and its render in each alignment and with lens
+        // correction off, with `lcp` imported or without a profile.
+        let render = |label: &str, lcp: Option<&str>| -> (u8, [Vec<u8>; 3]) {
+            let data_dir = root.join(label).join("data");
+            let cache_dir = root.join(label).join("cache");
+            let lcp_dir = data_dir.join("lens-profiles");
+            std::fs::create_dir_all(&lcp_dir).unwrap();
+            std::fs::create_dir_all(&cache_dir).unwrap();
+            if let Some(lcp) = lcp {
+                std::fs::write(lcp_dir.join("SONY (Sony PicaTest 35mm F2 Wide) - RAW.lcp"), lcp)
+                    .unwrap();
+            }
+            let c_cache = CString::new(cache_dir.to_str().unwrap()).unwrap();
+            let c_data = CString::new(data_dir.to_str().unwrap()).unwrap();
+            let c_build = CString::new("test-build").unwrap();
+            let c_dng = CString::new(dng_path.to_str().unwrap()).unwrap();
+            let ctx = pica_raw_ctx_new(c_cache.as_ptr(), c_data.as_ptr(), c_build.as_ptr());
+            assert!(!ctx.is_null(), "pica_raw_ctx_new failed");
+            let mut info = PicaPhotoInfo {
+                raw_width: 0,
+                raw_height: 0,
+                profile_count: 0,
+                is_rendered: 0,
+            };
+            let photo = pica_raw_open(ctx, c_dng.as_ptr(), ptr::null(), &mut info);
+            assert!(!photo.is_null(), "pica_raw_open failed");
+            let source = pica_raw_photo_lens_source(photo);
+            let img = pica_raw_decode(photo, 1, ptr::null());
+            assert!(!img.is_null(), "pica_raw_decode failed");
+            let renderer = pica_raw_renderer_new(ctx);
+            assert!(!renderer.is_null(), "pica_raw_renderer_new failed");
+            let pixels = || -> Vec<u8> {
+                let mut f = PicaFrame {
+                    ptr: ptr::null_mut(),
+                    len: 0,
+                    cap: 0,
+                    width: 0,
+                    height: 0,
+                    full_width: 0,
+                    full_height: 0,
+                    on_gpu: 0,
+                    _pad: [0; 3],
+                };
+                let rc = pica_raw_render_fit(renderer, photo, img, 0, ptr::null(), &mut f);
+                assert_eq!(rc, 0, "pica_raw_render_fit failed");
+                let bytes = unsafe { std::slice::from_raw_parts(f.ptr, f.len).to_vec() };
+                pica_raw_frame_free(&mut f);
+                bytes
+            };
+            assert_eq!(pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_LIGHTROOM), 0);
+            let lightroom = pixels();
+            assert_eq!(pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_CAMERA), 0);
+            let camera = pixels();
+            assert_eq!(pica_raw_photo_set_lens_correction(photo, 0), 0);
+            let off = pixels();
+            pica_raw_renderer_free(renderer);
+            pica_raw_image_free(img);
+            pica_raw_photo_free(photo);
+            pica_raw_ctx_free(ctx);
+            (source, [lightroom, camera, off])
+        };
+        // The largest difference of any channel of any pixel.
+        let apart = |a: &[u8], b: &[u8]| -> u8 {
+            assert_eq!(a.len(), b.len());
+            a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0)
+        };
+
+        let (stand_in_source, [stand_in, stand_in_camera, stand_in_off]) = render("stand-in", None);
+        let (profile_source, [profile, profile_camera, profile_off]) =
+            render("profile", Some(lcp_xml));
+        assert_eq!(stand_in_source, LENS_SOURCE_BUILTIN);
+        assert_eq!(profile_source, LENS_SOURCE_ADOBE);
+
+        // The table bends the grid, and Camera alignment bends it further.
+        assert!(apart(&stand_in, &stand_in_off) > 32, "the stand-in must correct distortion");
+        assert!(apart(&profile, &profile_off) > 32, "the profile must correct distortion");
+        assert!(apart(&stand_in, &stand_in_camera) > 32, "Camera alignment must differ");
+        assert_eq!(apart(&stand_in_off, &profile_off), 0, "the same photo without correction");
+
+        // The same table, framed alike: the same picture either way.
+        assert!(
+            apart(&stand_in, &profile) <= 2,
+            "Lightroom alignment: the stand-in and the profile differ by {}",
+            apart(&stand_in, &profile)
+        );
+        assert!(
+            apart(&stand_in_camera, &profile_camera) <= 2,
+            "Camera alignment: the stand-in and the profile differ by {}",
+            apart(&stand_in_camera, &profile_camera)
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

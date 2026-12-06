@@ -187,7 +187,9 @@ sections whose open/closed states persist between runs:
   `lens-profiles`, camera-embedded lens tables / DNG opcodes, or—when none of those match—the
   optional user-downloaded Lensfun database (~0.5 MB, CC BY-SA 3.0), with an **Enable Profile
   Corrections** toggle that re-renders the current RAW on GPU in place and displays the matched
-  profile and source. When no Adobe or built-in profile matches and Lensfun is not yet installed,
+  profile and source. A Sony E-mount photo is framed the same whether its distortion table renders
+  through an Adobe `.lcp` profile or as the camera's built-in correction. When no Adobe or built-in
+  profile matches and Lensfun is not yet installed,
   the section offers a one-click **Download Lensfun** button that installs the database and
   refreshes the current RAW in place.
 - **Info**: what the file says about itself:
