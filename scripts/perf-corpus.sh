@@ -461,14 +461,15 @@ canon_fast_scroll_200_dir, canon_fast_scroll_200_links = make_symlink_dir("canon
 # Build disjoint cold epochs (each epoch has fresh, never-overlapping NAS files!).
 # Per epoch budget:
 #   - 3 launch_jpeg + 3 launch_arw (each in its own isolated symlink dir)
-#   - 24 grid_jpeg, 24 grid_arw, 16 grid_cr3, 16 grid_raf
+#   - 24 grid_jpeg (each with an MPF preview), 24 grid_arw, 16 grid_cr3, 16 grid_raf
 #   - 10 jump_jpeg, 10 jump_arw (allows 2 un-prefetched jumps at indices 5 and 9)
 #   - 6 jump_cr3, 6 jump_raf (index 5 >=5 away from 0)
 #   - 4 pair_switch (4 pairs)
 #   - 10 browse_raw (10 ARWs)
 EPOCH_PAIR_ONLY = 4
 EPOCH_ARWS = 47   # 3 + 24 + 10 + 10
-EPOCH_JPEGS = 37  # 3 + 24 + 10
+EPOCH_JPEGS = 13  # 3 + 10
+EPOCH_GRID_JPEGS = 24
 EPOCH_CR3S = 22   # 16 + 6
 EPOCH_RAFS = 22   # 16 + 6
 
@@ -477,7 +478,7 @@ max_epochs = min(
     8,
     len(rem_pairs) // EPOCH_PAIR_ONLY,
     len(rem_arws) // (EPOCH_ARWS + EPOCH_PAIR_ONLY),
-    len(rem_jpegs) // EPOCH_JPEGS,
+    len(rem_jpegs) // (EPOCH_JPEGS + EPOCH_GRID_JPEGS),
 )
 if max_epochs < 1:
     max_epochs = max(1, min(len(rem_pairs) // max(1, EPOCH_PAIR_ONLY), len(rem_jpegs) // 24))
@@ -487,13 +488,14 @@ used_epoch_jpgs = set()
 pair_cursor = 0
 arw_cursor = 0
 jpg_cursor = 0
+grid_jpg_cursor = 0
 
-def take_next(pool, cursor, count, used_set):
+def take_next(pool, cursor, count, used_set, keep=None):
     out = []
     while cursor < len(pool) and len(out) < count:
         p = pool[cursor]
         cursor += 1
-        if p not in used_set:
+        if p not in used_set and (keep is None or keep(p)):
             used_set.add(p)
             out.append(p)
     return out, cursor
@@ -510,16 +512,19 @@ for e in range(max_epochs):
             ep_pairs.append(pr)
 
     ep_arws, arw_cursor = take_next(rem_arws, arw_cursor, EPOCH_ARWS, used_epoch_arws)
+    # Every epoch's grid_jpeg folder takes JPEGs with an MPF preview, so
+    # nas-cold grid_open jpeg times the same thumbnail path in each epoch.
+    ep_grid_jpegs, grid_jpg_cursor = take_next(rem_jpegs, grid_jpg_cursor, EPOCH_GRID_JPEGS, used_epoch_jpgs, has_grid_preview)
     ep_jpegs, jpg_cursor = take_next(rem_jpegs, jpg_cursor, EPOCH_JPEGS, used_epoch_jpgs)
-    if len(ep_arws) < 37 or len(ep_jpegs) < 37 or len(ep_pairs) < 2:
+    if len(ep_arws) < 37 or len(ep_grid_jpegs) < EPOCH_GRID_JPEGS or len(ep_jpegs) < EPOCH_JPEGS or len(ep_pairs) < 2:
         break
     ep_cr3s = rem_cr3s[e * EPOCH_CR3S : (e + 1) * EPOCH_CR3S] if len(rem_cr3s) >= (e + 1) * EPOCH_CR3S else []
     ep_rafs = rem_rafs[e * EPOCH_RAFS : (e + 1) * EPOCH_RAFS] if len(rem_rafs) >= (e + 1) * EPOCH_RAFS else []
 
     prefix = f"epochs/e{e:02d}"
     _, launch_jpeg = make_symlink_dir(f"{prefix}/launch_jpeg", ep_jpegs[:3])
-    grid_jpeg_dir, _ = make_symlink_dir(f"{prefix}/grid_jpeg", ep_jpegs[3:27])
-    jump_jpeg_dir, _ = make_symlink_dir(f"{prefix}/jump_jpeg", ep_jpegs[27:37])
+    grid_jpeg_dir, _ = make_symlink_dir(f"{prefix}/grid_jpeg", ep_grid_jpegs)
+    jump_jpeg_dir, _ = make_symlink_dir(f"{prefix}/jump_jpeg", ep_jpegs[3:13])
 
     _, launch_arw = make_symlink_dir(f"{prefix}/launch_arw", ep_arws[:3])
     grid_arw_dir, _ = make_symlink_dir(f"{prefix}/grid_arw", ep_arws[3:27])
