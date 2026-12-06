@@ -82,6 +82,13 @@ type sources struct {
 	order     []sourceKey     // least recently used first (for kept)
 	bytes     int
 
+	// rawEngine says whether a RAW engine develops RAWs after their previews
+	// show (set by the viewer). engineOnly holds the RAWs whose full source
+	// is a preview that stands in for them only while the engine develops
+	// them (rawpreview.EnginePreview).
+	rawEngine  func() bool
+	engineOnly map[string]bool
+
 	// Worker-pool coordination (shared between engine and workers).
 	mu                  sync.Mutex
 	cond                *sync.Cond
@@ -128,6 +135,7 @@ func newSources(cx *core.Scope) *sources {
 		previews:           map[string]core.ImageSource{},
 		pending:            map[sourceKey]bool{},
 		persisted:          map[string]bool{},
+		engineOnly:         map[string]bool{},
 		watched:            map[sourceKey]int{},
 		queued:             map[thumbJob]bool{},
 		diskTried:          map[sourceKey]bool{},
@@ -187,6 +195,7 @@ func (s *sources) clear() {
 	clear(s.previews)
 	clear(s.pending)
 	clear(s.persisted)
+	clear(s.engineOnly)
 	s.order = nil
 	s.bytes = 0
 	for _, sig := range s.signals {
@@ -512,12 +521,35 @@ func (s *sources) ofFull(path string) (core.ImageSource, bool) {
 	}
 	if !s.pending[k] {
 		s.pending[k] = true
+		engine := s.rawEngine
 		go func() {
-			data, err := rawpreview.Preview(path)
-			s.cx.Post(func() { s.keepPreview(k, data, err) })
+			var data []byte
+			var err error
+			alone := true
+			if engine != nil && engine() {
+				data, alone, err = rawpreview.EnginePreview(path)
+			} else {
+				data, err = rawpreview.Preview(path)
+			}
+			s.cx.Post(func() {
+				if err == nil && !alone {
+					s.engineOnly[path] = true
+				}
+				s.keepPreview(k, data, err)
+			})
 		}()
 	}
 	return core.ImageSource{}, false
+}
+
+// engineFailed shows the file itself for path, a RAW the engine could not
+// develop, when its full source is a preview that stood in for it only while
+// the engine developed it.
+func (s *sources) engineFailed(path string) {
+	if s.engineOnly[path] {
+		delete(s.engineOnly, path)
+		s.keep(sourceKey{path, sourceFull}, core.Src(fileURL(path)))
+	}
 }
 
 func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool) {
