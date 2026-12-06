@@ -349,7 +349,7 @@ Pro on 2026-12-05.
 
 | What | Target | Measured | Before 2026-12-05 |
 | --- | --- | --- | --- |
-| Jump to a RAW never developed whose preview is small | ≤ 150 ms, its preview filling the window | 31–45 ms | 425–760 ms: ImageIO developed the RAF |
+| Jump to a RAW never developed whose preview is small | ≤ 150 ms, its preview filling the window | 30–45 ms | 302–497 ms: ImageIO developed the RAF |
 
 ## Not in v1
 
