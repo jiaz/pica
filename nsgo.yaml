@@ -1,6 +1,6 @@
 name: Pica
 id: com.flintwright.pica
-version: 0.1.7
+version: 0.1.8
 
 # macOS and iOS use assets/AppIcon.icon, or assets/AppIcon.icns on macOS; the
 # other targets, and Apple ones without those, use assets/Icon.png. An Apple
