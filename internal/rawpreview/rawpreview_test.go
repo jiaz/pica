@@ -103,6 +103,29 @@ func TestRAFShowsALargePreviewOnly(t *testing.T) {
 	}
 }
 
+func TestEnginePreviewShowsPreviewsOfEngineMinSideOrMore(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		file  []byte
+		alone bool
+	}{
+		{"DSCF0001.RAF", raf(jpegOf(t, 1600, 1066)), false},
+		{"DSCF0002.RAF", raf(jpegOf(t, 3000, 2000)), true},
+		{"DSC_0001.NEF", exiftest.TIFFWithJPEG(jpegOf(t, 1616, 1080), 1), true},
+	} {
+		data, alone, err := EnginePreview(write(t, c.name, c.file))
+		if err != nil || len(data) == 0 || alone != c.alone {
+			t.Errorf("EnginePreview(%s) = %d bytes, alone=%v, err=%v; want the preview, alone=%v", c.name, len(data), alone, err, c.alone)
+		}
+	}
+	if _, _, err := EnginePreview(write(t, "IMG_0001.JPG", jpegOf(t, 100, 100))); !errors.Is(err, ErrNone) {
+		t.Errorf("EnginePreview of a JPEG: err = %v, want ErrNone", err)
+	}
+	if _, _, err := EnginePreview(write(t, "DSCF0003.RAF", raf(jpegOf(t, 640, 426)))); !errors.Is(err, ErrNone) {
+		t.Errorf("EnginePreview of a RAF with a 640 px preview: err = %v, want ErrNone", err)
+	}
+}
+
 func insertPaddingAPP1(jpg []byte, padBytes int) []byte {
 	var out bytes.Buffer
 	out.Write(jpg[:2])

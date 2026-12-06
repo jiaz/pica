@@ -427,6 +427,66 @@ func TestSourcesPersistsRAWFullPreviewToDiskCache(t *testing.T) {
 	})
 }
 
+// rafWithPreview builds a Fujifilm RAF whose header points at preview.
+func rafWithPreview(preview []byte) []byte {
+	head := make([]byte, 92)
+	copy(head, "FUJIFILMCCD-RAW 0201FF383501")
+	binary.BigEndian.PutUint32(head[84:], uint32(len(head)))
+	binary.BigEndian.PutUint32(head[88:], uint32(len(preview)))
+	return append(head, preview...)
+}
+
+func TestSourcesShowSmallRAWPreviewsWhileTheEngineDevelops(t *testing.T) {
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1920, 1280)), nil); err != nil {
+		t.Fatal(err)
+	}
+	preview := buf.Bytes()
+	path := filepath.Join(dir, "DSCF0001.RAF")
+	if err := os.WriteFile(path, rafWithPreview(preview), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, engine := range []bool{false, true} {
+		t.Run(fmt.Sprintf("engine=%v", engine), func(t *testing.T) { sourcesShowRAFPreview(t, path, preview, engine) })
+	}
+}
+
+// sourcesShowRAFPreview checks the full source of the RAF at path, whose
+// preview is smaller than rawpreview.MinSide, with and without a RAW engine.
+func sourcesShowRAFPreview(t *testing.T, path string, preview []byte, engine bool) {
+	var s *sources
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = newSources(cx)
+		s.thumbs = thumbcache.New(filepath.Join(t.TempDir(), "cache"), thumbcache.DefaultMaxBytes)
+		s.rawEngine = func() bool { return engine }
+		return core.Text{
+			TestID: "state",
+			ContentFunc: func() string {
+				src, ok := s.of(path, sourceFull)
+				switch {
+				case !ok:
+					return "loading"
+				case bytes.Equal(src.Data, preview):
+					return "preview"
+				case len(src.Data) == 0 && src.URI == fileURL(path):
+					return "file"
+				}
+				return "other"
+			},
+		}
+	})
+	// Without the engine, ImageIO's reading of the RAF beats the small
+	// preview; with it, the preview shows at once.
+	want := map[bool]string{false: "file", true: "preview"}[engine]
+	app.WaitUntil(2*time.Second, func() bool { return app.Find("id:state").Text == want })
+	if engine {
+		// The engine failed on the RAF: the file itself shows.
+		app.Post(func() { s.engineFailed(path) })
+		app.WaitUntil(2*time.Second, func() bool { return app.Find("id:state").Text == "file" })
+	}
+}
+
 func TestSourcesGridFastQueuePrioritizesVisibleFIFOAndOffscreenLIFO(t *testing.T) {
 	var s *sources
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {

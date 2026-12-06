@@ -24,6 +24,18 @@ func TestFittedFrame(t *testing.T) {
 	}
 }
 
+func TestFillingStageFitsASmallPictureAsTheLargerOne(t *testing.T) {
+	// A RAW's 1920x1280 preview in the 1200x800-point window on a 2x screen.
+	small := Stage{Pic: Size{1920, 1280}, View: Size{1200, 800}, Ratio: 2}
+	if got, want := small.Frame(View{}), (Rect{120, 80, 960, 640}); !nearRect(got, want) {
+		t.Fatalf("Frame(fit) = %+v, want %+v: one picture pixel per screen pixel", got, want)
+	}
+	small.Fill = true
+	if got, want := small.Frame(View{}), (Rect{0, 0, 1200, 800}); !nearRect(got, want) {
+		t.Fatalf("Frame(fit) with Fill = %+v, want %+v: the window filled", got, want)
+	}
+}
+
 func TestZoomKeepsThePointUnderThePointer(t *testing.T) {
 	// Zoom to actual size around the top-left quarter of the window.
 	x, y := 300.0, 200.0

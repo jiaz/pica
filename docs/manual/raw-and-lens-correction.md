@@ -10,7 +10,7 @@ Pica develops camera RAW files natively on your GPU via its built-in RAW engine 
 
 ## Progressive RAW Pipeline & Disk Master Cache
 
-1. **Instant preview**: When you step onto a RAW file for the first time, Pica shows the camera's upright embedded preview immediately so navigation never stalls.
+1. **Instant preview**: When you step onto a RAW file for the first time, Pica shows the camera's upright embedded preview immediately so navigation never stalls. Smaller previews, such as Fujifilm's and Canon CR3's, fill the window just as the developed photo will.
 2. **Progressive GPU develop**: Once you settle on a photo, Pica develops the RAW on GPU with your active camera profile and lens correction, smoothly replacing the preview with zero layout jump.
 3. **Cached RAW masters**: Developed masters (up to 4096 px) are cached on disk (`~/Library/Caches/com.flintwright.pica/renders`), keyed by the file's content fingerprint, active camera profile, lens correction state, and distortion alignment mode. Revisiting a developed RAW renders from its cached master in ~40 ms without flashing the camera preview.
 4. **Full-resolution zoom**: Zooming past the fitted size automatically upgrades to a full-resolution sensor demosaic.

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
+	"image/jpeg"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,6 +207,59 @@ func TestProgressiveRawUpgradeAndZoom(t *testing.T) {
 		}
 		return false
 	})
+}
+
+func TestSmallRAWPreviewFillsTheStageWhileTheEngineDevelops(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("headless progressive RAW state-machine test")
+	}
+	fake := &fakeRawEngine{block: make(chan struct{}), fullW: 6000, fullH: 4000}
+	var developed atomic.Bool
+	origEngine, origFrame := newRawEngine, onRawFrame
+	newRawEngine = func() rawengine.Engine { return fake }
+	onRawFrame = func(string) { developed.Store(true) }
+	t.Cleanup(func() { newRawEngine, onRawFrame = origEngine, origFrame })
+
+	// A RAF whose camera preview, 1600x1066, is smaller than the window.
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1600, 1066)), nil); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "DSCF0001.RAF")
+	if err := os.WriteFile(path, rafWithPreview(buf.Bytes()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(2400, 1600))
+	app.DropFiles("id:stage", fileURL(path))
+	const id = "id:photo:DSCF0001.RAF"
+	app.WaitFor(id, 2*time.Second)
+	app.Load(id, core.Size{Width: 1600, Height: 1066})
+	app.WaitUntil(2*time.Second, func() bool {
+		v := app.Query(id)
+		return len(v) == 1 && v[0].Style.Opacity == 1
+	})
+	stage := app.Find("id:stage").Frame.Size
+	fills := func(when string) {
+		t.Helper()
+		f := app.Find(id).Frame.Size
+		if fill := max(float64(f.Width/stage.Width), float64(f.Height/stage.Height)); math.Abs(fill-1) > 0.01 {
+			t.Fatalf("%s: photo is %vx%v in a %vx%v stage, want it fitted to the stage", when, f.Width, f.Height, stage.Width, stage.Height)
+		}
+	}
+	fills("showing the preview")
+
+	// The engine develops it for the stage, not for the preview's size.
+	app.WaitUntil(2*time.Second, func() bool { return fake.count() >= 1 })
+	if req := fake.last(); req.MaxEdge < int(max(stage.Width, stage.Height)) {
+		t.Fatalf("development edge = %d, want the stage's %v or more", req.MaxEdge, max(stage.Width, stage.Height))
+	}
+	close(fake.block)
+	fake.mu.Lock()
+	fake.block = nil
+	fake.mu.Unlock()
+	app.WaitUntil(2*time.Second, func() bool { return developed.Load() })
+	fills("showing the development")
 }
 
 func (f *fakeRawEngine) countFor(base string) int {

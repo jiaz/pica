@@ -21,8 +21,13 @@ import (
 
 // MinSide is the long side, in pixels, a preview needs to stand in for a
 // RAW ImageIO reads well: smaller ones show only when there is no other
-// way.
+// way, or while a RAW engine develops the file (EnginePreview).
 const MinSide = 2560
+
+// EngineMinSide is the long side, in pixels, a preview needs to show while a
+// RAW engine develops the file: the window shows it at the developed photo's
+// size, which smaller ones would blur.
+const EngineMinSide = 1280
 
 // maxPreview bounds the bytes read for one preview.
 const maxPreview = 64 << 20
@@ -62,8 +67,18 @@ var ErrNone = errors.New("rawpreview: no preview to show")
 // Preview returns the JPEG to show for the RAW file at path, turned upright
 // as the RAW's orientation says, or ErrNone to show the file itself.
 func Preview(path string) ([]byte, error) {
-	data, _, err := extract(path, 0)
+	data, _, err := extract(path, 0, false)
 	return data, err
+}
+
+// EnginePreview returns the JPEG to show for the RAW file at path while a RAW
+// engine develops it: its largest, turned upright, when its long side is
+// EngineMinSide or more, so a RAF, CR3 or DNG with a preview smaller than
+// MinSide shows at once instead of waiting for ImageIO to develop it. alone
+// says whether Preview returns it too; when it doesn't, the file itself is
+// the better picture if the engine fails.
+func EnginePreview(path string) (data []byte, alone bool, err error) {
+	return extract(path, 0, true)
 }
 
 // Thumbnail returns the smallest JPEG embedded in the RAW file at path
@@ -71,7 +86,7 @@ func Preview(path string) ([]byte, error) {
 // ErrNone. ImageIO's thumbnail of a RAW develops the whole RAW, which takes
 // up to seconds, so every RAW format's thumbnail comes from its previews.
 func Thumbnail(path string, minSide int) ([]byte, error) {
-	data, _, err := extract(path, max(minSide, 1))
+	data, _, err := extract(path, max(minSide, 1), false)
 	return data, err
 }
 
@@ -79,7 +94,7 @@ func Thumbnail(path string, minSide int) ([]byte, error) {
 // JPEG is already the full Preview for path (so callers can reuse it for both
 // thumbnails and full viewing without re-reading the file).
 func ExtractThumbnail(path string, minSide int) (data []byte, isFull bool, err error) {
-	return extract(path, max(minSide, 1))
+	return extract(path, max(minSide, 1), false)
 }
 
 // prefixReader caches the first chunk of an *os.File in memory so sequential
@@ -219,8 +234,9 @@ type candidate struct {
 // extract picks a preview from path: the largest when minSide == 0 (full
 // Preview), else the smallest with long side >= minSide (or the largest if
 // none reaches minSide). It also reports whether the chosen JPEG is eligible
-// to serve as the full Preview.
-func extract(path string, minSide int) ([]byte, bool, error) {
+// to serve as the full Preview; with anySize, a full Preview not eligible
+// comes back too when its long side is EngineMinSide or more.
+func extract(path string, minSide int, anySize bool) ([]byte, bool, error) {
 	e := ext(path)
 	if !tiffBased[e] && !others[e] {
 		return nil, false, ErrNone
@@ -282,7 +298,7 @@ func extract(path string, minSide int) ([]byte, bool, error) {
 	}
 	chosen := list[pickIdx]
 	fullEligible := pickIdx == largestIdx && (tiffBased[e] || chosen.side >= MinSide)
-	if minSide == 0 && !fullEligible {
+	if minSide == 0 && !fullEligible && (!anySize || chosen.side < EngineMinSide) {
 		return nil, false, ErrNone
 	}
 

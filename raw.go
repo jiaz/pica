@@ -141,6 +141,8 @@ type rawJobKey struct {
 // the GPU until the first photo finishes showing (warmupRaw) or a RAW opens.
 func (v *viewer) initRaw() {
 	v.raw = newRawEngine()
+	eng := v.raw
+	v.src.rawEngine = func() bool { return eng != nil && eng.Available() }
 	v.rawFrames = map[string]rawRender{}
 	v.rawFailed = map[string]bool{}
 	v.rawSignals = map[string]*core.Signal[uint64]{}
@@ -1095,6 +1097,7 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 					log.Printf("rawengine: %s: %v", filepath.Base(key.path), err)
 					v.releaseRawHold(key.path)
 					v.rawFailed[key.path] = true
+					v.src.engineFailed(key.path)
 					if isCurrent {
 						v.rawHeroBusy.Set(false)
 						if !v.isLoaded(key.path) {
