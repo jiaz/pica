@@ -681,6 +681,7 @@ func TestPerfBenchThumbsWarmOnMac(t *testing.T) {
 		cacheMode = "cache-cold"
 	}
 	setupIsolatedCaches(t, thumbDir, t.TempDir())
+	systemCache := holdInSystemCache(t, m.Canonical.JPEGDir, m.Canonical.ARWDir, m.Canonical.GridLargeDir)
 
 	var vRef *viewer
 	onViewerCreated = func(v *viewer) { vRef = v }
@@ -869,9 +870,10 @@ func TestPerfBenchThumbsWarmOnMac(t *testing.T) {
 
 	outName := "thumbs_" + cacheMode + ".json"
 	writePerfJSON(t, outDir, outName, map[string]any{
-		"suite":      "M2_thumbs_" + cacheMode,
-		"cache_mode": cacheMode,
-		"results":    results,
+		"suite":        "M2_thumbs_" + cacheMode,
+		"cache_mode":   cacheMode,
+		"system_cache": systemCache,
+		"results":      results,
 	})
 }
 
@@ -1120,6 +1122,7 @@ func TestPerfBenchPhotoLoadWarmOnMac(t *testing.T) {
 		cacheMode = "cache-cold"
 	}
 	setupIsolatedCaches(t, thumbDir, renderDir)
+	systemCache := holdInSystemCache(t, m.Canonical.JPEGDir, m.Canonical.ARWDir, m.Canonical.CR3Dir, m.Canonical.RAFDir, m.Canonical.PairedDir)
 
 	var vRef *viewer
 	onViewerCreated = func(v *viewer) { vRef = v }
@@ -1539,9 +1542,10 @@ func TestPerfBenchPhotoLoadWarmOnMac(t *testing.T) {
 	app.Advance(600 * time.Millisecond)
 
 	writePerfJSON(t, outDir, "photo_"+cacheMode+".json", map[string]any{
-		"suite":      "M3_M4_photo_" + cacheMode,
-		"cache_mode": cacheMode,
-		"results":    results,
+		"suite":        "M3_M4_photo_" + cacheMode,
+		"cache_mode":   cacheMode,
+		"system_cache": systemCache,
+		"results":      results,
 	})
 }
 
@@ -2498,6 +2502,7 @@ func TestPerfBenchFastScroll200OnMac(t *testing.T) {
 	if thumbDir == "" || cacheMode == "cache-cold" {
 		thumbDir = t.TempDir()
 	}
+	systemCache := holdInSystemCache(t, dir)
 	if cacheMode == "disk-warm" {
 		// Ensure all 200 thumbnails are populated on SSD before launching the UI process.
 		prewarmThumbCache(t, thumbcache.New(thumbDir, thumbcache.DefaultMaxBytes), dir)
@@ -2882,8 +2887,9 @@ func TestPerfBenchFastScroll200OnMac(t *testing.T) {
 		stripPrevStat.P50, stripPrevStat.P95, stripPrevStat.P99, stripPrevStat.Count, stripFillAll)
 
 	writePerfJSON(t, outDir, "fastscroll_"+cacheMode+".json", map[string]any{
-		"suite":      "M8_fastscroll_200_" + cacheMode,
-		"cache_mode": cacheMode,
-		"results":    results,
+		"suite":        "M8_fastscroll_200_" + cacheMode,
+		"cache_mode":   cacheMode,
+		"system_cache": systemCache,
+		"results":      results,
 	})
 }

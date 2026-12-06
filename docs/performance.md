@@ -14,8 +14,8 @@ and free of accidental cache contamination:
 | Tier | Name | Pica RAM | Pica Disk (`thumbs` + `renders`) | macOS UBC / SMB Cache | What It Isolates |
 | --- | --- | --- | --- | --- | --- |
 | `C0` | `nas-cold` | Empty (fresh process) | Empty (fresh temp dir) | **Cold** (epoch-rotated disjoint NAS files) | True first-visit NAS/SMB latency, header reads, SMB contention |
-| `C1` | `cache-cold` | Empty (fresh process) | Empty (fresh temp dir) | Warm/mixed (fixed canonical corpus shard) | Low-variance Pica decode, RAW demosaic & thumb generation cost |
-| `C2` | `disk-warm` | Empty (fresh process) | **Warm** (pre-populated SSD caches) | Warm/mixed | Returning-user experience across app restarts (cached thumbs & RAW masters) |
+| `C1` | `cache-cold` | Empty (fresh process) | Empty (fresh temp dir) | **Warm** (fixed canonical corpus shard, read first and held open) | Low-variance Pica decode, RAW demosaic & thumb generation cost |
+| `C2` | `disk-warm` | Empty (fresh process) | **Warm** (pre-populated SSD caches) | **Warm** (read first and held open) | Returning-user experience across app restarts (cached thumbs & RAW masters) |
 | `C3` | `ram-hot` | **Warm** (in-memory LRU / prefetch) | Warm | Warm | Steady-state browsing, back-stepping, cached switching |
 
 > **Why epoch rotation instead of `sudo purge`?**
@@ -24,6 +24,20 @@ and free of accidental cache contamination:
 > disjoint cold epochs (`cold_epochs[]`). Each `nas-cold` run consumes the next unused
 > epoch (tracked in `~/.pica-perf/state.json`), guaranteeing cold SMB reads without
 > root privileges and keeping automated loops unattended.
+
+> **How the warm tiers get a warm system cache**
+> macOS keeps a file on an SMB volume in its cache for as long as a descriptor on it is
+> open. With none open, a file read with ordinary reads stays about two minutes, and a
+> file ImageIO opened from its path leaves as soon as ImageIO is done with it. So the
+> `cache-cold` / `disk-warm` thumbnail, photo and fast-scroll tests read every file in
+> the canonical folders they open before their window appears, and keep the files open
+> until they end (`holdInSystemCache` in `perf_syscache_darwin_test.go`); `ram-hot`
+> rows run inside those tests. A launch scenario in these tiers holds the file it
+> launches on, and launches once unmeasured on a folder. Their numbers are decoding and
+> Pica's own caches, and `nas-cold` alone times the transfer. Each of these suites' JSON
+> records under `system_cache` how many files and megabytes it holds and how fast it
+> read them: files the system already had arrive at memory speed, the rest at the link's
+> (about 110 MB/s on 1 GbE: 74 s for the 7.8 GB the thumbnail tests hold).
 
 ---
 
@@ -210,7 +224,11 @@ or NAS directory names leak into reports or commits.
 ## Reference Baseline (macOS / Apple M5 Pro, SMB NAS)
 
 Measured on the high-resolution local NAS corpus (full-res JPEGs `6.1–10.3 MB`, ARW `36–49 MB`,
-CR3 `27–33 MB`, RAF `54–55 MB`; 60 Hz display; `2026-12-05`):
+CR3 `27–33 MB`, RAF `54–55 MB`; 60 Hz display; `2026-12-05`). Its `cache-cold` and
+`disk-warm` rows were recorded with the system cache as the two minutes before each row
+left it: a row whose files had not just been read includes their transfer
+(`cache-cold | grid_open | jpeg`: 294 MB for its 40 cells, about 2.6 s of its Final Fill
+on 1 GbE):
 
 ### M1. App Launch Latency
 | Scenario | Cache Tier | First Viewable p50 | First Full RAW p50 | Wall p50 |
