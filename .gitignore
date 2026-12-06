@@ -2,6 +2,7 @@
 /dist/
 /.nsgo/
 /site/releases/
+/site/manual/
 /native/pica-raw-ffi/target/
 /internal/rawengine/.ci-local/
 .DS_Store

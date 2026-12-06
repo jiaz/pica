@@ -374,6 +374,17 @@ const sharedCSS = `
 
     .brand img { width: 30px; height: 30px; flex-shrink: 0; }
 
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .nav-links a { white-space: nowrap; transition: color 0.14s ease; }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--accent); font-weight: 650; }
+
     .btn {
       display: inline-flex;
       align-items: center;
@@ -718,6 +729,7 @@ const sharedCSS = `
     .footer-links a:hover { color: var(--accent); }
 
     @media (max-width: 720px) {
+      .nav-links { display: none; }
       .release-card { padding: 20px; }
       .notes-card { padding: 22px 20px; }
       .pager { grid-template-columns: 1fr; }
@@ -749,6 +761,11 @@ var indexTmpl = template.Must(template.New("releases-index").Parse(`<!doctype ht
         <img class="pixel-art" src="../assets/magpie-sprite.png" alt="Pica pixel magpie icon" width="30" height="30" />
         <span>Pica</span>
       </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../manual/">Manual</a>
+        <a href="./" aria-current="page">Releases</a>
+        <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
+      </nav>
     </div>
   </header>
 
@@ -812,6 +829,7 @@ var indexTmpl = template.Must(template.New("releases-index").Parse(`<!doctype ht
       </div>
       <div class="footer-links">
         <a href="../">Home</a>
+        <a href="../manual/">Manual</a>
         <a href="./">Releases</a>
         <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
         <a href="{{.RepoURL}}/releases" target="_blank" rel="noopener">GitHub Releases</a>
@@ -846,6 +864,11 @@ var detailTmpl = template.Must(template.New("releases-detail").Parse(`<!doctype 
         <img class="pixel-art" src="../../assets/magpie-sprite.png" alt="Pica pixel magpie icon" width="30" height="30" />
         <span>Pica</span>
       </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../../manual/">Manual</a>
+        <a href="../" aria-current="page">Releases</a>
+        <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
+      </nav>
     </div>
   </header>
 
@@ -919,6 +942,7 @@ var detailTmpl = template.Must(template.New("releases-detail").Parse(`<!doctype 
       </div>
       <div class="footer-links">
         <a href="../../">Home</a>
+        <a href="../../manual/">Manual</a>
         <a href="../">All releases</a>
         <a href="{{.RepoURL}}" target="_blank" rel="noopener">GitHub</a>
         <a href="{{.ReleaseURL}}" target="_blank" rel="noopener">{{.Slug}} on GitHub</a>
