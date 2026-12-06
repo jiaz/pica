@@ -238,28 +238,54 @@ def run_once(target_path, quit_after, thumb_dir, render_dir, use_open=False, ext
 
 scenarios = {}
 
+def hold_in_system_cache(path):
+    # Reads a file with ordinary reads and returns it still open: macOS keeps a
+    # file on a network volume in its cache while a descriptor on it is open.
+    f = open(path, "rb", buffering=0)
+    while f.read(1 << 20):
+        pass
+    return f
+
 def bench_scenario(name, cache_tier, targets, quit_after, shared_render_dir=None, use_open=False):
     fp_vals, fr_vals, wall_vals = [], [], []
     mile_buckets = {}
-    for target in targets:
-        if not target or not os.path.exists(target):
-            continue
+
+    def launch(target):
         tdir = tempfile.mkdtemp(prefix="pica-lthumb-")
         rdir = shared_render_dir or tempfile.mkdtemp(prefix="pica-lrender-")
         try:
-            events, miles, wall_ms = run_once(target, quit_after, tdir, rdir, use_open=use_open)
-            if "first_photo" in events:
-                fp_vals.append(events["first_photo"])
-            if "first_raw" in events:
-                fr_vals.append(events["first_raw"])
-            wall_vals.append(wall_ms)
-            for k, v in miles.items():
-                mile_buckets.setdefault(k, []).append(float(v))
+            return run_once(target, quit_after, tdir, rdir, use_open=use_open)
         finally:
             shutil.rmtree(tdir, ignore_errors=True)
             if not shared_render_dir:
                 shutil.rmtree(rdir, ignore_errors=True)
+
+    # The warm tiers start with what they launch on in the system cache: a file
+    # is read and held open for the scenario, and a folder is launched on once,
+    # unmeasured, which reads what the measured launches read.
+    held = []
+    if cache_tier != "nas-cold":
+        for target in dict.fromkeys(targets):
+            if target and os.path.isfile(target):
+                held.append(hold_in_system_cache(target))
+            elif target and os.path.isdir(target):
+                launch(target)
+                time.sleep(0.25)
+
+    for target in targets:
+        if not target or not os.path.exists(target):
+            continue
+        events, miles, wall_ms = launch(target)
+        if "first_photo" in events:
+            fp_vals.append(events["first_photo"])
+        if "first_raw" in events:
+            fr_vals.append(events["first_raw"])
+        wall_vals.append(wall_ms)
+        for k, v in miles.items():
+            mile_buckets.setdefault(k, []).append(float(v))
         time.sleep(0.25)
+    for f in held:
+        f.close()
 
     miles_p50 = {k: summarize(vs)["p50"] for k, vs in mile_buckets.items() if vs}
     scenarios[name] = {
