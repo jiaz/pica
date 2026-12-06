@@ -75,8 +75,9 @@ they keep compiling.
   its own, developed, idle, evicted and closed.
 - `internal/thumbcache`: filmstrip and grid thumbnails on disk, taken from a file's embedded
   thumbnail or preview where it has one and from its full image otherwise. A full image is decoded
-  from bytes read with ordinary file reads, which keep a NAS file in the system's cache for its next
-  reader (the stage opening the photo); a file ImageIO opens from its path is fetched again.
+  from bytes read with ordinary file reads: macOS keeps a NAS file read that way in its cache for
+  about two minutes, for its next reader (the stage opening the photo), and drops at once a file
+  ImageIO opened from its path.
   `TestGridThumbsOnVolume` (`volume_darwin_test.go`) times this on real photos when
   `PICA_THUMB_BENCH` lists some.
 - `internal/rendercache`: developed RAW masters on disk (keys, invalidation, file format, and their

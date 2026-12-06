@@ -48,8 +48,9 @@ const (
 
 // maxInMemorySource is the largest file whose bytes are read into memory to
 // decode its full image for a thumbnail; ImageIO opens larger files from
-// their path.
-var maxInMemorySource int64 = 64 << 20
+// their path. It bounds what a thumbnail pass holds at once to this much per
+// worker, and covers camera and phone JPEGs and HEIFs.
+var maxInMemorySource int64 = 32 << 20
 
 // Stats summarizes the thumbnail files currently stored on disk.
 type Stats struct {
@@ -348,7 +349,7 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 
 // fullImageThumb decodes the full image of the file at abs into a 512px
 // thumbnail. Decoding it takes every byte of the file, so a file of up to
-// maxInMemorySource is read with ordinary file reads, which keep it in the
+// maxInMemorySource is read with ordinary file reads, which leave it in the
 // system's cache for its next reader (see encodeThumbFromFileData). ImageIO
 // opens from their path the files it identifies by their name (a RAW with no
 // embedded preview, which read as bytes is taken for a plain TIFF), the

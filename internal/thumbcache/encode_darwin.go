@@ -234,11 +234,11 @@ func encodeEmbeddedThumbFromFile(path string, maxPixels int) ([]byte, int, error
 // encodeThumbFromFileData reads the whole file at path with ordinary file
 // reads, into memory ImageIO owns, and encodes a thumbnail JPEG of at most
 // maxPixels on its long side from the full image, returning the encoded bytes
-// and resulting long side in pixels. A file read this way stays in the
-// system's cache, so on a network volume its next read (the stage opening the
-// photo, or another thumbnail of it) is served from memory; one ImageIO opens
-// from its path leaves that cache when ImageIO is done with it and is fetched
-// from the server again.
+// and resulting long side in pixels. On a network volume macOS keeps a file
+// read this way in its cache for about two minutes, so a read of it in that
+// time (the stage opening the photo, or another thumbnail of it) is served
+// from memory; a file ImageIO opens from its path leaves that cache as soon
+// as ImageIO is done with it and is fetched from the server again.
 func encodeThumbFromFileData(path string, maxPixels int) ([]byte, int, error) {
 	if path == "" {
 		return nil, 0, ErrUseOriginal
