@@ -724,6 +724,7 @@ func TestPerfBenchThumbsWarmOnMac(t *testing.T) {
 		if dir == "" {
 			return
 		}
+		freshenFolder(t, dir)
 		app.Mark("thumbs_" + tier + "_grid_" + format)
 		resetScrollPos()
 		postNow(vRef, func() {

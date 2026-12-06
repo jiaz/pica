@@ -111,6 +111,21 @@ func holdInSystemCache(t *testing.T, dirs ...string) systemCacheHold {
 	return hold
 }
 
+// freshenFolder lists dir as the viewer does, just before a warm tier times
+// opening it. A benchmark folder holds links to pictures on a network
+// volume, and listing one stats each link's target. macOS keeps those
+// attributes for seconds to a minute, whether the file is open or not: 80
+// links took 221 ms to stat once they had expired and 0.3 ms before
+// (2026-12-06). A folder of the pictures themselves lists from its directory
+// alone, so a warm tier opens a folder with its links' attributes fresh, as
+// it does with their bytes (holdInSystemCache).
+func freshenFolder(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := folder.Read(dir); err != nil {
+		t.Fatalf("freshen %s: %v", dir, err)
+	}
+}
+
 // openAndRead reads the file at path to its end through buf and returns it
 // still open, with how many bytes it read.
 func openAndRead(path string, buf []byte) (*os.File, int64, error) {

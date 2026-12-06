@@ -38,6 +38,10 @@ and free of accidental cache contamination:
 > records under `system_cache` how many files and megabytes it holds and how fast it
 > read them: files the system already had arrive at memory speed, the rest at the link's
 > (about 110 MB/s on 1 GbE: 74 s for the 7.8 GB the thumbnail tests hold).
+> A file's attributes last seconds to a minute in that cache, open or not, and listing a
+> benchmark folder stats each link's target on the NAS (80 links: 221 ms once expired, 0.3 ms
+> within), which a folder of the photos themselves skips. So the thumbnail tests list a folder
+> just before timing its `grid_open` (`freshenFolder`).
 
 ---
 
