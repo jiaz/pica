@@ -4,6 +4,8 @@ package thumbcache
 
 import (
 	"errors"
+	"io"
+	"os"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -29,7 +31,9 @@ var (
 	cfDataCreate               func(alloc uintptr, bytes *byte, n int) uintptr
 	cfDataCreateMutable        func(alloc uintptr, capacity int) uintptr
 	cfDataGetLength            func(data uintptr) int
+	cfDataSetLength            func(data uintptr, n int)
 	cfDataGetBytePtr           func(data uintptr) *byte
+	cfDataGetMutableBytePtr    func(data uintptr) *byte
 	cfStringCreateWithBytes    func(alloc uintptr, bytes *byte, n int, encoding uint32, bom bool) uintptr
 	cfNumberCreate             func(alloc uintptr, kind int, value unsafe.Pointer) uintptr
 	cfDictionaryCreate         func(alloc uintptr, keys, values *uintptr, n int, keyCB, valueCB uintptr) uintptr
@@ -78,7 +82,9 @@ func loadImageIO() error {
 		reg(&cfDataCreate, cf, "CFDataCreate")
 		reg(&cfDataCreateMutable, cf, "CFDataCreateMutable")
 		reg(&cfDataGetLength, cf, "CFDataGetLength")
+		reg(&cfDataSetLength, cf, "CFDataSetLength")
 		reg(&cfDataGetBytePtr, cf, "CFDataGetBytePtr")
+		reg(&cfDataGetMutableBytePtr, cf, "CFDataGetMutableBytePtr")
 		reg(&cfStringCreateWithBytes, cf, "CFStringCreateWithBytes")
 		reg(&cfNumberCreate, cf, "CFNumberCreate")
 		reg(&cfDictionaryCreate, cf, "CFDictionaryCreate")
@@ -223,6 +229,62 @@ func encodeThumbFromBytes(data []byte, maxPixels int) ([]byte, error) {
 // falling back to reading and decoding the full multi-megabyte main image.
 func encodeEmbeddedThumbFromFile(path string, maxPixels int) ([]byte, int, error) {
 	return encodeThumbFromFileMode(path, maxPixels, thumbModeEmbeddedOnly)
+}
+
+// encodeThumbFromFileData reads the whole file at path with ordinary file
+// reads, into memory ImageIO owns, and encodes a thumbnail JPEG of at most
+// maxPixels on its long side from the full image, returning the encoded bytes
+// and resulting long side in pixels. On a network volume macOS keeps a file
+// read this way in its cache for about two minutes, so a read of it in that
+// time (the stage opening the photo, or another thumbnail of it) is served
+// from memory; a file ImageIO opens from its path leaves that cache as soon
+// as ImageIO is done with it and is fetched from the server again.
+func encodeThumbFromFileData(path string, maxPixels int) ([]byte, int, error) {
+	if path == "" {
+		return nil, 0, ErrUseOriginal
+	}
+	if err := loadImageIO(); err != nil {
+		return nil, 0, ErrUseOriginal
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	size := st.Size()
+	if size <= 0 || size > maxInMemorySource {
+		return nil, 0, errors.New("thumbcache: file size outside the in-memory range")
+	}
+
+	buf := cfDataCreateMutable(0, 0)
+	if buf == 0 {
+		return nil, 0, errors.New("thumbcache: cannot allocate source data")
+	}
+	defer release(buf)
+	cfDataSetLength(buf, int(size))
+	ptr := cfDataGetMutableBytePtr(buf)
+	if ptr == nil {
+		return nil, 0, errors.New("thumbcache: cannot allocate source data")
+	}
+	n, err := io.ReadFull(f, unsafe.Slice(ptr, int(size)))
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, 0, err
+	}
+	if int64(n) < size {
+		cfDataSetLength(buf, n)
+	}
+
+	src := cgImageSourceCreateData(buf, 0)
+	if src == 0 {
+		return nil, 0, errors.New("thumbcache: unsupported image data")
+	}
+	defer release(src)
+
+	return encodeFromSource(src, maxPixels, thumbModeAlways)
 }
 
 // encodeThumbFromFile opens path via CGImageSourceCreateWithURL and encodes a

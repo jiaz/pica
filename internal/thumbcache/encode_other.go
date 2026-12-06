@@ -10,6 +10,10 @@ func encodeEmbeddedThumbFromFile(_ string, _ int) ([]byte, int, error) {
 	return nil, 0, ErrUseOriginal
 }
 
+func encodeThumbFromFileData(_ string, _ int) ([]byte, int, error) {
+	return nil, 0, ErrUseOriginal
+}
+
 func encodeThumbFromFile(_ string, _ int, _ bool) ([]byte, int, error) {
 	return nil, 0, ErrUseOriginal
 }

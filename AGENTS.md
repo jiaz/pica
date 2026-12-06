@@ -73,6 +73,13 @@ they keep compiling.
   `TestEngineMemoryOnRAWs` (`memory_darwin_test.go`) reads the engine's physical footprint on real
   RAWs when `PICA_RAW_MEM` lists some: half-size and full-size developments, each in a process of
   its own, developed, idle, evicted and closed.
+- `internal/thumbcache`: filmstrip and grid thumbnails on disk, taken from a file's embedded
+  thumbnail or preview where it has one and from its full image otherwise. A full image is decoded
+  from bytes read with ordinary file reads: macOS keeps a NAS file read that way in its cache for
+  about two minutes, for its next reader (the stage opening the photo), and drops at once a file
+  ImageIO opened from its path.
+  `TestGridThumbsOnVolume` (`volume_darwin_test.go`) times this on real photos when
+  `PICA_THUMB_BENCH` lists some.
 - `internal/rendercache`: developed RAW masters on disk (keys, invalidation, file format, and their
   macOS codec: ImageIO JPEG and vImage high-quality shrinking); its package doc is the design.
   `internal/diskcache`: the hex-keyed, atomically written, LRU-within-a-budget file store under it.

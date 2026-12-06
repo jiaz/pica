@@ -556,3 +556,80 @@ func TestSaveFromBytesPersistsGridCacheAndDeduplicates(t *testing.T) {
 		}
 	}
 }
+
+func TestGridThumbFromFullImageIsUprightReadAsBytesOrFromPath(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ImageIO thumbnailer runs on darwin")
+	}
+	dir := t.TempDir()
+	photo := filepath.Join(dir, "portrait.jpg")
+	// Stored 1600x1000 with orientation 6: upright it is 1000x1600.
+	if err := os.WriteFile(photo, jpegWithExifThumb(t, 1600, 1000, 160, 120, 6), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	size := func(data []byte) (int, int) {
+		t.Helper()
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.Width, cfg.Height
+	}
+
+	fromBytes, side, err := encodeThumbFromFileData(photo, GridMaxPixels)
+	if err != nil {
+		t.Fatalf("encodeThumbFromFileData err = %v", err)
+	}
+	if w, h := size(fromBytes); w != 320 || h != GridMaxPixels || side != GridMaxPixels {
+		t.Fatalf("thumb from bytes = %dx%d (side %d), want 320x512", w, h, side)
+	}
+	fromPath, _, err := encodeThumbFromFile(photo, GridMaxPixels, true)
+	if err != nil {
+		t.Fatalf("encodeThumbFromFile err = %v", err)
+	}
+	if !bytes.Equal(fromBytes, fromPath) {
+		t.Fatal("thumb read as bytes differs from the one ImageIO opened from the path")
+	}
+
+	// The grid's 512px upgrade takes the bytes route for a file this size...
+	res, err := New(filepath.Join(dir, "cache"), DefaultMaxBytes).UpgradeGrid(photo)
+	if err != nil {
+		t.Fatalf("UpgradeGrid err = %v", err)
+	}
+	if !bytes.Equal(res.Data, fromBytes) {
+		t.Fatal("UpgradeGrid thumb differs from the one read as bytes")
+	}
+
+	// ...and ImageIO opens a file above maxInMemorySource from its path.
+	prev := maxInMemorySource
+	maxInMemorySource = 1 << 10
+	t.Cleanup(func() { maxInMemorySource = prev })
+	if _, _, err := encodeThumbFromFileData(photo, GridMaxPixels); err == nil {
+		t.Fatal("encodeThumbFromFileData read a file above maxInMemorySource")
+	}
+	res, err = New(filepath.Join(dir, "cache-large"), DefaultMaxBytes).UpgradeGrid(photo)
+	if err != nil {
+		t.Fatalf("UpgradeGrid above maxInMemorySource err = %v", err)
+	}
+	if w, h := size(res.Data); w != 320 || h != GridMaxPixels {
+		t.Fatalf("thumb above maxInMemorySource = %dx%d, want 320x512", w, h)
+	}
+}
+
+func TestGridThumbOfUndecodableFileFails(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ImageIO thumbnailer runs on darwin")
+	}
+	dir := t.TempDir()
+	junk := filepath.Join(dir, "junk.png")
+	if err := os.WriteFile(junk, bytes.Repeat([]byte("not an image "), 40<<10), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := New(filepath.Join(dir, "cache"), DefaultMaxBytes)
+	if _, err := c.UpgradeGrid(junk); err == nil {
+		t.Fatal("UpgradeGrid of an undecodable file returned a thumbnail")
+	}
+	if _, ok := c.ReadCached(junk, TierGrid); ok {
+		t.Fatal("an undecodable file left a thumbnail in the disk cache")
+	}
+}
