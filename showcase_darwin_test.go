@@ -16,6 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/viewport"
 )
 
@@ -119,10 +120,21 @@ func TestShowcaseOnMac(t *testing.T) {
 	if sm.Hero == "" {
 		launchPath = firstFileInDir(t, sm.Photos)
 	}
+	photos, err := folder.Read(sm.Photos)
+	if err != nil {
+		t.Fatalf("read the photos folder: %v", err)
+	}
 	app := nsgotest.Start(t, Root, nsgotest.Size(showcaseWindow.Width, showcaseWindow.Height), nsgotest.Storage(perfBaseStorage(nil)))
 	app.WaitUntil(20*time.Second, func() bool {
 		return vRef != nil && vRef.currentUntracked() != "" && vRef.isLoaded(vRef.currentUntracked())
 	})
+	// The window opens on its first photo before it has read the folder; the
+	// scenes move through all of it.
+	if !waitCond(t, 30*time.Second, "the photos folder", func() bool {
+		return onEngine(vRef, vRef.photoCountUntracked) == photos.Len()
+	}) {
+		t.Fatalf("the window has %d of the folder's %d photos", onEngine(vRef, vRef.photoCountUntracked), photos.Len())
+	}
 
 	// Center the region on the main display, inside its visible frame.
 	center := onEngine(vRef, func() core.Point {
