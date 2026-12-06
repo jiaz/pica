@@ -59,7 +59,7 @@
 
 Modern photo apps want to import your library, write sidecar files into your folders, or spin up a 200 MB browser runtime just to open a single photo. **Pica opens your folders directly—local or NAS—and gets out of the way.**
 
-Written in Go with [NSGo](https://nsgo.dev), Pica renders with genuine native OS views, decodes wide-gamut images through hardware-accelerated Apple ImageIO, and develops camera RAWs natively on your GPU via `rawmakase-core`—all inside a **~12.2 MB** signed & notarized macOS disk image.
+Written in Go with [NSGo](https://nsgo.dev), Pica renders with genuine native OS views, decodes wide-gamut images through hardware-accelerated Apple ImageIO, and develops camera RAWs natively on your GPU via `rawmakase-core`—all inside a **~14 MB** signed & notarized macOS disk image.
 
 ---
 
@@ -187,7 +187,7 @@ Measured on **macOS (Apple silicon)** with 24 MP JPEGs and 33 MP Sony α7 V RAWs
 | **Live 300-photo Grid window resize** | 60 Hz | **60.0 / 60 Hz** (`19.8 ms/s` hitch, stable columns) |
 | **Idle CPU** | ~0% | **0.02–0.04%** (zero timers) |
 | **Memory** (browsing large JPEG / cached RAW folders) | Flat | **106–261 MB** JPEG · **~0.60–0.68 GB** cached RAW |
-| **Installer size** (macOS Apple silicon `.dmg`) | ≤ 30 MB | **~12.2 MB** DMG (includes bundled GPU RAW engine) |
+| **Installer size** (macOS Apple silicon `.dmg`) | ≤ 30 MB | **~14 MB** DMG (includes bundled GPU RAW engine) |
 
 ---
 

@@ -33,7 +33,7 @@ Measured on Apple silicon Macs with 24 MP JPEGs and 33 MP Sony α7 V RAWs (`ARW`
 | **200-photo rapid Grid scroll** (mixed JPEG/ARW/CR3/RAF) | **60.0 fps**, **19.5 ms** p50 cold-cache / **21.8 ms** warm 512 px thumbs |
 | **Live 300-photo Grid window resize** | **60.0 / 60 Hz** (`19.8 ms/s` hitch, stable columns) |
 | **Idle CPU** (no active animation) | **0.02–0.04%** of one core (zero timers) |
-| **Installer size** (macOS Apple silicon `.dmg`) | **~12.2 MB** (includes bundled GPU RAW engine) |
+| **Installer size** (macOS Apple silicon `.dmg`) | **~14 MB** (includes bundled GPU RAW engine) |
 
 ## Tuning & Managing Local Caches
 
