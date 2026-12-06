@@ -109,8 +109,7 @@ func inspectCR3Header(buf []byte, minThumbSide int) cr3HeaderInfo {
 	if len(rawThumb) > 0 {
 		if cfg, err := jpeg.DecodeConfig(bytes.NewReader(rawThumb)); err == nil &&
 			cfg.ColorModel != color.GrayModel && max(cfg.Width, cfg.Height) >= minThumbSide {
-			out := make([]byte, len(rawThumb))
-			copy(out, rawThumb)
+			out := trimLetterbox(bytes.Clone(rawThumb))
 			if info.orientation > 1 && info.orientation <= 8 {
 				out = rawpreview.WithOrientation(out, info.orientation)
 			}
