@@ -23,10 +23,20 @@ func (v View) Fitted() bool { return v.Scale == 0 }
 type Stage struct {
 	Pic, View Size
 	Ratio     float64
+	// Fill says the picture stands in for a larger one of its shape, as a
+	// camera's small preview does for its RAW: fitting enlarges it as it
+	// would the larger one.
+	Fill bool
 }
 
-// Fit is the scale that fits the picture (the package's Fit).
-func (s Stage) Fit() float64 { return Fit(s.Pic, s.View, s.Ratio) }
+// Fit is the scale that fits the picture (the package's Fit), not limited
+// to one picture pixel per screen pixel when it fills.
+func (s Stage) Fit() float64 {
+	if s.Fill {
+		return Fit(s.Pic, s.View, 0)
+	}
+	return Fit(s.Pic, s.View, s.Ratio)
+}
 
 // ActualSize is the scale of one picture pixel per screen pixel: 100%.
 func (s Stage) ActualSize() float64 {

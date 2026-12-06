@@ -24,6 +24,11 @@ import (
 // way, or while a RAW engine develops the file (EnginePreview).
 const MinSide = 2560
 
+// EngineMinSide is the long side, in pixels, a preview needs to show while a
+// RAW engine develops the file: the window shows it at the developed photo's
+// size, which smaller ones would blur.
+const EngineMinSide = 1280
+
 // maxPreview bounds the bytes read for one preview.
 const maxPreview = 64 << 20
 
@@ -67,10 +72,11 @@ func Preview(path string) ([]byte, error) {
 }
 
 // EnginePreview returns the JPEG to show for the RAW file at path while a RAW
-// engine develops it: its largest, turned upright, whatever its size, so a
-// RAF, CR3 or DNG with a small preview shows at once instead of waiting for
-// ImageIO to develop it. alone says whether Preview returns it too; when it
-// doesn't, the file itself is the better picture if the engine fails.
+// engine develops it: its largest, turned upright, when its long side is
+// EngineMinSide or more, so a RAF, CR3 or DNG with a preview smaller than
+// MinSide shows at once instead of waiting for ImageIO to develop it. alone
+// says whether Preview returns it too; when it doesn't, the file itself is
+// the better picture if the engine fails.
 func EnginePreview(path string) (data []byte, alone bool, err error) {
 	return extract(path, 0, true)
 }
@@ -229,7 +235,7 @@ type candidate struct {
 // Preview), else the smallest with long side >= minSide (or the largest if
 // none reaches minSide). It also reports whether the chosen JPEG is eligible
 // to serve as the full Preview; with anySize, a full Preview not eligible
-// comes back too.
+// comes back too when its long side is EngineMinSide or more.
 func extract(path string, minSide int, anySize bool) ([]byte, bool, error) {
 	e := ext(path)
 	if !tiffBased[e] && !others[e] {
@@ -292,7 +298,7 @@ func extract(path string, minSide int, anySize bool) ([]byte, bool, error) {
 	}
 	chosen := list[pickIdx]
 	fullEligible := pickIdx == largestIdx && (tiffBased[e] || chosen.side >= MinSide)
-	if minSide == 0 && !fullEligible && !anySize {
+	if minSide == 0 && !fullEligible && (!anySize || chosen.side < EngineMinSide) {
 		return nil, false, ErrNone
 	}
 

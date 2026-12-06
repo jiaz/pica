@@ -103,7 +103,7 @@ func TestRAFShowsALargePreviewOnly(t *testing.T) {
 	}
 }
 
-func TestEnginePreviewShowsAPreviewOfAnySize(t *testing.T) {
+func TestEnginePreviewShowsPreviewsOfEngineMinSideOrMore(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		file  []byte
@@ -120,6 +120,9 @@ func TestEnginePreviewShowsAPreviewOfAnySize(t *testing.T) {
 	}
 	if _, _, err := EnginePreview(write(t, "IMG_0001.JPG", jpegOf(t, 100, 100))); !errors.Is(err, ErrNone) {
 		t.Errorf("EnginePreview of a JPEG: err = %v, want ErrNone", err)
+	}
+	if _, _, err := EnginePreview(write(t, "DSCF0003.RAF", raf(jpegOf(t, 640, 426)))); !errors.Is(err, ErrNone) {
+		t.Errorf("EnginePreview of a RAF with a 640 px preview: err = %v, want ErrNone", err)
 	}
 }
 

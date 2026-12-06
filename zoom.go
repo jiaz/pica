@@ -21,7 +21,13 @@ func (v *viewer) stageOf(path string) viewport.Stage {
 	if v.turnsOf(path)%2 == 1 {
 		pic.W, pic.H = pic.H, pic.W
 	}
-	return viewport.Stage{Pic: pic, View: v.stage.Get(), Ratio: float64(v.cx.Env().PixelRatio())}
+	return viewport.Stage{Pic: pic, View: v.stage.Get(), Ratio: float64(v.cx.Env().PixelRatio()), Fill: v.standsIn(path)}
+}
+
+// standsIn says whether path shows a preview that stands in for its RAW only
+// while the RAW engine develops it: it is placed as the RAW will be.
+func (v *viewer) standsIn(path string) bool {
+	return v.src.engineOnly[path] && !v.hasRawFrame(path)
 }
 
 // shownStage is stageOf the current photo, without following it.

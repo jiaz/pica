@@ -40,7 +40,10 @@ color management for free.
 - Camera RAW files use a three-stage progressive pipeline so opening and stepping remain instant
   while delivering full Lightroom-style RAW rendering:
   1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
-     at once so cold launches and rapid arrow-key stepping never wait for demosaicing.
+     at once so cold launches and rapid arrow-key stepping never wait for demosaicing. A RAF, CR3
+     or DNG preview under 2560 px on its long side (Fujifilm X-T2's 1920 px, Canon's 1620 px)
+     shows while the engine develops its RAW, at the developed photo's fitted size, when it is
+     1280 px or more; otherwise, and without the engine, ImageIO reads the file itself.
   2. **Developed masters, camera profile switching & directional prefetch**: on deliberate opens
      or settled steps (deferring briefly only during rapid stepping, and never during scrubbing),
      `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library
@@ -338,6 +341,15 @@ without masters): 33-megapixel Sony A7 V ARWs read from a NAS over SMB, in a 151
 | Stepping through RAWs every 100–300 ms, never developed | previews while stepping; the last developed after the last step | the last 1.25–1.30 s after it | the last 1.00–1.27 s after it |
 | Memory while developing new RAWs | flat | 0.99–1.01 GB physical footprint once settled (4 s after the last photo): a second after its last development the engine gives back what it made of the photo and keeps only its decode | 1.2–1.5 GB |
 | Memory while browsing cached RAWs | flat | 0.60–0.68 GB physical footprint, in the same run after the sessions that developed | 1.2–1.5 GB |
+
+Jumps to RAWs whose previews are small are measured with the showcase's `jumps` scene
+([showcase.md](showcase.md), `jump_waits_ms`): 24-megapixel Fujifilm X-T2 RAFs (1920 px previews)
+never developed, read into the system cache beforehand, in a 1760×990-point window at 2×, on an M5
+Pro on 2026-12-05.
+
+| What | Target | Measured | Before 2026-12-05 |
+| --- | --- | --- | --- |
+| Jump to a RAW never developed whose preview is small | ≤ 150 ms, its preview filling the window | 31–45 ms | 425–760 ms: ImageIO developed the RAF |
 
 ## Not in v1
 
