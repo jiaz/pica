@@ -25,13 +25,17 @@ import (
 	"github.com/jiaz/pica/internal/thumbcache"
 )
 
+// tempThumbsDir is the folder useTempThumbs last kept a test's thumbnails in.
+var tempThumbsDir string
+
 // useTempThumbs keeps this test's thumbnails in a folder of its own.
 func useTempThumbs(t *testing.T) {
 	t.Helper()
-	cache := thumbcache.New(t.TempDir(), 64<<20)
-	prev := defaultThumbCache
-	defaultThumbCache = func() *thumbcache.Cache { return cache }
-	t.Cleanup(func() { defaultThumbCache = prev })
+	dir := t.TempDir()
+	cache := thumbcache.New(dir, 64<<20)
+	prev, prevDir := defaultThumbCache, tempThumbsDir
+	defaultThumbCache, tempThumbsDir = func() *thumbcache.Cache { return cache }, dir
+	t.Cleanup(func() { defaultThumbCache, tempThumbsDir = prev, prevDir })
 }
 
 // importDay is the morning of a day of December 2026, local time.

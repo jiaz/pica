@@ -98,9 +98,10 @@ they keep compiling.
   closed; the quit question, `desktop.OnQuitRequest`, and stopping the run on a forced quit).
   `import_test.go`, `import_to_test.go`, `import_pick_test.go`, `import_banner_test.go`,
   `import_run_test.go` (an import held by the test: its marks, progress, Stop, endings, result,
-  eject, failures and Try Again, closing and opening during it) and `import_follow_test.go` (the
+  eject, failures and Try Again, closing and opening during it), `import_follow_test.go` (the
   failure reasons, the card's row during and after a run, the pill for each ending, the quit
-  question and its answers) test it headless on fake volumes;
+  question and its answers) and `import_thumbs_test.go` (thumbnails carried to the copies, and an
+  import going on when they can't be) test it headless on fake volumes;
   `import_follow_darwin_test.go` has `TestImportFollowedFromTheMainWindowOnMac` (an import from a
   fake card with the window closed: the row counting, the quit question kept, the pill and Show;
   with `PICA_EVIDENCE_DIR` it records them);
@@ -144,7 +145,8 @@ they keep compiling.
   RAWs when `PICA_RAW_MEM` lists some: half-size and full-size developments, each in a process of
   its own, developed, idle, evicted and closed.
 - `internal/thumbcache`: filmstrip and grid thumbnails on disk, taken from a file's embedded
-  thumbnail or preview where it has one and from its full image otherwise. A full image is decoded
+  thumbnail or preview where it has one and from its full image otherwise; `Carry` gives a copy
+  its original's cached thumbnails, which an import does for each photo it copies. A full image is decoded
   from bytes read with ordinary file reads: macOS keeps a NAS file read that way in its cache for
   about two minutes, for its next reader (the stage opening the photo), and drops at once a file
   ImageIO opened from its path.

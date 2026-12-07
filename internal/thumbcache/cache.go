@@ -411,6 +411,43 @@ func (c *Cache) SaveFromBytes(path string, preview []byte) bool {
 	return true
 }
 
+// Carry gives the file at to, a copy of the file at from, the thumbnails
+// cached for from: its grid thumbnail, and its filmstrip thumbnail or fast
+// grid preview. It copies them as they are, decoding nothing and reading
+// neither file's bytes, and keeps any to already has. Two files of
+// different sizes aren't copies, and carry nothing. It reports whether to
+// has a thumbnail from from.
+func (c *Cache) Carry(from, to string) bool {
+	if c == nil || c.dir == "" || from == "" || to == "" {
+		return false
+	}
+	fst, err := os.Stat(from)
+	if err != nil || !fst.Mode().IsRegular() {
+		return false
+	}
+	tst, err := os.Stat(to)
+	if err != nil || !tst.Mode().IsRegular() || tst.Size() != fst.Size() {
+		return false
+	}
+	fromAbs, toAbs := filepath.Clean(from), filepath.Clean(to)
+	carried := false
+	for _, tag := range []string{"g", stripTag} {
+		data, ok := c.readDisk(cacheKey(tag, fromAbs, fst.Size(), fst.ModTime().UnixNano()))
+		if !ok {
+			continue
+		}
+		key := cacheKey(tag, toAbs, tst.Size(), tst.ModTime().UnixNano())
+		if _, err := os.Stat(c.filePath(key)); err != nil {
+			c.writeDisk(key, data)
+			if _, err := os.Stat(c.filePath(key)); err != nil {
+				continue
+			}
+		}
+		carried = true
+	}
+	return carried
+}
+
 // stripTag keys filmstrip thumbnails and fast grid previews. It is s2, not s,
 // so thumbnails cached with an EXIF thumbnail's black bars (trimLetterbox)
 // are made again; the cache prunes the old files as it fills.

@@ -397,6 +397,11 @@ only as they scroll into view.
   place in the day (`DSC01702.ARW · 4 of 94`), then how much of the day is copied (`5 of 6 copied`,
   `copied and verified`, `2 failed`). The bottom bar shows the items and the size copied of the
   whole, a progress bar, the speed and the time left once a second has passed, and **Stop**.
+- Each photo copied (a RAW or a processed photo) takes the grid and filmstrip thumbnails Pica has
+  cached for its original, from the Import window or the main window, as they are: nothing is
+  decoded or read again, on a goroutine the copy never waits for, so the grid of the folder it went
+  to shows them without making them again. A photo with none cached takes none, and a thumbnail
+  that can't be saved changes nothing about the import. The result shows once they are carried.
 - The window can close while an import runs: the import goes on, and opening the window again shows
   it as it is, or how it ended. Closing the window after it ended starts the next one afresh.
 - **Stop**, the source going away, a destination going away, or a full destination ends the import:
