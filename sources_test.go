@@ -456,10 +456,11 @@ func TestSourcesShowSmallRAWPreviewsWhileTheEngineDevelops(t *testing.T) {
 // sourcesShowRAFPreview checks the full source of the RAF at path, whose
 // preview is smaller than rawpreview.MinSide, with and without a RAW engine.
 func sourcesShowRAFPreview(t *testing.T, path string, preview []byte, engine bool) {
+	tc := thumbcache.New(filepath.Join(t.TempDir(), "cache"), thumbcache.DefaultMaxBytes)
 	var s *sources
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		s = newSources(cx)
-		s.thumbs = thumbcache.New(filepath.Join(t.TempDir(), "cache"), thumbcache.DefaultMaxBytes)
+		s.thumbs = tc
 		s.rawEngine = func() bool { return engine }
 		return core.Text{
 			TestID: "state",
@@ -482,6 +483,18 @@ func sourcesShowRAFPreview(t *testing.T, path string, preview []byte, engine boo
 	want := map[bool]string{false: "file", true: "preview"}[engine]
 	app.WaitUntil(2*time.Second, func() bool { return app.Find("id:state").Text == want })
 	if engine {
+		// Storing the RAW's full preview starts an asynchronous SaveFromBytes
+		// write into tc. Wait for it to finish before t.TempDir removes the cache directory.
+		t.Cleanup(func() {
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) {
+				if _, ok := tc.ReadCached(path, thumbcache.TierGrid); ok {
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+			t.Errorf("background thumbnail save did not finish before temp dir cleanup")
+		})
 		// The engine failed on the RAF: the file itself shows.
 		app.Post(func() { s.engineFailed(path) })
 		app.WaitUntil(2*time.Second, func() bool { return app.Find("id:state").Text == "file" })
