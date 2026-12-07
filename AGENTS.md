@@ -66,7 +66,8 @@ they keep compiling.
   (folder sidebar and parent/sibling/subfolder navigation), `titlebar.go` (Windows 11 title bar and
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
-  in the sidebar's Devices section: watching volumes, opening and ejecting a card).
+  in the sidebar's Devices section and the stage card-detected pill: watching volumes, counting
+  tiles off the main thread, opening and ejecting a card).
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks (`pick.Marks`,
@@ -93,11 +94,13 @@ they keep compiling.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
-  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` (`devices_darwin_test.go`) mounts one
-  in a real window, opens it from the sidebar and ejects it.
+  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` and `TestCardPillOnMac`
+  (`devices_darwin_test.go`) mount one in a real window to verify the sidebar row, the stage pill
+  and Import… action, browsing and ejecting.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
-  fingerprints, EXIF wall-clock days, and MP4/MOV lengths), plans dated non-overwriting targets,
+  fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings
+  only (`Count`), plans dated non-overwriting targets,
   copies and verifies files (`F_NOCACHE` on darwin), and appends to the import history.
   `TestImportSpeedOnVolume` (`speed_darwin_test.go`) times scan and copy against `cp -p` when
   `PICA_IMPORT_BENCH=<source dir>:<dest dir>` is set.

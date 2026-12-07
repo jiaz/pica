@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/cardwatch"
+	"github.com/jiaz/pica/internal/importer"
 )
 
 // fakeVolumes stands in for the system's volumes in headless tests: a test
@@ -274,4 +278,288 @@ func TestFirstPhotoStartsTheVolumeWatcher(t *testing.T) {
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
 	shown(t, app, "a.png")
 	app.WaitUntil(time.Second, f.started)
+}
+
+func namedFakeCard(t *testing.T, name string, files ...string) cardwatch.Volume {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), name)
+	if err := os.MkdirAll(filepath.Join(root, "DCIM"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range files {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("sample"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cardwatch.Volume{Path: root, Name: name, FSType: "exfat", Local: true, Total: 64 << 30, Free: 32 << 30, Card: true}
+}
+
+func startWithoutSidebar(t *testing.T, f *fakeVolumes) *nsgotest.App {
+	t.Helper()
+	useTempThumbs(t)
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+	app.WaitFor("id:stage", time.Second)
+	app.Advance(volumeWatchDelay)
+	app.WaitUntil(time.Second, f.started)
+	return app
+}
+
+func TestCardPillCountsPhotosVideosAndPairs(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := startWithoutSidebar(t, f)
+
+	// Photos only: a RAW+JPEG pair counts as 1 photo; videos omitted.
+	photosOnly := []string{
+		"DCIM/100MSDCF/DSC00001.JPG",
+		"DCIM/100MSDCF/DSC00001.XMP",
+		"DCIM/100MSDCF/DSC00002.JPG",
+	}
+	if runtime.GOOS == "darwin" {
+		photosOnly = append(photosOnly, "DCIM/100MSDCF/DSC00001.ARW")
+	}
+	card1 := namedFakeCard(t, "UNTITLED", photosOnly...)
+	f.set(card1)
+	app.WaitFor("id:card-pill", time.Second)
+	if got := app.Find("id:card-pill-name").Text; got != "UNTITLED" {
+		t.Fatalf("pill name = %q, want UNTITLED", got)
+	}
+	if got := app.Find("id:card-pill-counts").Text; got != "· 2 photos" {
+		t.Fatalf("pill counts = %q, want %q", got, "· 2 photos")
+	}
+	if got := app.Find("id:card-pill").Props.Label; got != "UNTITLED · 2 photos" {
+		t.Fatalf("pill label = %q, want %q", got, "UNTITLED · 2 photos")
+	}
+
+	// Second card with photos and videos replaces the first; skipped THMBNL/SUB ignored.
+	card2 := namedFakeCard(t, "EOS_DIGITAL",
+		"DCIM/100MSDCF/DSC00001.JPG",
+		"PRIVATE/M4ROOT/CLIP/C0001.MP4",
+		"PRIVATE/M4ROOT/CLIP/C0001M01.XML",
+		"PRIVATE/M4ROOT/CLIP/C0002.MP4",
+		"PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
+		"PRIVATE/M4ROOT/SUB/C0001S01.MP4",
+	)
+	f.set(card1, card2)
+	app.WaitUntil(time.Second, func() bool {
+		return app.Exists("id:card-pill-name") && app.Find("id:card-pill-name").Text == "EOS_DIGITAL"
+	})
+	if got := app.Find("id:card-pill-counts").Text; got != "· 1 photo, 2 videos" {
+		t.Fatalf("pill counts = %q, want %q", got, "· 1 photo, 2 videos")
+	}
+
+	// Videos only omits photos.
+	card3 := namedFakeCard(t, "CAM_B", "PRIVATE/M4ROOT/CLIP/C0001.MP4")
+	f.set(card1, card2, card3)
+	app.WaitUntil(time.Second, func() bool {
+		return app.Exists("id:card-pill-name") && app.Find("id:card-pill-name").Text == "CAM_B"
+	})
+	if got := app.Find("id:card-pill-counts").Text; got != "· 1 video" {
+		t.Fatalf("pill counts = %q, want %q", got, "· 1 video")
+	}
+}
+
+func TestCardPillAtLaunchAfterFirstPhoto(t *testing.T) {
+	f := useFakeVolumes(t)
+	card := namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card)
+
+	var counted atomic.Int32
+	prev := countCard
+	countCard = func(ctx context.Context, root string, opts importer.ScanOptions) (importer.Counts, error) {
+		counted.Add(1)
+		return prev(ctx, root, opts)
+	}
+	t.Cleanup(func() { countCard = prev })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	app.WaitFor("id:stage", time.Second)
+	if f.started() || counted.Load() != 0 || app.Exists("id:card-pill") {
+		t.Fatal("card watcher or count ran before first photo showed")
+	}
+
+	dir := photos(t, app, image.Pt(400, 300), image.Pt(400, 300), image.Pt(400, 300))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	app.WaitFor("id:card-pill", time.Second)
+	if got := app.Find("id:card-pill").Props.Label; got != "UNTITLED · 1 photo" {
+		t.Fatalf("pill label = %q, want UNTITLED · 1 photo", got)
+	}
+}
+
+func TestCardPillHiddenForEmptyCard(t *testing.T) {
+	f := useFakeVolumes(t)
+	var done atomic.Bool
+	prev := countCard
+	countCard = func(ctx context.Context, root string, opts importer.ScanOptions) (importer.Counts, error) {
+		c, err := prev(ctx, root, opts)
+		done.Store(true)
+		return c, err
+	}
+	t.Cleanup(func() { countCard = prev })
+
+	app := startWithoutSidebar(t, f)
+	empty := namedFakeCard(t, "UNTITLED",
+		".DS_Store",
+		"DCIM/100MSDCF/ORPHAN.XMP",
+		"PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
+		"PRIVATE/M4ROOT/SUB/C0001S01.MP4",
+	)
+	f.set(empty)
+	app.WaitUntil(time.Second, done.Load)
+	app.Settle()
+	if app.Exists("id:card-pill") {
+		t.Fatal("empty card showed a pill")
+	}
+}
+
+func TestCardPillImportOpensWindowOnCard(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := startWithoutSidebar(t, f)
+	card := namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG", "DCIM/100MSDCF/DSC00002.JPG")
+	f.set(card)
+	app.WaitFor("id:card-pill-import", time.Second)
+
+	app.Press("id:card-pill-import")
+	app.WaitForGone("id:card-pill", time.Second)
+	imp := importWindowOf(t, app)
+	imp.WaitUntil(time.Second, func() bool { return imp.Find("id:import-source-name").Text == "UNTITLED" })
+}
+
+func TestCardPillAutoHidesAfter8sAndDismisses(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := startWithoutSidebar(t, f)
+	card := namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card)
+	app.WaitFor("id:card-pill", time.Second)
+
+	// Still visible just before 8 s.
+	app.Advance(cardPillDuration - 100*time.Millisecond)
+	app.Settle()
+	if !app.Exists("id:card-pill") || app.Find("id:card-pill-wrap").Style.Opacity != 1 {
+		t.Fatal("pill hid before 8 s")
+	}
+
+	// Fades at 8 s and unmounts after the fade transition.
+	app.Advance(100 * time.Millisecond)
+	app.WaitUntil(time.Second, func() bool { return app.Find("id:card-pill-wrap").Style.Opacity == 0 })
+	app.Advance(toolbarFade.Duration)
+	app.WaitForGone("id:card-pill", time.Second)
+
+	// A second card shows again; hovering pauses the 8 s timer and leaving dismisses it.
+	card2 := namedFakeCard(t, "CAM_B", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card, card2)
+	app.WaitFor("id:card-pill-dismiss", time.Second)
+	app.Hover("id:card-pill")
+	app.Advance(cardPillDuration + time.Second)
+	app.Settle()
+	if !app.Exists("id:card-pill") || app.Find("id:card-pill-wrap").Style.Opacity != 1 {
+		t.Fatal("pill hid while hovered")
+	}
+	// Dismiss button hides it right away.
+	app.Press("id:card-pill-dismiss")
+	app.WaitForGone("id:card-pill", time.Second)
+}
+
+func TestCardPillGoneOnPullEjectAndCancelsPendingCount(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := startWithSidebar(t, f)
+	card := namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card)
+	app.WaitFor("id:card-pill", time.Second)
+
+	// Pulling the card removes the pill.
+	f.set()
+	app.WaitForGone("id:card-pill", time.Second)
+
+	// Ejecting removes the pill.
+	f.set(card)
+	app.WaitFor("id:card-pill", time.Second)
+	app.Press("id:sidebar-eject:UNTITLED")
+	app.WaitForGone("id:card-pill", time.Second)
+
+	// Pulling a card while its count is in flight cancels the count context.
+	var started, cancelled atomic.Bool
+	prev := countCard
+	countCard = func(ctx context.Context, root string, opts importer.ScanOptions) (importer.Counts, error) {
+		started.Store(true)
+		<-ctx.Done()
+		cancelled.Store(true)
+		return importer.Counts{}, ctx.Err()
+	}
+	t.Cleanup(func() { countCard = prev })
+
+	f.set(card)
+	app.WaitUntil(time.Second, started.Load)
+	f.set()
+	app.WaitUntil(time.Second, cancelled.Load)
+	app.Settle()
+	if app.Exists("id:card-pill") {
+		t.Fatal("pill appeared after pulled card count cancelled")
+	}
+}
+
+func TestCardPillAbsentWhileImportWindowOpen(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := startWithoutSidebar(t, f)
+	card1 := namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card1)
+	app.WaitFor("id:card-pill", time.Second)
+
+	// Opening the Import window from the menu dismisses the pill.
+	app.ChooseMenu("File", "Import…")
+	app.WaitForGone("id:card-pill", time.Second)
+	imp := importWindowOf(t, app)
+
+	// Inserting a new card while Import is open must neither count nor show a pill.
+	var counted atomic.Int32
+	prev := countCard
+	countCard = func(ctx context.Context, root string, opts importer.ScanOptions) (importer.Counts, error) {
+		counted.Add(1)
+		return prev(ctx, root, opts)
+	}
+	t.Cleanup(func() { countCard = prev })
+
+	card2 := namedFakeCard(t, "EOS_DIGITAL", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card1, card2)
+	app.Settle()
+	if counted.Load() != 0 || app.Exists("id:card-pill") {
+		t.Fatalf("counted=%d pill=%v while Import window is open", counted.Load(), app.Exists("id:card-pill"))
+	}
+
+	// Closing the Import window lets subsequent cards announce normally.
+	if !imp.Close() {
+		t.Fatal("Import window did not close")
+	}
+	card3 := namedFakeCard(t, "CAM_C", "DCIM/100MSDCF/DSC00001.JPG")
+	f.set(card1, card2, card3)
+	app.WaitFor("id:card-pill", time.Second)
+	if got := app.Find("id:card-pill-name").Text; got != "CAM_C" {
+		t.Fatalf("pill name = %q, want CAM_C", got)
+	}
+}
+
+func TestCardPillTakesNoFocusOrKeys(t *testing.T) {
+	f := useFakeVolumes(t)
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	dir := photos(t, app, image.Pt(400, 300), image.Pt(400, 300), image.Pt(400, 300))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	app.WaitUntil(time.Second, f.started)
+
+	f.set(namedFakeCard(t, "UNTITLED", "DCIM/100MSDCF/DSC00001.JPG"))
+	app.WaitFor("id:card-pill", time.Second)
+
+	// Arrow keys and Space still step photos rather than moving focus to or activating the pill.
+	app.Key("right")
+	shown(t, app, "b.png")
+	app.Key("space")
+	shown(t, app, "c.png")
+	if !app.Exists("id:card-pill") {
+		t.Fatal("pill was unexpectedly dismissed by photo navigation keys")
+	}
 }
