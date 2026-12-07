@@ -1,6 +1,6 @@
 ---
 title: Browsing, Views & Folder Management
-description: Open folders directly, master the auto-hiding HUD, pin favorite folders to Places, scrub with Filmstrip and Grid, zoom up to 1600%, and manage RAW + JPEG pairs.
+description: Open folders directly, master the auto-hiding HUD, pin favorite folders to Places, browse and eject camera cards, scrub with Filmstrip and Grid, zoom up to 1600%, and manage RAW + JPEG pairs.
 order: 1
 ---
 
@@ -32,16 +32,28 @@ Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuri
 
 Press `B` (or `⌘B`, or click the circular sidebar button next to the window controls) to toggle the left **Folders** sidebar in both Single Photo and Grid modes.
 
-The sidebar is split into two zones:
+The sidebar is split into up to three zones:
 
-1. **Places** (fixed at the top): Quick shortcuts to **Pictures**, **Desktop**, **Downloads**, plus any **pinned favorite folders** you add (persisted between sessions).
+1. **Devices** (only while a camera card is mounted): One row per card, named after its volume (for example `UNTITLED`). See [Camera Cards](#camera-cards) below.
+2. **Places** (fixed at the top): Quick shortcuts to **Pictures**, **Desktop**, **Downloads**, plus any **pinned favorite folders** you add (persisted between sessions).
    - **Pin a folder**: Hover any folder in **Navigation** and click its pin icon, right-click a folder and choose **Pin to Places**, click the `+` button in the **Places** header, or drag a folder straight from **Navigation** or **Finder** into **Places**.
    - **Reorder or remove**: Drag pinned items within **Places** to reorder them; hover and click remove (or right-click → **Remove from Places**) to unpin.
-2. **Navigation** (independently scrollable): Shows the parent folder row, sibling folders in natural Finder order, the currently open folder highlighted, and its immediate subfolders indented beneath it. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
+3. **Navigation** (independently scrollable): Shows the parent folder row, sibling folders in natural Finder order, the currently open folder highlighted, and its immediate subfolders indented beneath it. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
 
 > **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top-left **Navigation menu**.
 
 ![Pica All Photos contact grid with the left Folders sidebar showing Places and Navigation](./images/browsing-sidebar-grid.webp)
+
+### Camera Cards
+
+Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a **Devices** section appears at the top of the sidebar, above **Places**. Pica recognizes a card as a local exFAT or FAT volume with a `DCIM` folder at its root, and notices it the moment macOS mounts it, without polling.
+
+- **Browse a card**: Click its row to open the first folder inside `DCIM` that holds photos (such as `DCIM/100MSDCF`), or `DCIM` itself when none does. The row stays highlighted while you browse anywhere on the card, and **Navigation** shows the card's other folders.
+- **Eject**: Click the eject button at the end of the row (or right-click the row and choose **Eject**). Pica leaves the card's folder first, so it never holds the card open, then ejects it. If another app is still using the card, a brief notice says it wasn't ejected and the row stays.
+- **Show in Finder**: Right-click the row and choose **Show in Finder** to reveal the card's root.
+- **Pulling a card**: If you remove a card without ejecting it, Pica closes its folder and the row disappears.
+
+![The Folders sidebar with a camera card under Devices, browsing its DCIM/100MSDCF folder](./images/browsing-devices.webp)
 
 ## All Photos Grid & Filmstrip
 

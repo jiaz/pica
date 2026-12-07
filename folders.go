@@ -672,10 +672,11 @@ func (v *viewer) userPlaces(cx *core.Scope) []place {
 	return out
 }
 
-// sidebar is the collapsible left folder browser: fixed Places at the top
-// (Pictures, Desktop, Downloads, plus user-pinned folders), followed by
-// Navigation with an Open Folder action, a pinned parent row, and a scrollable
-// sibling/subfolder tree.
+// sidebar is the collapsible left folder browser: the camera cards in
+// Devices while any is in (devices.go), fixed Places (Pictures, Desktop,
+// Downloads, plus user-pinned folders), followed by Navigation with an Open
+// Folder action, a pinned parent row, and a scrollable sibling/subfolder
+// tree.
 func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	v.loadStandardPlaces(cx)
@@ -871,7 +872,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			OnFileDrop:      v.handlePlacesFileDrop,
 			StyleFunc: func() core.Style {
 				top := core.Points(4)
-				if v.usesWindowsTitleBar(cx) {
+				if v.usesWindowsTitleBar(cx) && !v.hasCards() {
 					top = 10
 				}
 				return core.Style{
@@ -1198,6 +1199,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					header,
+					v.devicesSection(cx),
 					placesSection,
 					navHeader,
 					pinnedParent,
@@ -1660,16 +1662,22 @@ func (v *viewer) sidebarFolderContextMenu(cx *core.Scope, pathFn func() string, 
 					}
 				},
 			},
-			ui.MenuItem{
-				TestID:   "sidebar-ctx-reveal",
-				TextFunc: func() string { return v.revealLabel(locales.For(cx)) },
-				Icon:     icons.ExternalLink,
-				OnSelect: func() {
-					if p := core.Untracked(v.cx, pathFn); p != "" {
-						desktop.RevealFile(v.cx, p, nil)
-					}
-				},
-			},
+			v.revealMenuItem(cx, pathFn),
+		},
+	}
+}
+
+// revealMenuItem is the Show in Finder item of a sidebar row's context
+// menu, revealing the folder pathFn names.
+func (v *viewer) revealMenuItem(cx *core.Scope, pathFn func() string) core.Node {
+	return ui.MenuItem{
+		TestID:   "sidebar-ctx-reveal",
+		TextFunc: func() string { return v.revealLabel(locales.For(cx)) },
+		Icon:     icons.ExternalLink,
+		OnSelect: func() {
+			if p := core.Untracked(v.cx, pathFn); p != "" {
+				desktop.RevealFile(v.cx, p, nil)
+			}
 		},
 	}
 }
@@ -1690,6 +1698,12 @@ func sidebarRowRadius(cx *core.Scope) core.Points {
 // stays legible over both bright and dark macOS sidebar vibrancy without
 // casting blue light next to photographs.
 func (v *viewer) sidebarRow(cx *core.Scope, testID string, nameFn func() string, path string, indent core.Points, icon func() *core.SVG, selected func() bool) core.Node {
+	return v.sidebarRowButton(cx, testID, nameFn, func() { v.openSidebarDir(path) }, indent, 0, icon, selected)
+}
+
+// sidebarRowButton is sidebarRow pressing onPress, with trailing points
+// kept clear on its right for buttons laid over it.
+func (v *viewer) sidebarRowButton(cx *core.Scope, testID string, nameFn func() string, onPress func(), indent, trailing core.Points, icon func() *core.SVG, selected func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
 	var svg *core.SVG
 	if icon != nil {
@@ -1699,13 +1713,13 @@ func (v *viewer) sidebarRow(cx *core.Scope, testID string, nameFn func() string,
 		TestID:    testID,
 		LabelFunc: func() string { return validUTF8(nameFn()) },
 		Selected:  selected,
-		OnPress:   func(core.PressEvent) { v.openSidebarDir(path) },
+		OnPress:   func(core.PressEvent) { onPress() },
 		Style: core.Style{
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,
 			Gap:          7,
 			Height:       core.Pt(28),
-			Padding:      core.Edges{Left: 7 + indent, Right: 7},
+			Padding:      core.Edges{Left: 7 + indent, Right: 7 + trailing},
 			BorderWidth:  1,
 			CornerRadius: sidebarRowRadius(cx),
 			BorderCurve:  core.BorderCurveContinuous,
