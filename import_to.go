@@ -132,8 +132,8 @@ func (w *importWindow) startTo() {
 // plan judges the items read against the destinations, the layout and the
 // history, off the main thread, cancelling a plan still running. A folder
 // that can't be read leaves the items judged by the history alone. The
-// first plan after a read shows the browser; while a later one runs, the
-// list stays as it is.
+// first plan after a read ticks what is new and shows the browser; while
+// a later one runs, the list and the ticks stay as they are.
 func (w *importWindow) plan() {
 	w.stopPlan()
 	items := w.items.GetUntracked()
@@ -166,7 +166,7 @@ func (w *importWindow) plan() {
 				return
 			}
 			w.cx.Batch(func() {
-				w.planned.Set(planned)
+				w.takePlan(planned)
 				if w.phase.GetUntracked() == importReading {
 					w.phase.Set(importReady)
 				}

@@ -239,9 +239,9 @@ func TestCardPillOnMac(t *testing.T) {
 	if got := imp.Find("id:import-source-name").Text; got != name {
 		t.Fatalf("import source = %q, want %q", got, name)
 	}
-	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "12 photos, 1 video · ") {
-		t.Fatalf("import bottom bar = %q, want 12 photos, 1 video · …", got)
-	}
+	imp.WaitUntil(5*time.Second, func() bool {
+		return imp.Exists("id:import-summary") && strings.HasPrefix(imp.Find("id:import-summary").Text, "12 photos, 1 video · ")
+	})
 	if rec != nil {
 		rec.burst(6, 60*time.Millisecond)
 		rec.frame(1600 * time.Millisecond)

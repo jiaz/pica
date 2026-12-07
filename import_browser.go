@@ -49,8 +49,6 @@ type importRow struct {
 	day    importer.Day
 	first  int // the first item of the row, or of the day for a header
 	n      int // the items in the row, or in the day for a header
-	photos int // a header's day's photos
-	videos int // and videos
 }
 
 // importColumns is how many tiles of side fit across a browser width wide.
@@ -64,18 +62,13 @@ func importColumns(width, side core.Points) int {
 
 // buildImportRows lays items, in listed order, out as a header per day and
 // rows of cols tiles under it, and returns the headers' row indices.
-func buildImportRows(items []importer.Item, cols int) (rows []importRow, headers []int) {
+func buildImportRows(items []importer.PlannedItem, cols int) (rows []importRow, headers []int) {
 	cols = max(cols, 1)
 	for start := 0; start < len(items); {
-		day := items[start].Day
+		day := items[start].Item.Day
 		end := start
 		h := importRow{header: true, day: day, first: start}
-		for end < len(items) && items[end].Day == day {
-			if items[end].Kind == importer.KindVideo {
-				h.videos++
-			} else {
-				h.photos++
-			}
+		for end < len(items) && items[end].Item.Day == day {
 			end++
 		}
 		h.n = end - start
@@ -125,12 +118,12 @@ func importStep(rows []importRow, n, cur int, dir pick.Direction) int {
 
 // importRowKey names a row by what it shows, so rows keep their cells as
 // columns change around them.
-func importRowKey(items []importer.Item, r importRow) any {
+func importRowKey(items []importer.PlannedItem, r importRow) any {
 	if r.header {
 		return "d:" + r.day.String()
 	}
 	if r.first < len(items) {
-		return "t:" + items[r.first].Main().Path
+		return "t:" + items[r.first].Item.Main().Path
 	}
 	return r.first
 }
@@ -139,6 +132,7 @@ func importRowKey(items []importer.Item, r importRow) any {
 // that stay pinned while their day scrolls; its tiles are as wide as the
 // slider says, as many across as fit.
 func (w *importWindow) browser(cx *core.Scope) core.Node {
+	days := w.dayTicks(cx)
 	width := core.NewSignal(cx, core.Points(0))
 	cols := core.NewMemo(cx, func() int { return importColumns(width.Get(), core.Points(clampTile(w.tileSize.Get()))) })
 	type layout struct {
@@ -149,7 +143,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 		return slices.Equal(a.rows, b.rows) && slices.Equal(a.headers, b.headers)
 	})
 	cx.Effect(func() {
-		rows, headers := buildImportRows(w.items.Get(), cols.Get())
+		rows, headers := buildImportRows(w.listed.Get(), cols.Get())
 		lay.Set(layout{rows, headers})
 	})
 	rowAt := func(i int) importRow {
@@ -207,6 +201,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 		w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
 	})
 	cx.OnKey("mod+y", w.preview)
+	cx.OnKey("space", w.tickFocused)
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{core.List{
@@ -214,7 +209,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 			Ref:    list,
 			Count:  func() int { return len(lay.Get().rows) },
 			Key: func(i int) any {
-				return importRowKey(w.items.GetUntracked(), core.Untracked(cx, func() importRow { return rowAt(i) }))
+				return importRowKey(w.listed.GetUntracked(), core.Untracked(cx, func() importRow { return rowAt(i) }))
 			},
 			StickyHeaderIndicesFunc: func() []int { return lay.Get().headers },
 			EstimatedSize:           core.Points(importTileDefault) + importNameH + importRowSpacing,
@@ -224,10 +219,10 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 				if !listed {
 					listed = true
 					if onImportListed != nil {
-						onImportListed(len(w.items.GetUntracked()))
+						onImportListed(len(w.listed.GetUntracked()))
 					}
 				}
-				items := w.items.GetUntracked()
+				items := w.listed.GetUntracked()
 				var paths []string
 				viewFirst, viewLast = -1, -1
 				for _, tok := range vi.Viewable {
@@ -240,7 +235,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 						continue
 					}
 					for i := r.first; i < r.first+r.n && i < len(items); i++ {
-						if p := importThumbPath(items[i]); p != "" {
+						if p := importThumbPath(items[i].Item); p != "" {
 							paths = append(paths, p)
 						}
 					}
@@ -251,7 +246,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 				row := func() importRow { return rowAt(r.Index()) }
 				return core.Show{
 					When: func() bool { return row().header },
-					Then: func(cx *core.Scope) core.Node { return w.dayHeader(cx, row) },
+					Then: func(cx *core.Scope) core.Node { return w.dayHeader(cx, row, days) },
 					Else: func(cx *core.Scope) core.Node { return w.tileRow(cx, row) },
 				}
 			},
@@ -259,10 +254,14 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 	}
 }
 
-// dayHeader is a day's header: the day and what it holds.
-func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow) core.Node {
+// dayHeader is a day's header: its box, which ticks or unticks what is
+// listed of it, the day, what it holds and how much of it is ticked, and
+// where it goes.
+func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow, days *core.Memo[map[importer.Day]importDayTicks]) core.Node {
 	colors := ui.ColorsOf(cx)
 	lang := i18n.Language(cx)
+	ticks := func() importDayTicks { return days.Get()[row().day] }
+	title := func() string { return i18n.FormatDate(lang, row().day.Time(), i18n.DateOptions{Skeleton: "MMMEd"}) }
 	return core.View{
 		TestID: "import-day",
 		StyleFunc: func() core.Style {
@@ -275,21 +274,27 @@ func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow) core.Node
 			}
 		},
 		Children: []core.Node{
-			core.Text{
-				TestID: "import-day-title",
-				ContentFunc: func() string {
-					return i18n.FormatDate(lang, row().day.Time(), i18n.DateOptions{Skeleton: "MMMEd"})
+			ui.Checkbox{
+				TestID:        "import-day-tick",
+				LabelFunc:     title,
+				Checked:       func() bool { return ticks().state == pick.TickAll },
+				Indeterminate: func() bool { return ticks().state == pick.TickSome },
+				Disabled:      func() bool { return ticks().tickable == 0 },
+				OnChange: func(bool) {
+					d := core.Untracked(cx, ticks)
+					w.tickDay(core.Untracked(cx, row).day, d.state != pick.TickAll)
 				},
-				Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold},
 			},
 			core.Text{
-				TestID: "import-day-counts",
-				ContentFunc: func() string {
-					r := row()
-					return importCountsText(cx, r.photos, r.videos)
-				},
-				Style:     core.Style{FontSize: 13},
-				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+				TestID:      "import-day-title",
+				ContentFunc: title,
+				Style:       core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold},
+			},
+			core.Text{
+				TestID:      "import-day-counts",
+				ContentFunc: func() string { return importDayCountsText(cx, ticks()) },
+				Style:       core.Style{FontSize: 13},
+				StyleFunc:   func() core.Style { return core.Style{Color: colors.Muted()} },
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Show{
@@ -327,16 +332,21 @@ func (w *importWindow) tileRow(cx *core.Scope, row func() importRow) core.Node {
 }
 
 // tile is an item: its thumbnail in a square, a RAW+JPEG pair's badge or
-// a clip's play mark and length, and its file name under it.
+// a clip's play mark and length, its box, and its file name under it.
 func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 	colors := ui.ColorsOf(cx)
-	item := func() importer.Item {
-		items := w.items.Get()
+	planned := func() importer.PlannedItem {
+		items := w.listed.Get()
 		if i := index(); i >= 0 && i < len(items) {
 			return items[i]
 		}
-		return importer.Item{}
+		return importer.PlannedItem{}
 	}
+	item := func() importer.Item { return planned().Item }
+	// An unticked tile's picture is dim, and one with nothing new also
+	// says it is imported.
+	dim := func() bool { return !w.isTicked(planned()) }
+	imported := func() bool { return !planned().HasNew() }
 	side := func() core.Points { return core.Points(clampTile(w.tileSize.Get())) }
 	isVideo := func() bool { return item().Kind == importer.KindVideo }
 	badge := func() string {
@@ -393,9 +403,14 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 				Children: []core.Node{
 					core.Show{
 						When: func() bool { return importThumbPath(item()) != "" },
-						Then: func(cx *core.Scope) core.Node { return w.tileImage(cx, item) },
+						Then: func(cx *core.Scope) core.Node { return w.tileImage(cx, item, dim) },
 						Else: func(cx *core.Scope) core.Node {
-							return ui.Icon(icons.Film, 28, func() core.Color { return ui.Alpha(colors.Text(), 0.35) })
+							return ui.Icon(icons.Film, 28, func() core.Color {
+								if dim() {
+									return ui.Alpha(colors.Text(), 0.12)
+								}
+								return ui.Alpha(colors.Text(), 0.35)
+							})
 						},
 					},
 					core.Show{When: isVideo, Then: importPlayMark},
@@ -421,6 +436,8 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 							}
 						},
 					},
+					w.tickBox(cx, planned, index),
+					core.Show{When: imported, Then: importedBadge},
 				},
 			},
 			core.Text{
@@ -436,7 +453,7 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 
 // tileImage is an item's thumbnail, inset in its square and whole, from
 // the browser's own thumbnail sources.
-func (w *importWindow) tileImage(cx *core.Scope, item func() importer.Item) core.Node {
+func (w *importWindow) tileImage(cx *core.Scope, item func() importer.Item, dim func() bool) core.Node {
 	path := func() string { return importThumbPath(item()) }
 	var watched sourceKey
 	cx.Cleanup(func() {
@@ -471,6 +488,12 @@ func (w *importWindow) tileImage(cx *core.Scope, item func() importer.Item) core
 			Right:    core.Pt(6),
 			Bottom:   core.Pt(6),
 			Left:     core.Pt(6),
+		},
+		StyleFunc: func() core.Style {
+			if dim() {
+				return core.Style{Opacity: core.Alpha(0.32)}
+			}
+			return core.Style{Opacity: core.Alpha(1)}
 		},
 	}
 }

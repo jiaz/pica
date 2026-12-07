@@ -86,7 +86,8 @@ func importCard(t *testing.T, app *nsgotest.App) cardwatch.Volume {
 	dir := filepath.Join(root, "DCIM", "100MSDCF")
 	for i, at := range []time.Time{importDay(1, 0), importDay(1, 5), importDay(3, 0), importDay(3, 5)} {
 		name := "DSC0000" + string(rune('1'+i)) + ".png"
-		stamp(t, writeTestPhoto(t, app, dir, name, image.Pt(400, 300)), at)
+		// Sizes apart, so no two are the same file.
+		stamp(t, writeTestPhoto(t, app, dir, name, image.Pt(400+i, 300)), at)
 	}
 	raw, jpg := filepath.Join(dir, "DSC00005.ARW"), filepath.Join(dir, "DSC00005.JPG")
 	writeBytes(t, raw, 4096)
@@ -114,11 +115,11 @@ func importFolder(t *testing.T, app *nsgotest.App, name string, n int) string {
 		file := name + string(rune('1'+i)) + ".png"
 		var p string
 		if app != nil {
-			p = writeTestPhoto(t, app, dir, file, image.Pt(400, 300))
+			p = writeTestPhoto(t, app, dir, file, image.Pt(400+i, 300))
 		} else {
 			p = filepath.Join(dir, file)
 			var buf bytes.Buffer
-			if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 30))); err != nil {
+			if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40+i, 30))); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
@@ -229,7 +230,7 @@ func TestImportOpensFromTheCardsRow(t *testing.T) {
 	if got, want := texts(imp, "id:import-tile-badge"), []string{"RAW+J", "2.5 MB"}; !slices.Equal(got, want) {
 		t.Fatalf("badges = %q, want %q", got, want)
 	}
-	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "5 photos, 1 video · ") {
+	if got := imp.Find("id:import-summary").Text; !strings.HasPrefix(got, "5 photos, 1 video · ") {
 		t.Fatalf("bottom bar = %q, want 5 photos, 1 video · …", got)
 	}
 
@@ -291,7 +292,7 @@ func TestImportWithNoSourceOffersChooseFolder(t *testing.T) {
 	if got, want := tileNames(imp), []string{"Photos1.png", "Photos2.png", "Photos3.png"}; !slices.Equal(got, want) {
 		t.Fatalf("tiles = %q, want %q", got, want)
 	}
-	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "3 photos · ") {
+	if got := imp.Find("id:import-summary").Text; !strings.HasPrefix(got, "3 photos · ") {
 		t.Fatalf("bottom bar = %q", got)
 	}
 
@@ -558,19 +559,19 @@ func TestImportPulledCard(t *testing.T) {
 
 func TestImportColumnsAndRows(t *testing.T) {
 	day := func(d int) importer.Day { return importer.DayOf(importDay(d, 0)) }
-	items := []importer.Item{
-		{Day: day(1)}, {Day: day(1)}, {Day: day(1)},
-		{Day: day(2), Kind: importer.KindVideo},
+	items := []importer.PlannedItem{
+		{Item: importer.Item{Day: day(1)}}, {Item: importer.Item{Day: day(1)}}, {Item: importer.Item{Day: day(1)}},
+		{Item: importer.Item{Day: day(2), Kind: importer.KindVideo}},
 	}
 	rows, headers := buildImportRows(items, 2)
 	if !slices.Equal(headers, []int{0, 3}) {
 		t.Fatalf("headers = %v, want [0 3]", headers)
 	}
 	want := []importRow{
-		{header: true, day: day(1), first: 0, n: 3, photos: 3},
+		{header: true, day: day(1), first: 0, n: 3},
 		{day: day(1), first: 0, n: 2},
 		{day: day(1), first: 2, n: 1},
-		{header: true, day: day(2), first: 3, n: 1, videos: 1},
+		{header: true, day: day(2), first: 3, n: 1},
 		{day: day(2), first: 3, n: 1},
 	}
 	if !slices.Equal(rows, want) {

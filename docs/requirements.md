@@ -332,13 +332,34 @@ only as they scroll into view.
   and a card pulled while the window shows it says it is no longer connected; cards going in or out
   update the popup.
 - The browser lists the source's photos and videos by day, oldest first, under a header per day
-  (its date and how many photos and videos it holds) that stays pinned at the top while its day
-  scrolls. A tile shows the item's thumbnail and file name, with a `RAW+J` badge for a RAW and JPEG
-  pair; a video shows a play mark and its length, or its size when it has none. Thumbnails load only
-  for rows near the screen. A tile-size slider at the left of the bottom bar (80–240 points, 128 by
-  default, remembered as `import.tileSize`) sets the tiles' size, and the columns follow the window's
-  width. The bottom bar also says what the source holds (photos, videos and their size) and how
-  many tiles are highlighted.
+  (a box, its date, how many photos and videos it lists, and where it lands) that stays pinned at
+  the top while its day scrolls. It shows once the first judgement after a read lands. A tile shows
+  the item's thumbnail, a box at its top left, and its file name, with a `RAW+J` badge for a RAW and
+  JPEG pair; a video shows a play mark and its length, or its size when it has none. Thumbnails load
+  only for rows near the screen. A tile-size slider at the left of the bottom bar (80–240 points,
+  128 by default, remembered as `import.tileSize`) sets the tiles' size, and the columns follow the
+  window's width. The bottom bar also says how many tiles are highlighted and what would be
+  imported: the photos and videos ticked and listed and the size of their files (**Nothing to
+  import** when there are none).
+- A filter bar over the browser lists **New** (items with a new file, the default) or **All**, and
+  the kinds **RAW**, **JPEG** (every processed still, HEIF and PNG too) and **Video**, all three on
+  by default; each choice shows how many items it would list under the others. A pair is listed
+  while either of its kinds is. **Tick All** and **Untick All** take what is listed. The filter lasts
+  while the window is open, and changing it never changes a tick; the highlight keeps only the
+  tiles still listed.
+- What is imported is what is ticked and listed, with the sidecars of what is: with JPEG off, a pair
+  is its RAW alone. A read's first judgement ticks everything with a new file. Ticks stay through
+  filter changes and later judgements, but an item found to have nothing new loses its tick; reading
+  the source again (another source, Include subfolders, a card put back) ticks everything new again.
+  Ticks are kept by file content, so files the same to the byte share one. Unticked tiles are dim.
+  Under All, an item with nothing new is dim too, says **Imported**, and its box doesn't respond.
+- A tile's box ticks or unticks it; on a highlighted tile it sets every highlighted tile to the
+  opposite of that tile's state, and Space does the same from the tile the highlight moved to last.
+  A day's box shows all, some or none of what is listed of the day ticked, and ticks it all from
+  none or some and unticks it from all; the day's counts then say how many of each kind are ticked
+  (`3 of 8 photos, 1 video`). With nothing new in the day the box doesn't respond.
+- Listing New with nothing new in the source, the browser says **Everything here is already
+  imported** and offers **Show All**, which lists All.
 - Tiles are highlighted as in Finder: a click highlights one, Shift-click a range from the last one
   clicked, Command-click adds or removes one; the arrow keys move the highlight (up and down keep
   the column across days) and keep it in view, Shift-arrows extend it, Command-A highlights all and
@@ -425,8 +446,8 @@ an M5 Pro on 2026-11-26.
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
 | Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
-| Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 8–15 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 116–148 ms from choosing a layout in the Organize popup to the plan landing. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
-| Import: scrolling the browser | the display's frame rate | 59.7–59.9 fps at 60 Hz over 2,000 tiles across 20 days (p95 18.5–19.2 ms, 0.4–0.9% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
+| Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 1–14 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 128–144 ms from choosing a layout in the Organize popup to the plan landing, its ticks taken and the list listed again. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: scrolling the browser | the display's frame rate | 59.4–59.7 fps at 60 Hz over 2,000 tiles with their boxes across 20 days (p95 19.3–19.5 ms, 0.8–1.5% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 
 Camera RAW photos are measured with `TestRawMasterSpeedOnRAWs` (headless, the viewer's own

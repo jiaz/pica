@@ -82,6 +82,17 @@ day_stamp() {
   date -j -v+"${day}"d -v+"${hour}"H -v+"${minute}"M -f %Y%m%d%H%M "${start}0000" +%Y%m%d%H%M
 }
 
+# own_bytes makes FILE, a JPEG or a TIFF, a file of its own, as every photo
+# a camera writes is: its name after the picture's last byte, where
+# readers of the picture stop. Without it, photos made from one picture
+# are the same to the byte, and Pica takes them for copies of one photo.
+own_bytes() {
+  local file="$1"
+  case "$(printf '%s' "${file##*.}" | tr '[:lower:]' '[:upper:]')" in
+  JPG | JPEG | ARW) printf '%s' "${file##*/}" >>"$file" ;;
+  esac
+}
+
 # make_clip writes a 12-second MP4 to OUT: a test pattern when ffmpeg is
 # installed, else a file holding only what a clip's length is read from
 # (ftyp, then moov with an mvhd of 12,000 at a timescale of 1,000).
@@ -160,12 +171,14 @@ create() {
       ext="$(printf '%s' "${src##*.}" | tr '[:lower:]' '[:upper:]')"
       dst="$(printf 'DSC%05d.%s' $((i + 1)) "$ext")"
       cp -X "$src" "$dir/$dst"
+      own_bytes "$dir/$dst"
       pic="$src"
     else
       dst="$(printf 'DSC%05d.JPG' $((i + 1)))"
       sips -s format jpeg -s formatOptions 80 -Z 1600 "$src" --out "$work/$dst" >/dev/null 2>&1 ||
         die "cannot convert $src"
       cp -X "$work/$dst" "$dir/$dst"
+      own_bytes "$dir/$dst"
       pic="$work/$dst"
     fi
     day=$((i * days / count))
@@ -175,6 +188,7 @@ create() {
       raw="$(printf 'DSC%05d.ARW' $((i + 1)))"
       sips -s format tiff -Z 640 "$pic" --out "$work/$raw" >/dev/null 2>&1 || die "cannot convert $pic"
       cp -X "$work/$raw" "$dir/$raw"
+      own_bytes "$dir/$raw"
       touch -t "$stamp" "$dir/$raw"
     fi
   done

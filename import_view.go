@@ -12,7 +12,6 @@ import (
 
 	"github.com/jiaz/pica/internal/cardwatch"
 	"github.com/jiaz/pica/internal/icons"
-	"github.com/jiaz/pica/internal/importer"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -318,8 +317,12 @@ func (w *importWindow) pane(cx *core.Scope) core.Node {
 			}},
 			core.Show{When: func() bool { return w.phase.Get() == importReady && len(w.items.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-					Children: []core.Node{w.browser(cx), w.bottomBar(cx)},
+					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						w.filterBar(cx),
+						core.Show{When: w.showsNothingNew, Then: w.nothingNew, Else: w.browser},
+						w.bottomBar(cx),
+					},
 				}
 			}},
 		},
@@ -404,7 +407,8 @@ func importMessage(cx *core.Scope, testID string, text func() string) core.Node 
 	}
 }
 
-// bottomBar holds the tile size and what the source holds.
+// bottomBar holds the tile size, how many tiles are highlighted, and what
+// would be imported.
 func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
@@ -445,32 +449,9 @@ func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
-			core.Text{
-				TestID:    "import-holds",
-				MaxLines:  1,
-				Style:     core.Style{FontSize: 13, FontVariant: core.FontTabularNums},
-				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
-				ContentFunc: func() string {
-					items := w.items.Get()
-					photos, videos, size := importCounts(items)
-					return locales.ImportHolds(cx, importCountsText(cx, photos, videos), fileSize(size))
-				},
-			},
+			w.importSummary(cx),
 		},
 	}
-}
-
-// importCounts counts items' photos and videos and their files' bytes.
-func importCounts(items []importer.Item) (photos, videos int, size int64) {
-	for _, it := range items {
-		if it.Kind == importer.KindVideo {
-			videos++
-		} else {
-			photos++
-		}
-		size += it.Size()
-	}
-	return photos, videos, size
 }
 
 // importCountsText says how many photos and videos, leaving out a kind
