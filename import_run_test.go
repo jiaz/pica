@@ -372,8 +372,8 @@ func TestImportRunsWhatIsTicked(t *testing.T) {
 	r.copied(t, "C0001.MP4")
 	r.finish(nil)
 
-	// It ends: what was imported and what failed, nothing ejected, sleep
-	// allowed again, the browser as it was.
+	// It ends: what was imported and what failed, sleep allowed again, and
+	// the Failed chip, chosen, listing what failed, with Try Again.
 	imp.WaitFor("id:import-result", time.Second)
 	if got := imp.Find("id:import-result").Text; got != "5 of 6 imported · 1 failed, still on the card" {
 		t.Fatalf("result says %q", got)
@@ -381,23 +381,100 @@ func TestImportRunsWhatIsTicked(t *testing.T) {
 	if len(app.Awake) != 0 {
 		t.Fatalf("still holding off sleep: %+v", app.Awake)
 	}
-	if got := tileNames(imp); len(got) != 6 {
+	if got := tileNames(imp); !slices.Equal(got, []string{"DSC00002.png"}) {
 		t.Fatalf("tiles after the import: %q", got)
 	}
-	if marks := runMarks(imp); marks["DSC00001.png"] != "Copied" || marks["DSC00002.png"] != "Failed" || marks["C0001.MP4"] != "Copied" {
+	if chip := imp.Find("id:import-failed"); !chip.Props.Checked || allText(chip) != "Failed 1" {
+		t.Fatalf("the Failed chip says %q, chosen %v", allText(chip), chip.Props.Checked)
+	}
+	if marks := runMarks(imp); marks["DSC00002.png"] != "Failed" {
 		t.Fatalf("marks after the import: %v", marks)
 	}
 	if !imp.Find("id:import-subfolders").Props.Disabled {
 		t.Fatal("the sidebar unlocked with the result showing")
 	}
-	if !imp.Exists("id:import-show-photos") {
-		t.Fatal("no Show Photos after photos were imported")
+	if imp.Exists("id:import-show-photos") || !imp.Exists("id:import-try-again") {
+		t.Fatal("the result offers Show Photos, or no Try Again, with a file failed")
+	}
+
+	// The chip turned off, the filter lists everything again.
+	imp.Press("id:import-failed")
+	imp.WaitUntil(time.Second, func() bool { return len(tileNames(imp)) == 6 })
+	if marks := runMarks(imp); marks["DSC00001.png"] != "Copied" || marks["DSC00002.png"] != "Failed" || marks["C0001.MP4"] != "Copied" {
+		t.Fatalf("marks with the Failed chip off: %v", marks)
 	}
 
 	// Done closes the window.
 	closes := countCloses(t)
 	imp.Press("id:import-done")
 	closes.closed(t, app, imp)
+}
+
+func TestImportTryAgain(t *testing.T) {
+	runs := holdRuns(t)
+	photos := newDir(t, "Photos")
+	app, f := startImport(t, photosStorage(t, photos))
+	card := importCard(t, app)
+	insertCard(t, app, f, card)
+	app.ChooseMenu("File", "Import…")
+	imp := importWindowOf(t, app)
+	imp.WaitUntil(time.Second, func() bool { return imp.Exists("id:import-start") && !imp.Find("id:import-start").Props.Disabled })
+
+	// Two files fail; the card stays in.
+	imp.Press("id:import-start")
+	imp.WaitUntil(time.Second, func() bool { return runs.count() == 1 })
+	r := runs.last()
+	r.copied(t, "DSC00001.png", "DSC00003.png", "DSC00004.png", "C0001.MP4")
+	r.failed(t, "DSC00002.png", errors.New("input/output error"))
+	r.failed(t, "DSC00005.ARW", importer.ErrVerifyMismatch)
+	r.copied(t, "DSC00005.JPG")
+	// The RAW's JPEG is on disk, as a real run leaves it.
+	jpg := r.file(t, "DSC00005.JPG")
+	data, err := os.ReadFile(jpg.File.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(jpg.Target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(jpg.Target, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.finish(nil)
+	imp.WaitFor("id:import-try-again", time.Second)
+	imp.WaitUntil(time.Second, func() bool { return !imp.Find("id:import-try-again").Props.Disabled })
+	if got := tileNames(imp); !slices.Equal(got, []string{"DSC00002.png", "DSC00005.ARW"}) {
+		t.Fatalf("Failed lists %q", got)
+	}
+	if got := f.ejects(); len(got) != 0 {
+		t.Fatalf("ejected %q with files failed", got)
+	}
+
+	// Try Again copies only the files that failed, the RAW's JPEG copied
+	// already left out.
+	imp.Press("id:import-try-again")
+	imp.WaitUntil(time.Second, func() bool { return runs.count() == 2 })
+	r = runs.last()
+	if got := r.names(); !slices.Equal(got, []string{"DSC00002.png", "DSC00005.ARW"}) {
+		t.Fatalf("Try Again copies %q", got)
+	}
+	imp.WaitFor("id:import-stop", time.Second)
+	if marks := runMarks(imp); marks["DSC00002.png"] != "Waiting" || marks["DSC00005.ARW"] != "Waiting" {
+		t.Fatalf("marks trying again: %v", marks)
+	}
+
+	// Through with nothing failed, the chip goes, the card is ejected and
+	// Show Photos is back.
+	r.copied(t, "DSC00002.png", "DSC00005.ARW")
+	r.finish(nil)
+	imp.WaitFor("id:import-show-photos", time.Second)
+	if got := imp.Find("id:import-result").Text; !strings.HasPrefix(got, "2 photos imported · ") {
+		t.Fatalf("result says %q", got)
+	}
+	if imp.Exists("id:import-failed") || imp.Exists("id:import-try-again") {
+		t.Fatal("the Failed chip or Try Again stays after everything was imported")
+	}
+	app.WaitUntil(time.Second, func() bool { return slices.Equal(f.ejects(), []string{card.Path}) })
 }
 
 func TestImportStop(t *testing.T) {

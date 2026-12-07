@@ -117,6 +117,8 @@ var Parameters = map[string][]string{
 	"ImportSeconds":                  {"s_"},
 	"ImportMinutes":                  {"m", "s_"},
 	"ImportHours":                    {"h", "m"},
+	"ImportDestGone":                 {"name"},
+	"ImportNoRoom":                   {"needed", "free"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -196,6 +198,8 @@ type Translation struct {
 	ImportSeconds                  func(s_ string) string
 	ImportMinutes                  func(m string, s_ string) string
 	ImportHours                    func(h string, m string) string
+	ImportDestGone                 func(name string) string
+	ImportNoRoom                   func(needed string, free string) string
 }
 
 var supplied = map[string]Translation{}
@@ -444,6 +448,10 @@ const (
 	textImportResultFailedRun
 	textImportDone
 	textImportShowPhotos
+	textImportTryAgain
+	textImportFailed
+	textImportDestGoneHint
+	textImportNoRoomHint
 	numTexts
 )
 
@@ -692,10 +700,14 @@ var keyOfText = [numTexts]string{
 	"importResultFailedRun",
 	"importDone",
 	"importShowPhotos",
+	"importTryAgain",
+	"importFailed",
+	"importDestGoneHint",
+	"importNoRoomHint",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow Photos",
+var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.",
 	[]uint16{
 		4, 12, 30, 7, 14, 14, 25, 2, 4, 7, 14, 9, 4, 4, 11, 11,
 		7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10, 9,
@@ -712,7 +724,7 @@ var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open�
 		16, 30, 18, 22, 34, 9, 5, 2, 6, 6, 8, 37, 37, 15, 16, 7,
 		13, 11, 11, 3, 3, 3, 4, 5, 8, 10, 8, 35, 34, 8, 17, 7,
 		13, 20, 6, 6, 4, 11, 16, 23, 7, 7, 6, 6, 23, 16, 11, 22,
-		4, 11,
+		4, 11, 9, 6, 46, 37,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -989,6 +1001,12 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportHours != nil {
 		s.ImportHours = t.ImportHours
+	}
+	if t.ImportDestGone != nil {
+		s.ImportDestGone = t.ImportDestGone
+	}
+	if t.ImportNoRoom != nil {
+		s.ImportNoRoom = t.ImportNoRoom
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -4349,3 +4367,73 @@ func ImportShowPhotos(cx *core.Scope) string { return textFor(cx, textImportShow
 
 // ImportShowPhotos is the package's ImportShowPhotos in the language of msgs.
 func (msgs Messages) ImportShowPhotos() string { return msgs.text(textImportShowPhotos) }
+
+// ImportTryAgain says "Try Again"
+// in the language the app shows under cx.
+func ImportTryAgain(cx *core.Scope) string { return textFor(cx, textImportTryAgain) }
+
+// ImportTryAgain is the package's ImportTryAgain in the language of msgs.
+func (msgs Messages) ImportTryAgain() string { return msgs.text(textImportTryAgain) }
+
+// ImportFailed says "Failed"
+// in the language the app shows under cx.
+func ImportFailed(cx *core.Scope) string { return textFor(cx, textImportFailed) }
+
+// ImportFailed is the package's ImportFailed in the language of msgs.
+func (msgs Messages) ImportFailed() string { return msgs.text(textImportFailed) }
+
+// ImportDestGone says "“{name}” is not connected"
+// in the language the app shows under cx.
+func ImportDestGone(cx *core.Scope, name string) string { return For(cx).ImportDestGone(name) }
+
+// ImportDestGone is the package's ImportDestGone in the language of msgs.
+func (msgs Messages) ImportDestGone(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDestGone(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDestGone; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” is not connected"
+		}
+	}
+}
+
+// ImportDestGoneHint says "Connect it in Finder or choose another folder."
+// in the language the app shows under cx.
+func ImportDestGoneHint(cx *core.Scope) string { return textFor(cx, textImportDestGoneHint) }
+
+// ImportDestGoneHint is the package's ImportDestGoneHint in the language of msgs.
+func (msgs Messages) ImportDestGoneHint() string { return msgs.text(textImportDestGoneHint) }
+
+// ImportNoRoom says "{needed} ticked, {free} free"
+// in the language the app shows under cx.
+func ImportNoRoom(cx *core.Scope, needed string, free string) string {
+	return For(cx).ImportNoRoom(needed, free)
+}
+
+// ImportNoRoom is the package's ImportNoRoom in the language of msgs.
+func (msgs Messages) ImportNoRoom(needed string, free string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportNoRoom(needed, free))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportNoRoom; f != nil {
+			return f(needed, free)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(needed) + " ticked, " + msgs.arg(free) + " free"
+		}
+	}
+}
+
+// ImportNoRoomHint says "Untick some or choose another folder."
+// in the language the app shows under cx.
+func ImportNoRoomHint(cx *core.Scope) string { return textFor(cx, textImportNoRoomHint) }
+
+// ImportNoRoomHint is the package's ImportNoRoomHint in the language of msgs.
+func (msgs Messages) ImportNoRoomHint() string { return msgs.text(textImportNoRoomHint) }

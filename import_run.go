@@ -124,11 +124,17 @@ type importRunState struct {
 	runVerify bool
 	// runCard is the card the import reads, if it reads one: the window
 	// shows it as the source after it is ejected.
-	runCard   cardwatch.Volume
-	runGen    int
-	runCancel context.CancelFunc
-	runStart  time.Time
-	awake     func()
+	runCard cardwatch.Volume
+	// runPaths are the files the import was asked to copy, by source
+	// path: Try Again copies those of them that failed.
+	runPaths map[string]bool
+	// failedItems are the items whose files failed in the last import, by
+	// item index, while the Failed chip lists them; nil otherwise.
+	failedItems map[int]bool
+	runGen      int
+	runCancel   context.CancelFunc
+	runStart    time.Time
+	awake       func()
 }
 
 // startOptions builds the options and the import's state.
@@ -139,6 +145,8 @@ func (w *importWindow) startOptions() {
 	w.runRev = core.NewSignal(w.cx, uint64(0))
 	w.runProg = core.NewSignal(w.cx, importProgress{current: -1})
 	w.outcome = core.NewSignal(w.cx, importOutcome{})
+	w.set = w.importSet(w.cx)
+	w.startBanner()
 }
 
 // locked reports whether the sidebar and the ticks are locked: while an
@@ -206,7 +214,7 @@ func (w *importWindow) optionsSection(cx *core.Scope) []core.Node {
 // runs, whose targets the import would take.
 func (w *importWindow) canImport(set []importer.PlannedFile) bool {
 	if w.runPhase.Get() != importIdle || w.phase.Get() != importReady || w.planning.Get() ||
-		w.importDests().Photos == "" || len(set) == 0 {
+		w.importDests().Photos == "" || len(set) == 0 || w.banner.Get() != (importBanner{}) {
 		return false
 	}
 	for _, f := range set {
@@ -258,7 +266,7 @@ func (w *importWindow) importButtons(cx *core.Scope, set *core.Memo[[]importer.P
 // card pulled out or a share gone. It holds off sleep while it runs; the
 // marks and the progress follow it at most once a frame.
 func (w *importWindow) startRun(files []importer.PlannedFile) {
-	if w.runPhase.GetUntracked() != importIdle || len(files) == 0 {
+	if w.running() || len(files) == 0 {
 		return
 	}
 	w.runGen++
@@ -278,6 +286,10 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		bytes += f.File.Size
 	}
 	w.runItems = items
+	w.runPaths = make(map[string]bool, len(files))
+	for _, f := range files {
+		w.runPaths[f.File.Path] = true
+	}
 	w.runList = w.runList[:0]
 	for _, it := range w.listed.GetUntracked() {
 		w.runList = append(w.runList, it.Main().ItemIndex)
@@ -498,6 +510,17 @@ func (w *importWindow) endRun(res importer.RunResult, err error) {
 		w.runPhase.Set(importEnded)
 		w.runRev.Update(func(n uint64) uint64 { return n + 1 })
 	})
+	if err == nil && out.failed > 0 {
+		failed := make(map[int]bool, out.failed)
+		for i, it := range w.runItems {
+			if it.failed > 0 {
+				failed[i] = true
+			}
+		}
+		w.showFailed(failed)
+	} else {
+		w.dropFailed()
+	}
 	w.plan()
 	w.measureFree(core.Untracked(w.cx, w.importDests), w.v.volumes.GetUntracked())
 	if err == nil && out.failed == 0 && onCard && w.eject.GetUntracked() {
@@ -509,6 +532,89 @@ func (w *importWindow) endRun(res importer.RunResult, err error) {
 			}
 		})
 	}
+}
+
+// importFacetFailed is the filter's Failed facet: while an import's result
+// has failures, its chip, chosen at first, lists only what failed.
+const (
+	importFacetFailed pick.FacetID  = "failed"
+	importFailedOpt   pick.OptionID = "failed"
+)
+
+// importFailedFacet lists the items in failed while chosen, and every item
+// otherwise.
+func importFailedFacet(failed map[int]bool) pick.Facet {
+	return pick.Facet{
+		ID:      importFacetFailed,
+		Mode:    pick.ModeMulti,
+		Options: []pick.OptionID{importFailedOpt},
+		Default: []pick.OptionID{importFailedOpt},
+		Match: func(item importer.PlannedItem, _ importer.PlannedFile, chosen pick.Chosen) bool {
+			return !chosen[importFailedOpt] || failed[item.Main().ItemIndex]
+		},
+	}
+}
+
+// showFailed lists what failed under the Failed chip. An item imported
+// before and ticked to copy again is listed under All only, so the
+// browser lists All when one of those failed.
+func (w *importWindow) showFailed(failed map[int]bool) {
+	w.failedItems = failed
+	all := false
+	for _, it := range w.planned.GetUntracked() {
+		if failed[it.Main().ItemIndex] && !it.HasNew() {
+			all = true
+		}
+	}
+	w.changeFilter(func(f *pick.Filter) {
+		f.AddFacet(importFailedFacet(failed))
+		if all {
+			f.Set(pick.FacetStatus, pick.StatusAll)
+		}
+	})
+}
+
+// dropFailed takes the Failed chip away; the browser goes on listing what
+// it listed.
+func (w *importWindow) dropFailed() {
+	if w.failedItems == nil {
+		return
+	}
+	w.failedItems = nil
+	w.filter.RemoveFacet(importFacetFailed)
+	w.filterRev.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// hasFailed reports, tracked, whether the Failed chip shows.
+func (w *importWindow) hasFailed() bool {
+	w.filterRev.Get()
+	return w.failedItems != nil
+}
+
+// canTryAgain reports, tracked, whether Try Again can copy what failed:
+// once the plan made after the import has landed.
+func (w *importWindow) canTryAgain() bool {
+	return w.runPhase.Get() == importEnded && w.hasFailed() && !w.planning.Get()
+}
+
+// tryAgain copies again the files that failed, as the plan made after the
+// import has them: those still to be copied.
+func (w *importWindow) tryAgain() {
+	if !core.Untracked(w.cx, w.canTryAgain) {
+		return
+	}
+	var files []importer.PlannedFile
+	for _, it := range w.planned.GetUntracked() {
+		if !w.failedItems[it.Main().ItemIndex] {
+			continue
+		}
+		for _, f := range it.Files {
+			if w.runPaths[f.File.Path] && f.Status != importer.StatusAlreadyThere && f.Target != "" {
+				files = append(files, f)
+			}
+		}
+	}
+	w.startRun(files)
 }
 
 // destName names the destination an import's last failure was in: its
@@ -803,14 +909,28 @@ func (w *importWindow) resultBar(cx *core.Scope) core.Node {
 				Variant:  ui.ButtonSecondary,
 				OnPress:  w.close,
 			},
-			core.Show{When: func() bool { return w.outcome.Get().newest != "" }, Then: func(cx *core.Scope) core.Node {
-				return ui.Button{
-					TestID:   "import-show-photos",
-					TextFunc: func() string { return locales.ImportShowPhotos(cx) },
-					Variant:  ui.ButtonPrimary,
-					OnPress:  w.showPhotos,
-				}
-			}},
+			core.Show{
+				When: w.hasFailed,
+				Then: func(cx *core.Scope) core.Node {
+					return ui.Button{
+						TestID:   "import-try-again",
+						TextFunc: func() string { return locales.ImportTryAgain(cx) },
+						Variant:  ui.ButtonPrimary,
+						Disabled: func() bool { return !w.canTryAgain() },
+						OnPress:  w.tryAgain,
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Show{When: func() bool { return w.outcome.Get().newest != "" }, Then: func(cx *core.Scope) core.Node {
+						return ui.Button{
+							TestID:   "import-show-photos",
+							TextFunc: func() string { return locales.ImportShowPhotos(cx) },
+							Variant:  ui.ButtonPrimary,
+							OnPress:  w.showPhotos,
+						}
+					}}
+				},
+			},
 		},
 	}
 }
@@ -901,9 +1021,9 @@ func importSizeIn(n int64, u int) (string, string) {
 }
 
 // importDuration writes how long an import took: "12 s", "5 min 20 s",
-// "1 h 5 min".
+// "1 h 5 min"; under a second is "1 s".
 func importDuration(cx *core.Scope, d time.Duration) string {
-	s := int(d.Round(time.Second) / time.Second)
+	s := max(int(d.Round(time.Second)/time.Second), 1)
 	switch {
 	case s < 60:
 		return locales.ImportSeconds(cx, strconv.Itoa(s))

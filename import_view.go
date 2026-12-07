@@ -483,7 +483,7 @@ var importBarRow = core.Style{Direction: core.Row, AlignItems: core.AlignCenter,
 // tiles are highlighted, what would be imported, Cancel and Import.
 func (w *importWindow) pickingBar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
-	set := w.importSet(cx)
+	set := w.set
 	return core.View{
 		Style: importBarRow,
 		Children: []core.Node{
