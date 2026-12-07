@@ -42,14 +42,19 @@ const ejectNoticeDuration = 4 * time.Second
 // stays visible before fading out.
 const cardPillDuration = 8 * time.Second
 
-// cardPillState is the card currently announced on the stage; an empty path
-// means no pill is mounted.
+// cardPillState is the card currently announced on the stage, or, with
+// end set, how an import ended while the Import window was closed; with
+// neither, no pill is mounted.
 type cardPillState struct {
 	path   string
 	name   string
 	photos int
 	videos int
+	end    *importEnd
 }
+
+// shown reports whether the state mounts a pill.
+func (st cardPillState) shown() bool { return st.path != "" || st.end != nil }
 
 // deviceTrailing is the room a card's row keeps on its right for its
 // buttons: Import and Eject, 22 points each, 2 apart, and their inset.
@@ -139,7 +144,7 @@ func mountedCard(vols []cardwatch.Volume, path string) bool {
 }
 
 func (v *viewer) importOpen() bool {
-	return v.imp != nil || v.importModal.GetUntracked()
+	return v.importModal.GetUntracked() || v.imp != nil && v.imp.win != nil
 }
 
 func (v *viewer) cancelCardPillCount() {
@@ -235,12 +240,12 @@ func (v *viewer) setCardPillHover(on bool) {
 	v.cardPillHover = on
 	if on {
 		v.cancelCardPillTimers()
-		if v.cardPill.GetUntracked().path != "" {
+		if v.cardPill.GetUntracked().shown() {
 			v.cardPillVisible.Set(true)
 		}
 		return
 	}
-	if v.cardPill.GetUntracked().path != "" && v.cardPillVisible.GetUntracked() {
+	if v.cardPill.GetUntracked().shown() && v.cardPillVisible.GetUntracked() {
 		v.scheduleCardPillHide(toolbarIdleDelay)
 	}
 }
@@ -251,7 +256,7 @@ func (v *viewer) dismissCardPill() {
 	v.cancelCardPillCount()
 	v.cancelCardPillTimers()
 	v.cardPillHover = false
-	if v.cardPill.GetUntracked().path != "" || v.cardPillVisible.GetUntracked() {
+	if v.cardPill.GetUntracked().shown() || v.cardPillVisible.GetUntracked() {
 		v.cx.Batch(func() {
 			v.cardPillVisible.Set(false)
 			v.cardPill.Set(cardPillState{})
@@ -433,7 +438,11 @@ func (v *viewer) cardPillView(cx *core.Scope) core.Node {
 			}
 			return s
 		},
-		Children: []core.Node{pill},
+		Children: []core.Node{core.Show{
+			When: func() bool { return v.cardPill.Get().end != nil },
+			Then: v.importPill,
+			Else: func(*core.Scope) core.Node { return pill },
+		}},
 	}
 }
 
@@ -491,7 +500,7 @@ func (v *viewer) ejectCard(vol cardwatch.Volume) { v.ejectCardThen(vol, nil) }
 // ejectCardThen is ejectCard, telling done, when it isn't nil, whether
 // the card was ejected.
 func (v *viewer) ejectCardThen(vol cardwatch.Volume, done func(ejected bool)) {
-	if vol.Path == "" || v.ejecting[vol.Path] {
+	if vol.Path == "" || v.ejecting[vol.Path] || core.Untracked(v.cx, func() bool { return v.importingFrom(vol.Path) }) {
 		if done != nil {
 			done(false)
 		}
@@ -615,8 +624,10 @@ func (v *viewer) devicesSection(cx *core.Scope) core.Node {
 }
 
 // sidebarDeviceRow is a card's row: its icon and name, which open its
-// photos, and its Eject button; right-click offers Eject and Show in
-// Finder. Its buttons sit in a box on the row's right edge.
+// photos, and its Import and Eject buttons; right-click offers Eject and
+// Show in Finder. Its buttons sit in a box on the row's right edge. While
+// an import reads the card, the box counts it in their place, the row
+// brings back the Import window, and Eject is off.
 func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) core.Node {
 	first := item()
 	path, name := first.Path, validUTF8(first.Name)
@@ -624,13 +635,23 @@ func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) 
 		vol := item()
 		return vol.On(v.dir.Get())
 	}
+	importing := func() bool { return v.importingFrom(path) }
+	button := func(trailing core.Points, press func()) func(*core.Scope) core.Node {
+		return func(cx *core.Scope) core.Node {
+			return v.sidebarRowButton(cx, "sidebar-device:"+name, func() string { return name }, press, 0, trailing, icons.SDCard, selected)
+		}
+	}
 	row := core.View{
 		Style: core.Style{
 			Group:    "sidebar-row",
 			Position: core.Relative,
 		},
 		Children: []core.Node{
-			v.sidebarRowButton(cx, "sidebar-device:"+name, func() string { return name }, func() { v.openCard(path) }, 0, deviceTrailing, icons.SDCard, selected),
+			core.Show{
+				When: importing,
+				Then: button(importRowTrailing, func() { v.openImport("") }),
+				Else: button(deviceTrailing, func() { v.openCard(path) }),
+			},
 			core.View{
 				TestID: "sidebar-device-actions:" + name,
 				Style: core.Style{
@@ -641,10 +662,19 @@ func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) 
 					AlignItems: core.AlignCenter,
 					Gap:        2,
 				},
-				Children: []core.Node{
-					v.sidebarImportButton(cx, item),
-					v.sidebarEjectButton(cx, item, selected),
-				},
+				Children: []core.Node{core.Show{
+					When: importing,
+					Then: func(cx *core.Scope) core.Node { return v.importRowProgress(cx, core.Untracked(cx, item)) },
+					Else: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
+							Children: []core.Node{
+								v.sidebarImportButton(cx, item),
+								v.sidebarEjectButton(cx, item, selected),
+							},
+						}
+					},
+				}},
 			},
 		},
 	}
@@ -655,6 +685,7 @@ func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) 
 				TestID:   "sidebar-ctx-eject",
 				TextFunc: func() string { return locales.SidebarEject(cx) },
 				Icon:     icons.Eject,
+				Disabled: importing,
 				OnSelect: func() { v.ejectCard(core.Untracked(v.cx, item)) },
 			},
 			ui.MenuSeparator{},

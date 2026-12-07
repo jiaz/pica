@@ -1,19 +1,19 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, check shots with Quick Look, and import them, verified, trying again what failed, with the card ejected when it's done.
+description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, check shots with Quick Look, and import them, verified, trying again what failed, with the card ejected when it's done, following the import from the main window.
 order: 6
 ---
 
 # Importing from Cards & Folders
 
-The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot and pick what to import before it leaves the card.
+The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot and pick what to import before it leaves the card. Pica then copies what you picked into the folders you choose, checks every copy, and ejects the card. It copies files as they are and changes nothing on the card; it keeps no library, only a list of what it has imported, so it can tell what's new the next time.
 
-![The Import window browsing a camera card: the From and To sections on the left, the filter bar over ticked tiles grouped under day headers that say where each day lands, and what would be imported in the bottom bar](./images/importing-window.webp)
+![The Import window browsing a camera card: the From, To and Options sections on the left, the filter bar over ticked tiles grouped under day headers that say where each day lands, and what would be imported in the bottom bar beside Cancel and Import 25 Items](./images/importing-window.webp)
 
 ## Opening the Import Window
 
 - **From the stage pill**: When you insert a card (or open Pica with one already in), a floating pill appears near the top of the stage for 8 seconds naming the card and how many photos and videos it holds—counting each RAW + JPEG pair as one photo, and staying quiet if the card is empty. Click **Import…** to open the window on that card, hover to keep the pill up, or click **×** to dismiss it. The pill never steals focus or keyboard shortcuts, hides when the card is pulled or ejected or when the Import window opens, and does not appear while the Import window is already open.
-- **From a card's sidebar row**: Click the **Import** button on the card's row under **Devices** in the Folders sidebar (it sits just before **Eject**). The window opens with that card as its source.
+- **From a card's sidebar row**: Click the **Import** button on the card's row under **Devices** in the Folders sidebar (it sits just before **Eject**). The window opens with that card as its source. While an import from the card runs, the row shows its progress instead, and clicking it brings the window back (see [While an Import Runs](#while-an-import-runs)).
 - **From the menu**: Choose **File → Import…** (`⇧⌘I`). Pica picks the card that's in; with no card, it reopens the folder you last imported from, if it's still there. With neither, the window says there's nothing to import from and offers **Choose Folder…**.
 
 ![Floating stage pill showing a newly inserted camera card's name, photo and video counts, and Import button](./images/importing-card-pill.webp)
@@ -120,7 +120,7 @@ While the import runs:
 - Each tile is marked as it goes: a ring while it waits, a filling circle while it's copied, and a tick once it's copied (and verified). Each day's header names the file being copied, then says how much of the day is copied.
 - The bottom bar shows how many items and how much of the size are copied, a progress bar, the speed and the time left, and **Stop**.
 - The From and To sections and the filter bar are locked, and your Mac stays awake (its display can still sleep).
-- You can close the window: the import goes on, and choosing **File → Import…** again shows it where it is.
+- You can close the window: the import goes on, and choosing **File → Import…** again (or clicking the card's row) shows it where it is. See [While an Import Runs](#while-an-import-runs).
 
 ![An import under way: the first five tiles ticked, the first day's header counting what's copied, the rest waiting, and the progress, speed and time left in the bottom bar](./images/importing-run.webp)
 
@@ -130,14 +130,37 @@ When it's done, the bottom bar says what was imported, its size and how long it 
 
 ![An import done: every tile ticked, each day copied and verified, and the bottom bar saying 12 photos and 1 video imported, verified and the card ejected, with Done and Show Photos](./images/importing-done.webp)
 
-- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window.
+- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window. The thumbnails you saw in the Import window come along with the photos, so the grid shows them at once.
 - **Done** closes the window.
 
 If some files couldn't be copied, the bottom bar says how many failed and that they're still on the card, and the card isn't ejected. A **Failed** chip joins the filter bar, chosen, so the browser lists just those items, each marked; turn it off to see the rest again. Click **Try Again** to copy only the files that failed. Once they're all imported, the chip goes, the card is ejected if **Eject card when done** is on, and **Show Photos** is back.
 
 ![An import with two photos failed: the Failed chip chosen in the filter bar, the two photos marked with an exclamation point, and the bottom bar saying 6 of 8 imported and 2 failed, still on the card, with Done and Try Again](./images/importing-failed.webp)
 
+Hold the pointer over a failed tile's mark to see why it failed: the copy didn't match the original when it was checked, Pica couldn't read it or write it to its folder (or isn't allowed to), there was no room left for it, or its card or folder was disconnected. VoiceOver reads the same reason on the tile.
+
 Everything you imported is in Pica's import history, so the next time you open this card, **New** lists only what was shot since.
+
+## While an Import Runs
+
+You can close the Import window and go on looking at photos. When you import from a card, its row under **Devices** in the sidebar keeps count of the items done out of all of them, with a ring that fills as they go, in place of the Import and Eject buttons. Click the row to bring the Import window back. The card can't be ejected until the import ends.
+
+![The main window during an import: the card's row under Devices saying 6 / 13 with a ring a little under half full, in place of the Import and Eject buttons](./images/importing-row.webp)
+
+When the import ends with the Import window closed, a pill at the top of the main window says so for a few seconds, like the one that announces a card. Click **Show** to open the newest day you imported in the grid. If the import was stopped, lost its card or destination, ran out of room or had failures, the pill says what happened, as the Import window would, and **Open Import** opens the window to see it. The row goes back to its buttons, or goes away with the card if it was ejected.
+
+![The pill at the top of the main window after an import: Imported 12 photos and 1 video, with Show and a close button](./images/importing-finished.webp)
+
+### Quitting During an Import
+
+If you quit Pica (**Pica → Quit Pica**, `⌘Q`, or closing its last window) while an import runs, Pica asks first, saying how much is copied:
+
+- **Keep Importing** (or `Return` or `Esc`) goes on with the import.
+- **Stop and Quit** stops the import as **Stop** does, so what's copied stays and no half-written file is left behind, then quits.
+
+![The question shown when quitting during an import: An import is running, 6 of 13 items are copied, stopping keeps them and the rest stay on the card, with Keep Importing and Stop and Quit](./images/importing-quit.webp)
+
+If your Mac logs out or shuts down during an import, Pica stops it the same way without asking.
 
 ## Speed
 

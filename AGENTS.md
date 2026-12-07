@@ -67,7 +67,8 @@ they keep compiling.
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
   in the sidebar's Devices section and the stage card-detected pill: watching volumes, counting
-  tiles off the main thread, opening and ejecting a card).
+  tiles off the main thread, opening and ejecting a card; the row and the pill during and after an
+  import come from `import_follow.go`), tested headless in `devices_test.go`.
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks
@@ -88,12 +89,23 @@ they keep compiling.
   `importer.Run` off the main thread on the import set, its progress events taken on the main thread
   a post at a time into `runProg`, the tiles' marks and the days' texts, `KeepAwake` while it runs,
   Stop; `runPhase` idle, running, stopping or ended; the result in `outcome`, Show Photos, the
-  eject; the failed items as a `pick.Filter` facet and Try Again on just their files; the hook
-  `importRun`) and `import_browser.go` (the browser: day-header and tile rows in a
-  `core.List` with sticky headers, the day and tile boxes, the tiles, their thumbnails and keys).
-  `import_test.go`, `import_to_test.go`, `import_pick_test.go`, `import_banner_test.go` and
+  eject; the failed items as a `pick.Filter` facet and Try Again on just their files, and why each
+  failed (`importFailReason`) in its mark's tooltip and the tile's accessible description; the hook
+  `importRun`), `import_browser.go` (the browser: day-header and tile rows in a
+  `core.List` with sticky headers, the day and tile boxes, the tiles, their thumbnails and keys)
+  and `import_follow.go` (the main window following a run: `viewer.importing`, which the card's row
+  in Devices shows as a count and a ring in place of Import and Eject, a click bringing the window
+  back and eject refused; the finish pill in the card pill's place when a run ends with the window
+  closed; the quit question, `desktop.OnQuitRequest`, and stopping the run on a forced quit).
+  `import_test.go`, `import_to_test.go`, `import_pick_test.go`, `import_banner_test.go`,
   `import_run_test.go` (an import held by the test: its marks, progress, Stop, endings, result,
-  eject, failures and Try Again, closing and opening during it) test it headless on fake volumes;
+  eject, failures and Try Again, closing and opening during it), `import_follow_test.go` (the
+  failure reasons, the card's row during and after a run, the pill for each ending, the quit
+  question and its answers) and `import_thumbs_test.go` (thumbnails carried to the copies, and an
+  import going on when they can't be) test it headless on fake volumes;
+  `import_follow_darwin_test.go` has `TestImportFollowedFromTheMainWindowOnMac` (an import from a
+  fake card with the window closed: the row counting, the quit question kept, the pill and Show;
+  with `PICA_EVIDENCE_DIR` it records them);
   `import_run_darwin_test.go` has `TestImportFromCardOnMac` (a fake card's mount to verified copies
   on disk, the eject and Show Photos; with `PICA_EVIDENCE_DIR` it slows the import to record it);
   `import_banner_darwin_test.go` has `TestImportFailuresOnMac` (both banners, two photos failing,
@@ -134,7 +146,8 @@ they keep compiling.
   RAWs when `PICA_RAW_MEM` lists some: half-size and full-size developments, each in a process of
   its own, developed, idle, evicted and closed.
 - `internal/thumbcache`: filmstrip and grid thumbnails on disk, taken from a file's embedded
-  thumbnail or preview where it has one and from its full image otherwise. A full image is decoded
+  thumbnail or preview where it has one and from its full image otherwise; `Carry` gives a copy
+  its original's cached thumbnails, which an import does for each photo it copies. A full image is decoded
   from bytes read with ordinary file reads: macOS keeps a NAS file read that way in its cache for
   about two minutes, for its next reader (the stage opening the photo), and drops at once a file
   ImageIO opened from its path.
