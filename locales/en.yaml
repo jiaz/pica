@@ -245,3 +245,6 @@ importHolds: "{counts} · {size}"
 importTileSize: Tile size
 importHighlighted: "{count, plural, one {# highlighted} other {# highlighted}}"
 importPairBadge: RAW+J
+cardPillCounts: "· {counts}"
+cardPillLabel: "{name} · {counts}"
+cardPillDismiss: Dismiss

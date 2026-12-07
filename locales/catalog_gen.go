@@ -86,6 +86,8 @@ var Parameters = map[string][]string{
 	"ImportCountsBoth":               {"photos", "videos"},
 	"ImportHolds":                    {"counts", "size"},
 	"ImportHighlighted":              {"count"},
+	"CardPillCounts":                 {"counts"},
+	"CardPillLabel":                  {"name", "counts"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -136,6 +138,8 @@ type Translation struct {
 	ImportCountsBoth               func(photos string, videos string) string
 	ImportHolds                    func(counts string, size string) string
 	ImportHighlighted              func(count int) string
+	CardPillCounts                 func(counts string) string
+	CardPillLabel                  func(name string, counts string) string
 }
 
 var supplied = map[string]Translation{}
@@ -340,6 +344,7 @@ const (
 	textImportEmptyHint
 	textImportTileSize
 	textImportPairBadge
+	textCardPillDismiss
 	numTexts
 )
 
@@ -544,6 +549,7 @@ var keyOfText = [numTexts]string{
 	"importEmptyHint",
 	"importTileSize",
 	"importPairBadge",
+	"cardPillDismiss",
 }
 
 // textsEn are the messages without arguments in en.
@@ -745,7 +751,8 @@ var textsEn = i18n.NewTexts(""+
 	"Nothing to import from"+
 	"Put a card in, or choose a folder."+
 	"Tile size"+
-	"RAW+J",
+	"RAW+J"+
+	"Dismiss",
 	[]uint16{
 		4,
 		12,
@@ -945,6 +952,7 @@ var textsEn = i18n.NewTexts(""+
 		34,
 		9,
 		5,
+		7,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1124,6 +1132,12 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportHighlighted != nil {
 		s.ImportHighlighted = t.ImportHighlighted
+	}
+	if t.CardPillCounts != nil {
+		s.CardPillCounts = t.CardPillCounts
+	}
+	if t.CardPillLabel != nil {
+		s.CardPillLabel = t.CardPillLabel
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -3486,3 +3500,52 @@ func ImportPairBadge(cx *core.Scope) string { return For(cx).ImportPairBadge() }
 
 // ImportPairBadge is the package's ImportPairBadge in the language of msgs.
 func (msgs Messages) ImportPairBadge() string { return msgs.text(textImportPairBadge) }
+
+// CardPillCounts says "· {counts}"
+// in the language the app shows under cx.
+func CardPillCounts(cx *core.Scope, counts string) string { return For(cx).CardPillCounts(counts) }
+
+// CardPillCounts is the package's CardPillCounts in the language of msgs.
+func (msgs Messages) CardPillCounts(counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillCounts(counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillCounts; f != nil {
+			return f(counts)
+		}
+		switch lang {
+		case "", "en":
+			return "· " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillLabel says "{name} · {counts}"
+// in the language the app shows under cx.
+func CardPillLabel(cx *core.Scope, name string, counts string) string {
+	return For(cx).CardPillLabel(name, counts)
+}
+
+// CardPillLabel is the package's CardPillLabel in the language of msgs.
+func (msgs Messages) CardPillLabel(name string, counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillLabel(name, counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillLabel; f != nil {
+			return f(name, counts)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(name) + " · " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillDismiss says "Dismiss"
+// in the language the app shows under cx.
+func CardPillDismiss(cx *core.Scope) string { return For(cx).CardPillDismiss() }
+
+// CardPillDismiss is the package's CardPillDismiss in the language of msgs.
+func (msgs Messages) CardPillDismiss() string { return msgs.text(textCardPillDismiss) }

@@ -1233,6 +1233,102 @@ func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
 	}
 }
 
+func TestCountMatchesScanWithoutReadingFiles(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local)
+
+	// Build several distinct trees: empty, dot/orphan/skipped-only, rich mixed card.
+	empty := t.TempDir()
+
+	ignoredOnly := t.TempDir()
+	writeTestFile(t, filepath.Join(ignoredOnly, ".DS_Store"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, ".hidden", "IMG_0001.JPG"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.XMP"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.THM"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.WAV"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHANM01.XML"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "PRIVATE", "M4ROOT", "THMBNL", "C0001T01.JPG"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "PRIVATE", "M4ROOT", "SUB", "C0001S01.MP4"), []byte("x"), t0)
+
+	rich := t.TempDir()
+	writeTestFile(t, filepath.Join(rich, "ROOT_1.JPG"), []byte("j"), t0)
+	writeTestFile(t, filepath.Join(rich, "._ROOT_1.JPG"), []byte("dot"), t0)
+	dcim := filepath.Join(rich, "DCIM", "100MSDCF")
+	// RAW+JPEG pair + XMP -> 1 photo on darwin (1 JPEG on !darwin).
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.ARW"), []byte("raw1"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.JPG"), []byte("jpg1"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.XMP"), []byte("xmp1"), t0)
+	// Same-stem PNG does not pair with the RAW+JPEG.
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.PNG"), []byte("png1"), t0)
+	// Second RAW sharing stem becomes its own tile on darwin.
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.DNG"), []byte("dng1"), t0)
+	// Unpaired JPEG + unpaired RAW.
+	writeTestFile(t, filepath.Join(dcim, "DSC00002.JPG"), []byte("jpg2"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00003.ARW"), []byte("raw3"), t0)
+	// Videos with sidecars and skipped Sony folders.
+	m4 := filepath.Join(rich, "PRIVATE", "M4ROOT")
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001.MP4"), []byte("mp4"), t0)
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001M01.XML"), []byte("xml"), t0)
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001.WAV"), []byte("wav"), t0)
+	writeTestFile(t, filepath.Join(m4, "THMBNL", "C0001T01.JPG"), []byte("thumb"), t0)
+	writeTestFile(t, filepath.Join(m4, "SUB", "C0001S01.MP4"), []byte("proxy"), t0)
+	writeTestFile(t, filepath.Join(dcim, "MVI_0002.MOV"), []byte("mov"), t0)
+	writeTestFile(t, filepath.Join(dcim, "MVI_0002.THM"), []byte("thm"), t0)
+
+	for _, tc := range []struct {
+		name string
+		root string
+	}{
+		{"empty", empty},
+		{"ignored_only", ignoredOnly},
+		{"rich", rich},
+	} {
+		for _, sub := range []bool{false, true} {
+			var opens atomic.Int32
+			spy := &faultFS{onOpen: func(string) { opens.Add(1) }}
+			got, err := Count(context.Background(), tc.root, ScanOptions{Subfolders: sub, fs: spy})
+			if err != nil {
+				t.Fatalf("%s sub=%v: Count error: %v", tc.name, sub, err)
+			}
+			if opens.Load() != 0 {
+				t.Fatalf("%s sub=%v: Count opened %d files, want 0", tc.name, sub, opens.Load())
+			}
+			items, err := Scan(context.Background(), tc.root, ScanOptions{Subfolders: sub}, nil)
+			if err != nil {
+				t.Fatalf("%s sub=%v: Scan error: %v", tc.name, sub, err)
+			}
+			var want Counts
+			for _, it := range items {
+				if it.Kind == KindVideo {
+					want.Videos++
+				} else {
+					want.Photos++
+				}
+			}
+			if got != want || got.Total() != len(items) {
+				t.Fatalf("%s sub=%v: Count = %+v, want %+v (len %d)", tc.name, sub, got, want, len(items))
+			}
+		}
+	}
+
+	// Verify expected rich darwin totals explicitly (pair collapses ARW+JPG to 1 photo).
+	if runtime.GOOS == "darwin" {
+		got, err := Count(context.Background(), rich, DefaultScanOptions())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (Counts{Photos: 6, Videos: 2}); got != want {
+			t.Fatalf("rich darwin Count = %+v, want %+v", got, want)
+		}
+	}
+
+	// Cancelled context returns immediately.
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Count(cctx, rich, DefaultScanOptions()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Count err = %v, want context.Canceled", err)
+	}
+}
+
 func assertNoPartFiles(t *testing.T, root string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

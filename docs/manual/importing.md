@@ -12,8 +12,11 @@ The **Import** window shows everything on a camera card, or in a folder, by the 
 
 ## Opening the Import Window
 
-- **From a card**: Click the **Import** button on the card's row under **Devices** in the Folders sidebar (it sits just before **Eject**). The window opens with that card as its source.
+- **From the stage pill**: When you insert a card (or open Pica with one already in), a floating pill appears near the top of the stage for 8 seconds naming the card and how many photos and videos it holds—counting each RAW + JPEG pair as one photo, and staying quiet if the card is empty. Click **Import…** to open the window on that card, hover to keep the pill up, or click **×** to dismiss it. The pill never steals focus or keyboard shortcuts, hides when the card is pulled or ejected or when the Import window opens, and does not appear while the Import window is already open.
+- **From a card's sidebar row**: Click the **Import** button on the card's row under **Devices** in the Folders sidebar (it sits just before **Eject**). The window opens with that card as its source.
 - **From the menu**: Choose **File → Import…** (`⇧⌘I`). Pica picks the card that's in; with no card, it reopens the folder you last imported from, if it's still there. With neither, the window says there's nothing to import from and offers **Choose Folder…**.
+
+![Floating stage pill showing a newly inserted camera card's name, photo and video counts, and Import button](./images/importing-card-pill.webp)
 
 The Import window is a window of its own. Opening it again brings the same window to the front.
 
