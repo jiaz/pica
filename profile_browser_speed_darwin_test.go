@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -107,8 +109,11 @@ func (c *countingEngine) Prime(ctx context.Context, req rawengine.Request, keep 
 }
 
 // TestProfileBrowserSpeedOnRAWs times the profile browser on a real RAW
-// photo, headless (no window): opening it, a highlight's frame, going back to a frame shown a moment ago,
-// choosing, all thumbnails, and a sweep across ten rows. It runs when
+// photo, headless (no window): opening it, a highlight's frame, going back to
+// a frame shown a moment ago, choosing, all thumbnails, and a sweep across ten
+// rows; and reads the process's memory before opening it, open with its
+// thumbnails, after 20 highlights, and once closed and the photo let go. It
+// runs when
 // PICA_RAW_BROWSE lists a RAW file (and, separated as in PATH, its
 // neighbours), whose camera has 21 or more profiles. It writes its report to
 // PICA_RAW_BROWSE_OUT and finds the RAW engine at PICA_RAW_LIB.
@@ -221,12 +226,45 @@ func TestProfileBrowserSpeedOnRAWs(t *testing.T) {
 		return d
 	}
 
-	// Open: the UI thread's work, then the photo readied and every
-	// thumbnail, as when it opens on a photo the engine let go of.
+	// memory reads the process's physical footprint and Go heap, with what
+	// the browser keeps, then again after a collection, which tells Go's
+	// garbage from what is kept.
+	memory := func(phase string) {
+		var frameBytes, thumbBytes int
+		onUI(func() {
+			for _, f := range v.pb.frames {
+				frameBytes += f.bytes
+			}
+			for _, src := range v.pb.thumbs {
+				if src.Pixels != nil {
+					thumbBytes += len(src.Pixels.Pix)
+				}
+			}
+		})
+		mb := func(n uint64) string { return fmt.Sprintf("%.0f", float64(n)/(1<<20)) }
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		row("memory "+phase+": footprint, Go heap in use, highlight frames, thumbnails (MB)",
+			fmt.Sprintf("%.0f, %s, %s, %s", footprint(t), mb(m.HeapInuse), mb(uint64(frameBytes)), mb(uint64(thumbBytes))))
+		debug.FreeOSMemory()
+		runtime.ReadMemStats(&m)
+		row("memory "+phase+", after a collection: footprint, Go heap in use (MB)", fmt.Sprintf("%.0f, %s", footprint(t), mb(m.HeapInuse)))
+	}
+	memory("before opening")
+
+	// Open: the UI thread's work, the header and every name on screen, then
+	// the photo readied and every thumbnail, as when it opens on a photo the
+	// engine let go of.
+	onUI(func() { _ = v.infoShown.Set(true) })
+	pump(time.Second)
 	developed := eng.developments()
 	t0 := time.Now()
 	row("open: time on the UI thread (ms)", ms(onUI(v.openProfileBrowser)))
 	row("open: engine developments on the UI thread", fmt.Sprint(eng.developments()-developed))
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Exists("id:profile-browser-back") && app.Exists("id:profile:"+names[len(names)-1])
+	})
+	row("open: header and every name on screen (ms)", ms(time.Since(t0)))
 	app.WaitUntil(30*time.Second, func() bool { return count(&thumbs) >= len(names) })
 	row("open: all thumbnails, readying the photo first (ms)", ms(at(&thumbs, len(names)-1).at.Sub(t0)))
 
@@ -242,6 +280,8 @@ func TestProfileBrowserSpeedOnRAWs(t *testing.T) {
 	})
 	app.WaitUntil(30*time.Second, func() bool { return count(&thumbs) >= n+len(names) })
 	row(fmt.Sprintf("all %d thumbnails, the engine holding the photo (ms)", len(names)), ms(at(&thumbs, n+len(names)-1).at.Sub(t1)))
+	pump(time.Second)
+	memory("open, every thumbnail in, nothing highlighted")
 
 	// Highlights: 20 profiles not shown before, one every 300 ms.
 	pump(time.Second)
@@ -275,6 +315,7 @@ func TestProfileBrowserSpeedOnRAWs(t *testing.T) {
 	if len(e) > 0 {
 		row("highlight: the engine's part (ms): median, slowest", ms(e[len(e)/2])+", "+ms(e[len(e)-1]))
 	}
+	memory("after 20 highlights")
 
 	// Back to the frame shown a moment ago, and to the chosen one.
 	developed = eng.developments()
@@ -326,5 +367,10 @@ func TestProfileBrowserSpeedOnRAWs(t *testing.T) {
 	row("sweep: developments", fmt.Sprint(eng.developments()-developed))
 
 	pump(time.Second)
-	row("memory with the browser open (physical footprint, MB)", fmt.Sprintf("%.0f", footprint(t)))
+	memory("after the sweep")
+
+	// Closed, once the photo is let go and the engine's renderer freed.
+	onUI(v.closeProfileBrowser)
+	pump(rawReadyAfterSwitch + 3*time.Second)
+	memory("closed, the photo let go")
 }

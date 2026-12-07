@@ -53,12 +53,14 @@ const (
 var (
 	// rawReadyAfterSwitch is how long the current RAW photo stays ready to
 	// develop again at once (holdRawReady) after its profile or lens
-	// correction changed, its Profile menu closed, or the pointer came over
-	// that menu: long enough to try another profile, short enough that its
-	// neighbours, which wait meanwhile, soon follow the change.
+	// correction changed, its profile browser closed, or the pointer came
+	// over its Profile field: long enough to try another profile, short
+	// enough that its neighbours, which wait meanwhile, soon follow the
+	// change.
 	rawReadyAfterSwitch = 4 * time.Second
-	// rawReadyMenuOpen is how long it stays ready under an open Profile menu.
-	rawReadyMenuOpen = 30 * time.Second
+	// rawReadyBrowserOpen is how long it stays ready under an open profile
+	// browser, renewed by each highlight and choice there.
+	rawReadyBrowserOpen = 30 * time.Second
 )
 
 // onRawFrame, when set (tests), hears each developed frame as it is installed.
@@ -730,7 +732,7 @@ func (v *viewer) bumpRawHold() {
 // instead of half a second. With prime it is made ready when it is not (its
 // frame came from a cached master, or the engine developed a neighbour
 // since), which takes that half second: for a change that may follow, as
-// when its Profile menu opens. Neighbours are not developed meanwhile, which
+// when its profile browser opens. Neighbours are not developed meanwhile, which
 // would take the engine from it; they follow when the hold ends. It does
 // nothing for a photo with no developed frame, or where the engine cannot
 // hold one.
@@ -796,10 +798,10 @@ func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
 }
 
 // rawReadyFor is how long a photo stays ready from now: longer under its
-// open Profile menu or profile browser.
+// open profile browser.
 func (v *viewer) rawReadyFor() time.Duration {
-	if (v.rawStyleMenuOpen != nil && v.rawStyleMenuOpen.GetUntracked()) || (v.pb.open != nil && v.pb.open.GetUntracked()) {
-		return rawReadyMenuOpen
+	if v.pb.open != nil && v.pb.open.GetUntracked() {
+		return rawReadyBrowserOpen
 	}
 	return rawReadyAfterSwitch
 }
@@ -835,16 +837,16 @@ func (v *viewer) cancelRawPrime() {
 }
 
 // syncRawReady is a reactive effect that readies the current RAW photo while
-// its Profile menu or profile browser is open, so the profile picked there
-// shows at once, and keeps it ready a little longer once it closes.
+// its profile browser is open, so the profiles highlighted there show at
+// once, and keeps it ready a little longer once it closes.
 func (v *viewer) syncRawReady() {
-	open := v.rawStyleMenuOpen.Get() || v.pb.open.Get()
+	open := v.pb.open.Get()
 	path := v.current()
-	was := v.rawMenuWasOpen
-	v.rawMenuWasOpen = open
+	was := v.rawBrowserWasOpen
+	v.rawBrowserWasOpen = open
 	switch {
 	case open && v.hasRawFrame(path):
-		v.holdRawReady(path, rawReadyMenuOpen, true)
+		v.holdRawReady(path, rawReadyBrowserOpen, true)
 	case !open && was && v.rawReady == path:
 		v.holdRawReady(path, rawReadyAfterSwitch, false)
 	}

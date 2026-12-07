@@ -200,6 +200,7 @@ const (
 	textInspectorProfileCustom
 	textInspectorRawLoading
 	textInspectorRawUnavailable
+	textInspectorNoProfiles
 	textInfoFile
 	textInfoFolder
 	textInfoSize
@@ -387,6 +388,7 @@ var keyOfText = [numTexts]string{
 	"inspectorProfileCustom",
 	"inspectorRawLoading",
 	"inspectorRawUnavailable",
+	"inspectorNoProfiles",
 	"infoFile",
 	"infoFolder",
 	"infoSize",
@@ -572,6 +574,7 @@ var textsEn = i18n.NewTexts(""+
 	"CUSTOM"+
 	"Loading…"+
 	"Unavailable"+
+	"No profiles for this photo"+
 	"FILE"+
 	"Folder"+
 	"Size"+
@@ -754,6 +757,7 @@ var textsEn = i18n.NewTexts(""+
 		6,
 		10,
 		11,
+		26,
 		4,
 		6,
 		4,
@@ -1927,6 +1931,13 @@ func InspectorRawUnavailable(cx *core.Scope) string { return For(cx).InspectorRa
 
 // InspectorRawUnavailable is the package's InspectorRawUnavailable in the language of msgs.
 func (msgs Messages) InspectorRawUnavailable() string { return msgs.text(textInspectorRawUnavailable) }
+
+// InspectorNoProfiles says "No profiles for this photo"
+// in the language the app shows under cx.
+func InspectorNoProfiles(cx *core.Scope) string { return For(cx).InspectorNoProfiles() }
+
+// InspectorNoProfiles is the package's InspectorNoProfiles in the language of msgs.
+func (msgs Messages) InspectorNoProfiles() string { return msgs.text(textInspectorNoProfiles) }
 
 // InspectorHeaderSpecs says "{format} · {w} × {h}"
 // in the language the app shows under cx.

@@ -72,10 +72,10 @@ func newFakeReadyEngine() *fakeReadyEngine {
 }
 
 // readyTimes sets how long a photo is held ready while the test runs.
-func readyTimes(t *testing.T, afterSwitch, menuOpen time.Duration) {
-	a, m := rawReadyAfterSwitch, rawReadyMenuOpen
-	rawReadyAfterSwitch, rawReadyMenuOpen = afterSwitch, menuOpen
-	t.Cleanup(func() { rawReadyAfterSwitch, rawReadyMenuOpen = a, m })
+func readyTimes(t *testing.T, afterSwitch, browserOpen time.Duration) {
+	a, b := rawReadyAfterSwitch, rawReadyBrowserOpen
+	rawReadyAfterSwitch, rawReadyBrowserOpen = afterSwitch, browserOpen
+	t.Cleanup(func() { rawReadyAfterSwitch, rawReadyBrowserOpen = a, b })
 }
 
 // asked reports whether the engine was asked to develop name with profile.
@@ -90,7 +90,7 @@ func (f *fakeRawEngine) asked(name, profile string) bool {
 	return false
 }
 
-func TestOpeningTheProfileMenuReadiesThePhoto(t *testing.T) {
+func TestOpeningTheProfileBrowserReadiesThePhoto(t *testing.T) {
 	eng := newFakeReadyEngine()
 	readyTimes(t, 20*time.Second, 40*time.Second)
 	app := startRawFolder(t, eng)
@@ -102,26 +102,24 @@ func TestOpeningTheProfileMenuReadiesThePhoto(t *testing.T) {
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	primes := eng.primes()
 	if len(primes) != 1 || filepath.Base(primes[0].Path) != "a.arw" || !primes[0].LensCorrection {
-		t.Fatalf("opening the Profile menu readied %+v, want a.arw once, as it is developed", primes)
+		t.Fatalf("opening the profile browser readied %+v, want a.arw once, as it is developed", primes)
 	}
 	if name, d := eng.lastKept(); name != "a.arw" || d != 40*time.Second {
-		t.Fatalf("under its open menu the photo is kept %q for %v, want a.arw for 40s", name, d)
+		t.Fatalf("under its open browser the photo is kept %q for %v, want a.arw for 40s", name, d)
 	}
 
 	app.Press("id:profile:Camera FL")
+	app.WaitUntil(2*time.Second, func() bool { return eng.asked("a.arw", "Camera FL") })
+	// Once the browser closes the photo stays ready a while for the next
+	// change.
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
-	// The menu closed on the pick: the photo stays ready a while for the
-	// next one, and what is readied is the profile it shows now.
 	app.WaitUntil(2*time.Second, func() bool {
 		name, d := eng.lastKept()
 		return name == "a.arw" && d == 20*time.Second
 	})
-	primes = eng.primes()
-	if last := primes[len(primes)-1]; last.Profile != "Camera FL" {
-		t.Fatalf("after the pick the photo was readied with %q, want Camera FL", last.Profile)
-	}
 }
 
 func TestNeighboursWaitWhileAPhotoIsHeldReady(t *testing.T) {
@@ -133,6 +131,7 @@ func TestNeighboursWaitWhileAPhotoIsHeldReady(t *testing.T) {
 	app.Key("p")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})

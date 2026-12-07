@@ -239,7 +239,7 @@ func (v *viewer) bindActionKeys() {
 		"】":             func() { v.rotate(1) },
 		"f":             v.toggleFullScreen,
 		"j":             v.toggleClipping,
-		"p":             v.toggleRawStyle,
+		"p":             v.toggleProfileBrowser,
 		"r":             v.togglePairFileFromKey,
 		"escape":        v.escape,
 		"mod+backspace": v.trash,

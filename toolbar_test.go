@@ -577,9 +577,9 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("pair-menu-open")
 
-	// Select RAW from the floating menu: Profile dropdown populates in Basic Adjustment.
+	// Select RAW from the floating menu: the Profile field populates in Basic Adjustment.
 	app.Press("id:pair-option-raw")
-	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
+	app.WaitFor("id:basic-profile-field", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
 			app.Find("id:basic-profile-value").Text == "RAWmakase Color" &&
@@ -599,7 +599,7 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 
 	// Switch Default in Pair to RAW via the View menu bar and verify live update.
 	app.ChooseMenu("View", "Default in Pair", "RAW")
-	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
+	app.WaitFor("id:basic-profile-field", 3*time.Second)
 	app.WaitUntil(3*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" && app.Find("id:info-name").Text == "DSC0001.ARW"
 	})

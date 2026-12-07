@@ -1397,15 +1397,15 @@ func TestPerfBenchPhotoLoadWarmOnMac(t *testing.T) {
 		if altProfile != "" {
 			var profSamples []float64
 			for _, targetProf := range []string{altProfile, curProfile, altProfile} {
-				// The Profile menu, open while it is read, readies the photo.
-				postNow(vRef, func() { vRef.rawStyleMenuOpen.Set(true) })
+				// The profile browser, open while it is read, readies the photo.
+				postNow(vRef, vRef.openProfileBrowser)
 				time.Sleep(700 * time.Millisecond)
 				clearRec()
 				t0 := time.Now()
 				tp := targetProf
 				postNow(vRef, func() {
 					vRef.setRawProfile(tp)
-					vRef.rawStyleMenuOpen.Set(false)
+					vRef.closeProfileBrowser()
 				})
 				waitCond(t, 20*time.Second, "profile switch", func() bool {
 					_, ok := lastRawEv(curARW, false)

@@ -109,9 +109,6 @@ func (v *viewer) sectionExpandedUntracked(id string, defaultOpen bool) bool {
 func (v *viewer) setSectionExpanded(id string, open bool) {
 	sig := v.sectionSignal(id, open)
 	sig.Set(open)
-	if !open && id == inspectorSectionBasic && v.rawStyleMenuOpen.GetUntracked() {
-		v.rawStyleMenuOpen.Set(false)
-	}
 	if !open && id == inspectorSectionHistogram {
 		v.clearStageProbe()
 		if v.histHoverZone != nil {
@@ -143,9 +140,7 @@ func (v *viewer) toggleInspector() {
 	}
 	next := !core.Untracked(v.cx, v.infoShown.Get)
 	if !next {
-		if v.rawStyleMenuOpen.GetUntracked() {
-			v.rawStyleMenuOpen.Set(false)
-		}
+		v.closeProfileBrowser()
 		v.clearStageProbe()
 		if v.histClipHover != nil {
 			v.histClipHover.Set(histClipHoverNone)
@@ -156,7 +151,8 @@ func (v *viewer) toggleInspector() {
 
 // toggleInfo handles the I / Cmd+I shortcut: opens the right sidebar and
 // expands Info if closed or collapsed; closes the right sidebar if Info is
-// already open.
+// already open. With the profile browser open it closes the browser, and
+// the sections show again with Info expanded.
 func (v *viewer) toggleInfo() {
 	if v.currentUntracked() == "" {
 		return
@@ -167,43 +163,46 @@ func (v *viewer) toggleInfo() {
 		_ = v.infoShown.Set(true)
 		return
 	}
+	if v.pb.open.GetUntracked() {
+		v.closeProfileBrowser()
+		v.setSectionExpanded(inspectorSectionInfo, true)
+		return
+	}
 	if !v.sectionExpandedUntracked(inspectorSectionInfo, true) {
 		v.setSectionExpanded(inspectorSectionInfo, true)
 		return
 	}
-	if v.rawStyleMenuOpen.GetUntracked() {
-		v.rawStyleMenuOpen.Set(false)
-	}
 	_ = v.infoShown.Set(false)
 }
 
-// toggleRawStyle handles the P shortcut: opens the right sidebar and expands
-// Basic Adjustment (opening the Profile dropdown on RAW photos with profiles),
-// or toggles the dropdown / section when already open.
-func (v *viewer) toggleRawStyle() {
+// toggleProfileBrowser handles the P shortcut. On a RAW photo it opens the
+// profile browser, showing the right sidebar if it is hidden; with the
+// browser open it closes it. On other photos it opens the right sidebar
+// with Basic Adjustment expanded, or collapses it.
+func (v *viewer) toggleProfileBrowser() {
 	path := v.currentUntracked()
 	if path == "" {
 		return
 	}
-	hasProfiles := len(core.Untracked(v.cx, func() []rawengine.ProfileOption { return v.rawProfiles(path) })) > 0
+	if v.pb.open.GetUntracked() {
+		v.closeProfileBrowser()
+		return
+	}
 	shown := core.Untracked(v.cx, v.infoShown.Get)
+	if rawengine.IsRAW(path) {
+		if !shown {
+			_ = v.infoShown.Set(true)
+		}
+		v.openProfileBrowser()
+		return
+	}
 	if !shown {
 		v.setSectionExpanded(inspectorSectionBasic, true)
 		_ = v.infoShown.Set(true)
-		if hasProfiles {
-			v.rawStyleMenuOpen.Set(true)
-		}
 		return
 	}
 	if !v.sectionExpandedUntracked(inspectorSectionBasic, true) {
 		v.setSectionExpanded(inspectorSectionBasic, true)
-		if hasProfiles {
-			v.rawStyleMenuOpen.Set(true)
-		}
-		return
-	}
-	if hasProfiles {
-		v.rawStyleMenuOpen.Set(!v.rawStyleMenuOpen.GetUntracked())
 		return
 	}
 	if v.sectionExpandedUntracked(inspectorSectionInfo, true) {
@@ -428,19 +427,19 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	sectionNodes := make([]core.Node, 0, len(sections))
-	for _, sec := range sections {
-		sec := sec
-		var node core.Node
-		if sec.visible != nil {
-			node = core.Show{
-				When: sec.visible,
-				Then: func(cx *core.Scope) core.Node { return v.renderInspectorSection(cx, sec) },
+	sectionNodes := func(cx *core.Scope) []core.Node {
+		nodes := make([]core.Node, 0, len(sections))
+		for _, sec := range sections {
+			if sec.visible != nil {
+				nodes = append(nodes, core.Show{
+					When: sec.visible,
+					Then: func(cx *core.Scope) core.Node { return v.renderInspectorSection(cx, sec) },
+				})
+				continue
 			}
-		} else {
-			node = v.renderInspectorSection(cx, sec)
+			nodes = append(nodes, v.renderInspectorSection(cx, sec))
 		}
-		sectionNodes = append(sectionNodes, node)
+		return nodes
 	}
 
 	return core.View{
@@ -456,13 +455,29 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			header,
-			core.Scroll{
-				Style: core.Style{FlexGrow: 1},
-				Children: []core.Node{
-					core.View{
-						Style:    core.Style{Padding: core.Edges{Bottom: 16}},
-						Children: sectionNodes,
-					},
+			// The profile browser takes the sidebar below the histogram,
+			// which stays put while only its list scrolls.
+			core.Show{
+				When: v.profileBrowserOpen,
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+						Children: []core.Node{
+							v.renderInspectorSection(cx, sections[0]), // the histogram
+							v.profileBrowserPane(cx),
+						},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Scroll{
+						Style: core.Style{FlexGrow: 1},
+						Children: []core.Node{
+							core.View{
+								Style:    core.Style{Padding: core.Edges{Bottom: 16}},
+								Children: sectionNodes(cx),
+							},
+						},
+					}
 				},
 			},
 		},
@@ -603,7 +618,7 @@ func rawProfileGroupLabel(cx *core.Scope, g rawengine.ProfileGroup) string {
 }
 
 // adjustmentFieldRow renders one labeled control row inside the Basic
-// Adjustment section (e.g. Profile dropdown and future style controls).
+// Adjustment section (e.g. the Profile field and future style controls).
 func adjustmentFieldRow(cx *core.Scope, testID string, label func() string, control core.Node) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
@@ -635,115 +650,67 @@ func adjustmentFieldRow(cx *core.Scope, testID string, label func() string, cont
 }
 
 // basicAdjustmentSectionBody renders the extensible Basic Adjustment module
-// inside the right sidebar. On RAW photos it shows the grouped Profile
-// dropdown; on non-RAW photos the Profile option is omitted (leaving room for
-// future non-RAW adjustments).
+// inside the right sidebar. On RAW photos it shows the Profile field, which
+// opens the profile browser; on non-RAW photos the Profile option is omitted
+// (leaving room for future non-RAW adjustments).
 func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 
 	profileControl := core.Show{
 		When: func() bool { return len(v.rawProfiles(v.current())) > 0 },
 		Then: func(cx *core.Scope) core.Node {
-			cx.Cleanup(func() {
-				if v.rawStyleMenuOpen.GetUntracked() {
-					v.rawStyleMenuOpen.Set(false)
-				}
-			})
-			return ui.Menu{
-				TestID: "basic-profile-dropdown",
-				Open:   v.rawStyleMenuOpen.Get,
-				OnOpenChange: func(open bool, _ base.Reason) {
-					v.rawStyleMenuOpen.Set(open)
-					if !open {
-						v.cx.Post(func() {
-							if ref := core.FocusedRef(v.cx); ref != nil {
-								ref.Blur()
-							}
-						})
+			field := base.Button{
+				TestID:    "basic-profile-field",
+				LabelFunc: func() string { return locales.InspectorProfile(cx) },
+				Expanded:  v.profileBrowserOpen,
+				OnPress:   func(core.PressEvent) { v.openProfileBrowser() },
+				Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+				Style: core.Style{
+					Width:        core.Pct(100),
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Height:       core.Pt(28),
+					Padding:      core.Symmetric(0, 9),
+					Gap:          6,
+					BorderWidth:  1,
+					CornerRadius: sidebarRowRadius(cx),
+					BorderCurve:  core.BorderCurveContinuous,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background:   core.RGBA(0xffffff, 0.07),
+						BorderColor:  core.RGBA(0xffffff, 0.12),
+						Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.11)},
+						Active:       &core.Style{Background: core.RGBA(0xffffff, 0.15)},
+						FocusVisible: ui.FocusRing(cx, -2),
 					}
 				},
-				Placement: core.PlaceBottom,
-				Align:     core.AlignEnd,
-				MaxHeight: 360,
-				LabelFunc: func() string { return locales.InspectorProfile(cx) },
-				Trigger:   ui.Button{Style: core.Style{Width: core.Pct(100), CornerRadius: sidebarRowRadius(cx)}},
-				Face: core.View{
-					Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
-					// The pointer coming over the menu readies the photo, a
-					// moment before the menu opens.
-					OnMouseEnter: func(core.MouseEvent) {
-						v.holdRawReady(v.currentUntracked(), v.rawReadyFor(), true)
-					},
-					Style: core.Style{
-						Width:        core.Pct(100),
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Height:       core.Pt(28),
-						Padding:      core.Symmetric(0, 9),
-						Gap:          6,
-						BorderWidth:  1,
-						CornerRadius: sidebarRowRadius(cx),
-						BorderCurve:  core.BorderCurveContinuous,
-					},
-					StyleFunc: func() core.Style {
-						if v.rawStyleMenuOpen.Get() {
-							return core.Style{
-								Background:  core.RGBA(0xffffff, 0.14),
-								BorderColor: core.RGBA(0xffffff, 0.18),
-							}
-						}
-						return core.Style{
-							Background:  core.RGBA(0xffffff, 0.07),
-							BorderColor: core.RGBA(0xffffff, 0.12),
-							GroupStyle: &core.GroupStyle{
-								Hover:  &core.Style{Background: core.RGBA(0xffffff, 0.11)},
-								Active: &core.Style{Background: core.RGBA(0xffffff, 0.15)},
-							},
-						}
-					},
-					Children: []core.Node{
-						core.Text{
-							TestID:        "basic-profile-value",
-							ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.current())) },
-							MaxLines:      1,
-							EllipsizeMode: core.EllipsizeTail,
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FlexGrow: 1,
-									MinWidth: core.Pt(0),
-									FontSize: 12.5,
-									Color:    colors.Text(),
-								}
-							},
-						},
-						ui.Icon(icons.ChevronDown, 12, colors.Muted),
-					},
-				},
 				Children: []core.Node{
-					core.Each(
-						v.rawProfileRows,
-						func(r rawProfileRow) string { return r.key },
-						func(cx *core.Scope, item func() rawProfileRow, _ func() int) core.Node {
-							row := item()
-							if row.header {
-								label := ui.MenuLabel{Text: rawProfileGroupLabel(cx, row.group)}
-								if row.first {
-									return label
-								}
-								return core.Group{ui.MenuSeparator{}, label}
-							}
-							name := row.name
-							return ui.MenuItem{
-								TestID: "profile:" + name,
-								Text:   validUTF8(name),
-								Checked: func() bool {
-									return strings.EqualFold(v.rawProfileName(v.current()), name)
-								},
-								OnSelect: func() { v.setRawProfile(name) },
+					core.Text{
+						TestID:        "basic-profile-value",
+						ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.current())) },
+						MaxLines:      1,
+						EllipsizeMode: core.EllipsizeTail,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexGrow: 1,
+								MinWidth: core.Pt(0),
+								FontSize: 12.5,
+								Color:    colors.Text(),
 							}
 						},
-					),
+					},
+					// It opens a panel, not a menu.
+					ui.Icon(icons.ChevronRight, 12, colors.Muted),
 				},
+			}
+			return core.View{
+				// The pointer coming over the field readies the photo, a
+				// moment before the browser opens.
+				OnMouseEnter: func(core.MouseEvent) {
+					v.holdRawReady(v.currentUntracked(), v.rawReadyFor(), true)
+				},
+				Children: []core.Node{field},
 			}
 		},
 		Else: func(cx *core.Scope) core.Node {
