@@ -93,9 +93,9 @@ type RunResult struct {
 	HistoryErr error // first non-fatal error appending to History after a copy landed
 }
 
-// Run copies files with StatusNew one at a time into their planned targets,
-// skipping already-imported and already-there files and excluding them from
-// progress totals. Per-file errors are recorded in RunResult.Failed and the
+// Run copies files one at a time into their planned targets: new files, and
+// files imported before that are missing from their targets now. Files
+// already at their targets are skipped and left out of progress totals. Per-file errors are recorded in RunResult.Failed and the
 // run continues. Run stops early and returns a non-nil error when ctx is
 // cancelled, when a destination runs out of space (ErrNoSpace), or when
 // SourceRoot (ErrSourceGone) or a matching entry of DestRoots (ErrDestGone)
@@ -105,16 +105,16 @@ func Run(ctx context.Context, files []PlannedFile, opts RunOptions, progress fun
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
-	newFiles := make([]PlannedFile, 0, len(files))
+	toCopy := make([]PlannedFile, 0, len(files))
 	for _, pf := range files {
-		if pf.Status == StatusNew {
-			newFiles = append(newFiles, pf)
+		if pf.Status != StatusAlreadyThere {
+			toCopy = append(toCopy, pf)
 		}
 	}
-	if len(newFiles) == 0 {
+	if len(toCopy) == 0 {
 		return res, nil
 	}
-	files = newFiles
+	files = toCopy
 
 	fsys := defaultFS(opts.fs)
 	now := opts.Now

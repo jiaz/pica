@@ -413,20 +413,21 @@ func (w *importWindow) setItems(items []importer.Item) {
 }
 
 // takePlan takes a plan of the items: a read's first ticks everything
-// new, and a later one unticks what turned out to have nothing new.
+// new, and a later one keeps every tick but those of items now wholly at
+// their targets.
 func (w *importWindow) takePlan(planned []importer.PlannedItem) {
 	if !w.marked {
 		w.marks, w.marked = pick.DefaultMarks(planned), true
 	} else {
 		// Files the same to the byte share a fingerprint, and so a mark.
-		hasNew := make(map[importer.Fingerprint]bool, len(planned))
+		canCopy := make(map[importer.Fingerprint]bool, len(planned))
 		for _, it := range planned {
-			if it.HasNew() {
-				hasNew[it.Fingerprint()] = true
+			if it.CanCopy() {
+				canCopy[it.Fingerprint()] = true
 			}
 		}
 		for _, it := range planned {
-			if !hasNew[it.Fingerprint()] {
+			if !canCopy[it.Fingerprint()] {
 				w.marks.SetTicked(it.Fingerprint(), false)
 			}
 		}
@@ -471,19 +472,19 @@ func (w *importWindow) changeMarks(change func(m *pick.Marks)) {
 }
 
 // isTicked reports whether it is ticked, following the ticks: never an
-// item with nothing new.
+// item wholly at its target.
 func (w *importWindow) isTicked(it importer.PlannedItem) bool {
 	w.marksRev.Get()
-	return it.HasNew() && w.marks.IsTicked(it.Fingerprint())
+	return it.CanCopy() && w.marks.IsTicked(it.Fingerprint())
 }
 
 // tickAt ticks or unticks the listed item at index, as its box does: a
 // highlighted one takes every highlighted item with it, to the opposite
-// of its own state; any other only itself. An item with nothing new has
-// no tick to change.
+// of its own state; any other only itself. An item wholly at its target
+// has no tick to change.
 func (w *importWindow) tickAt(index int) {
 	listed := w.listed.GetUntracked()
-	if index < 0 || index >= len(listed) || !listed[index].HasNew() {
+	if index < 0 || index >= len(listed) || !listed[index].CanCopy() {
 		return
 	}
 	target := listed[index]

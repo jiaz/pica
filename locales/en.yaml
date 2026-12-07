@@ -274,5 +274,6 @@ importSomePhotos: "{ticked} of {count, plural, one {# photo} other {# photos}}"
 importSomeVideos: "{ticked} of {count, plural, one {# video} other {# videos}}"
 importAlreadyImported: Imported
 importNothingNew: Everything here is already imported
+importNothingListed: Nothing here matches these filters
 importShowAll: Show All
 importNothingToImport: Nothing to import

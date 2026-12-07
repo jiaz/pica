@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -80,6 +81,89 @@ func (f failingFS) ReadDir(name string) ([]os.DirEntry, error) {
 }
 
 func (f failingFS) Open(name string) (fileReader, error) {
+	f.t.Errorf("opened %s", name)
+	return nil, os.ErrNotExist
+}
+
+func TestPlanTellsImportedFromThere(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("RAW extensions are enabled on darwin")
+	}
+	src := t.TempDir()
+	dst := t.TempDir()
+	day := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
+	dir := filepath.Join(dst, "2026-12-06")
+	write := func(path, content string) { writeTestFile(t, path, []byte(content), day) }
+
+	write(filepath.Join(src, "DSC00001.JPG"), "imported, still there")
+	write(filepath.Join(dir, "DSC00001.JPG"), "imported, still there")
+	write(filepath.Join(src, "DSC00002.JPG"), "imported as -2, still there")
+	write(filepath.Join(dir, "DSC00002.JPG"), "another camera's photo")
+	write(filepath.Join(dir, "DSC00002-2.JPG"), "imported as -2, still there")
+	write(filepath.Join(src, "DSC00003.JPG"), "imported, deleted since")
+	write(filepath.Join(src, "DSC00004.JPG"), "imported, deleted, name taken")
+	write(filepath.Join(dir, "DSC00004.JPG"), "a different photo")
+	write(filepath.Join(src, "DSC00005.ARW"), "raw imported, still there")
+	write(filepath.Join(dir, "DSC00005.ARW"), "raw imported, still there")
+	write(filepath.Join(src, "DSC00005.JPG"), "jpeg imported, deleted since")
+
+	items, err := Scan(context.Background(), src, ScanOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err := LoadHistory("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		for _, f := range it.Files {
+			if err := hist.Add(f.Fingerprint); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Files in history are judged by name and size: no target is opened.
+	planned, err := planWithFS(context.Background(), items, Destinations{Photos: dst}, Layout{Kind: LayoutDate}, hist, noOpenFS{t: t})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]PlannedFile{}
+	canCopy := map[string]bool{}
+	for _, it := range planned {
+		canCopy[it.Item.Name] = it.CanCopy()
+		for _, f := range it.Files {
+			files[f.File.Name] = f
+		}
+	}
+	for name, want := range map[string]struct {
+		status Status
+		target string
+	}{
+		"DSC00001.JPG": {StatusAlreadyThere, "DSC00001.JPG"},
+		"DSC00002.JPG": {StatusAlreadyThere, "DSC00002-2.JPG"},
+		"DSC00003.JPG": {StatusAlreadyImported, "DSC00003.JPG"},
+		"DSC00004.JPG": {StatusAlreadyImported, "DSC00004-2.JPG"},
+		"DSC00005.ARW": {StatusAlreadyThere, "DSC00005.ARW"},
+		"DSC00005.JPG": {StatusAlreadyImported, "DSC00005.JPG"},
+	} {
+		if f := files[name]; f.Status != want.status || f.Target != filepath.Join(dir, want.target) {
+			t.Errorf("%s = %v at %s, want %v at %s", name, f.Status, filepath.Base(f.Target), want.status, want.target)
+		}
+	}
+	for name, want := range map[string]bool{"DSC00001.JPG": false, "DSC00002.JPG": false, "DSC00003.JPG": true, "DSC00004.JPG": true, "DSC00005.ARW": true} {
+		if canCopy[name] != want {
+			t.Errorf("%s can be copied = %v, want %v", name, canCopy[name], want)
+		}
+	}
+}
+
+// noOpenFS fails the test on any file opened: folders may be read.
+type noOpenFS struct {
+	osFS
+	t *testing.T
+}
+
+func (f noOpenFS) Open(name string) (fileReader, error) {
 	f.t.Errorf("opened %s", name)
 	return nil, os.ErrNotExist
 }

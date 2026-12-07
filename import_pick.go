@@ -27,7 +27,7 @@ const importFilterBarH core.Points = 44
 type importDayTicks struct {
 	photos, videos             int
 	tickedPhotos, tickedVideos int
-	tickable                   int // items with something new
+	tickable                   int // items that can be copied
 	state                      pick.TickState
 }
 
@@ -43,7 +43,7 @@ func (w *importWindow) dayTicks(cx *core.Scope) *core.Memo[map[importer.Day]impo
 		for _, g := range groups {
 			d := importDayTicks{photos: g.Photos, videos: g.Videos, tickedPhotos: g.TickedPhotos, tickedVideos: g.TickedVideos, state: g.State}
 			for _, it := range g.Items {
-				if it.HasNew() {
+				if it.CanCopy() {
 					d.tickable++
 				}
 			}
@@ -139,7 +139,7 @@ func (w *importWindow) filterBar(cx *core.Scope) core.Node {
 			Children: importFilterLabel(cx, on, func() string { return text(cx) }, func() int { return kinds()[opt] }, func() core.Color { return core.RGBA(0xcfe5ff, 1) }),
 		}
 	}
-	listedTickable := func() bool { return slices.ContainsFunc(w.listed.Get(), importer.PlannedItem.HasNew) }
+	listedTickable := func() bool { return slices.ContainsFunc(w.listed.Get(), importer.PlannedItem.CanCopy) }
 	return core.View{
 		TestID: "import-filter-bar",
 		StyleFunc: func() core.Style {
@@ -238,11 +238,12 @@ func importLink(cx *core.Scope, testID string, text func() string, enabled func(
 }
 
 // tickBox is a tile's box, over its top left corner: filled with a tick
-// while ticked, and faint where there is nothing new to tick.
+// while ticked, and faint where the item is wholly at its target, with
+// nothing to copy.
 func (w *importWindow) tickBox(cx *core.Scope, item func() importer.PlannedItem, index func() int) core.Node {
 	colors := ui.ColorsOf(cx)
 	ticked := func() bool { return w.isTicked(item()) }
-	off := func() bool { return !item().HasNew() }
+	off := func() bool { return !item().CanCopy() }
 	return core.View{
 		TestID:    "import-tick",
 		Role:      core.RoleCheckbox,
@@ -280,7 +281,8 @@ func (w *importWindow) tickBox(cx *core.Scope, item func() importer.PlannedItem,
 	}
 }
 
-// importedBadge marks a tile with nothing new, over its top right corner.
+// importedBadge marks a tile with nothing new, over its top right corner:
+// imported before, whether or not it is still at its target.
 func importedBadge(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.Text{
@@ -304,22 +306,40 @@ func importedBadge(cx *core.Scope) core.Node {
 // already, listing New: Show All lists it. It takes the browser's room,
 // between the filter bar and the bottom bar.
 func (w *importWindow) nothingNew(cx *core.Scope) core.Node {
+	return importPaneLine(cx, "import-nothing-new", func() string { return locales.ImportNothingNew(cx) },
+		importLink(cx, "import-show-all", func() string { return locales.ImportShowAll(cx) }, func() bool { return true }, func() {
+			w.changeFilter(func(f *pick.Filter) { f.Set(pick.FacetStatus, pick.StatusAll) })
+		}),
+	)
+}
+
+// nothingListed is the browser when the filter bar lets nothing through
+// of a source that holds something.
+func (w *importWindow) nothingListed(cx *core.Scope) core.Node {
+	return importPaneLine(cx, "import-nothing-listed", func() string { return locales.ImportNothingListed(cx) })
+}
+
+// importPaneLine is a line of text in the middle of the browser's room,
+// between the filter bar and the bottom bar, with what goes under it.
+func importPaneLine(cx *core.Scope, testID string, text func() string, under ...core.Node) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{core.View{
-			TestID: "import-nothing-new",
+			TestID: testID,
 			Style:  center,
-			Children: []core.Node{
-				core.Text{
-					ContentFunc: func() string { return locales.ImportNothingNew(cx) },
-					Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, TextAlign: core.TextAlignCenter},
-				},
-				importLink(cx, "import-show-all", func() string { return locales.ImportShowAll(cx) }, func() bool { return true }, func() {
-					w.changeFilter(func(f *pick.Filter) { f.Set(pick.FacetStatus, pick.StatusAll) })
-				}),
-			},
+			Children: append([]core.Node{core.Text{
+				ContentFunc: text,
+				Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, TextAlign: core.TextAlignCenter},
+			}}, under...),
 		}},
 	}
+}
+
+// listing is the browser's room: the browser, or why it lists nothing.
+func (w *importWindow) listing(cx *core.Scope) core.Node {
+	return core.Show{When: w.showsNothingNew, Then: w.nothingNew, Else: func(cx *core.Scope) core.Node {
+		return core.Show{When: func() bool { return len(w.listed.Get()) == 0 }, Then: w.nothingListed, Else: w.browser}
+	}}
 }
 
 // showsNothingNew reports whether the browser says everything is

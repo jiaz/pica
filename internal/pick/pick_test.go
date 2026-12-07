@@ -134,7 +134,7 @@ func TestImportSetAllFacetCombinations(t *testing.T) {
 		{StatusNew, []OptionID{KindJPEG, KindVideo}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
 		{StatusNew, []OptionID{KindRAW, KindJPEG, KindVideo}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
 
-		// Status = All (already-imported and already-there files are never returned, even in a ticked half-imported pair).
+		// Status = All (the imported pair, item 4, starts unticked; files already there are never returned).
 		{StatusAll, nil, nil},
 		{StatusAll, []OptionID{KindRAW}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW"}},
 		{StatusAll, []OptionID{KindJPEG}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "DSC00005.JPG"}},
@@ -174,6 +174,18 @@ func TestImportSetAllFacetCombinations(t *testing.T) {
 		if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV"}) {
 			t.Fatalf("status=%s video got %v", st, got)
 		}
+	}
+
+	// Ticked, the imported pair (item 4) is copied again under All, never under New.
+	marks.SetTicked(items[4].Fingerprint(), true)
+	f.Set(FacetKind, KindRAW)
+	f.Set(FacetStatus, StatusAll)
+	if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW", "DSC00004.ARW"}) {
+		t.Fatalf("ticked imported pair under All, RAW: got %v", got)
+	}
+	f.Set(FacetStatus, StatusNew)
+	if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW"}) {
+		t.Fatalf("ticked imported pair under New, RAW: got %v", got)
 	}
 
 	// Half-imported pair with a NEW sidecar: sidecar follows only when a new main file passes.
@@ -372,85 +384,117 @@ func TestDaysGroupingAndListedTickActions(t *testing.T) {
 	}
 }
 
-func TestAlreadyImportedDayAndItemTickHelpers(t *testing.T) {
+func TestImportedItemsCanBeTickedToCopyAgain(t *testing.T) {
 	d4 := importer.Day{Year: 2026, Month: time.December, Day: 4}
 	d6 := importer.Day{Year: 2026, Month: time.December, Day: 6}
-	oldItems := []importer.PlannedItem{
+	items := []importer.PlannedItem{
+		// 0: a pair imported before and missing from its target now.
 		makeItem(0, importer.KindPhoto, d4,
 			fileSpec{"DSC00010.ARW", importer.RoleRAW, 40, importer.StatusAlreadyImported},
 			fileSpec{"DSC00010.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyImported},
 		),
+		// 1: a clip already at its target.
 		makeItem(1, importer.KindVideo, d4,
 			fileSpec{"C0010.MP4", importer.RoleVideo, 100, importer.StatusAlreadyThere},
 		),
-		// Mixed day: one old photo + two new photos (one half-imported).
+		// 2: a photo imported before, missing now.
 		makeItem(2, importer.KindPhoto, d6,
 			fileSpec{"DSC00011.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyImported},
 		),
+		// 3: half a pair there: its RAW at its target, its JPEG new.
 		makeItem(3, importer.KindPhoto, d6,
 			fileSpec{"DSC00012.ARW", importer.RoleRAW, 40, importer.StatusAlreadyThere},
 			fileSpec{"DSC00012.JPG", importer.RoleProcessed, 10, importer.StatusNew},
 		),
+		// 4: new.
 		makeItem(4, importer.KindPhoto, d6,
 			fileSpec{"DSC00013.JPG", importer.RoleProcessed, 10, importer.StatusNew},
 		),
+		// 5: half a pair imported: its RAW imported and missing, its JPEG new.
+		makeItem(5, importer.KindPhoto, d6,
+			fileSpec{"DSC00014.ARW", importer.RoleRAW, 40, importer.StatusAlreadyImported},
+			fileSpec{"DSC00014.JPG", importer.RoleProcessed, 10, importer.StatusNew},
+		),
+		// 6: a photo wholly at its target, with a sidecar that is not.
+		makeItem(6, importer.KindPhoto, d6,
+			fileSpec{"DSC00015.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyThere},
+			fileSpec{"DSC00015.XMP", importer.RoleSidecar, 1, importer.StatusNew},
+		),
+	}
+	ticked := func(m Marks) []int {
+		var out []int
+		for i, it := range items {
+			if m.IsTicked(it.Fingerprint()) {
+				out = append(out, i)
+			}
+		}
+		return out
 	}
 
-	f := DefaultFilter()
-	f.Set(FacetStatus, StatusAll)
+	// Only items with something new start ticked.
+	if got := ticked(DefaultMarks(items)); !slices.Equal(got, []int{3, 4, 5, 6}) {
+		t.Fatalf("default ticks = %v, want [3 4 5 6]", got)
+	}
+
+	all := DefaultFilter()
+	all.Set(FacetStatus, StatusAll)
+	newOnly := DefaultFilter()
+
+	// Tick All ticks what can be copied among what is listed: under New, the
+	// new items; under All, the imported ones too, never what is wholly there.
 	var marks Marks
-
-	// None of the item-aware helpers may tick already-imported items (0, 1, 2).
-	marks.TickAll(oldItems, f)
-	for _, i := range []int{0, 1, 2} {
-		if marks.IsTicked(oldItems[i].Fingerprint()) {
-			t.Fatalf("TickAll ticked already-imported item %d", i)
-		}
+	marks.TickAll(items, newOnly)
+	if got := ticked(marks); !slices.Equal(got, []int{3, 4, 5}) {
+		t.Fatalf("Tick All under New = %v, want [3 4 5]", got)
 	}
-	if !marks.IsTicked(oldItems[3].Fingerprint()) || !marks.IsTicked(oldItems[4].Fingerprint()) {
-		t.Fatal("TickAll should tick items with new files")
+	marks.TickAll(items, all)
+	if got := ticked(marks); !slices.Equal(got, []int{0, 2, 3, 4, 5}) {
+		t.Fatalf("Tick All under All = %v, want [0 2 3 4 5]", got)
 	}
 
-	marks.TickDay(oldItems, f, d4, true)
-	marks.SetTickedItems(oldItems[:3], true)
-	days := GroupByDay(oldItems, marks, f)
-	if len(days) != 2 {
-		t.Fatalf("got %d days, want 2", len(days))
-	}
-	days[0].SetTicked(&marks, true)
-	for _, i := range []int{0, 1, 2} {
-		if marks.IsTicked(oldItems[i].Fingerprint()) {
-			t.Fatalf("item helper ticked already-imported item %d", i)
-		}
+	// The item and day helpers refuse what is wholly there.
+	var direct Marks
+	direct.SetTickedItems(items, true)
+	direct.TickDay(items, all, d4, true)
+	if got := ticked(direct); !slices.Equal(got, []int{0, 2, 3, 4, 5}) {
+		t.Fatalf("item and day helpers ticked %v, want [0 2 3 4 5]", got)
 	}
 
-	// Day of only old items reads TickNone with 0 ticked, even if forced via SetTicked.
-	marks.SetTicked(oldItems[0].Fingerprint(), true)
-	days = GroupByDay(oldItems, marks, f)
-	if days[0].Photos != 1 || days[0].Videos != 1 || days[0].Ticked != 0 || days[0].TickedPhotos != 0 || days[0].TickedVideos != 0 || days[0].State != TickNone {
-		t.Fatalf("old day = %+v, want 1 photo, 1 video, 0 ticked, TickNone", days[0])
+	// A day's box counts what can be ticked: a forced mark on the clip at its
+	// target counts for nothing.
+	marks.SetTicked(items[1].Fingerprint(), true)
+	days := GroupByDay(items, marks, all)
+	if days[0].Photos != 1 || days[0].Videos != 1 || days[0].Ticked != 1 || days[0].TickedVideos != 0 || days[0].State != TickAll {
+		t.Fatalf("Dec 4 = %+v, want 1 photo and 1 video, 1 ticked, all", days[0])
 	}
-	// Unticking through SetTickedItems still clears a forced mark on an old item.
-	days[0].SetTicked(&marks, false)
-	if marks.IsTicked(oldItems[0].Fingerprint()) {
-		t.Fatal("SetTicked(false) should clear a forced mark")
+	if days[1].Photos != 5 || days[1].Ticked != 4 || days[1].State != TickAll {
+		t.Fatalf("Dec 6 = %+v, want 5 photos, 4 ticked, all", days[1])
 	}
+	marks.SetTicked(items[2].Fingerprint(), false)
+	if d := GroupByDay(items, marks, all)[1]; d.Ticked != 3 || d.State != TickSome {
+		t.Fatalf("Dec 6 with the imported photo unticked = %+v, want 3 ticked, some", d)
+	}
+	marks.SetTicked(items[2].Fingerprint(), true)
 
-	// Mixed day: both new items ticked + 1 old item -> TickAll (not TickSome).
-	if days[1].Photos != 3 || days[1].Ticked != 2 || days[1].TickedPhotos != 2 || days[1].State != TickAll || days[1].NextTick() {
-		t.Fatalf("mixed day (all new ticked) = %+v, want Photos=3 Ticked=2 TickAll", days[1])
+	// Ticked under All, an imported item is copied; under New it never is.
+	if got := fileNames(ImportSet(items, marks, all)); !slices.Equal(got, []string{
+		"DSC00010.ARW", "DSC00010.JPG", "DSC00011.JPG", "DSC00012.JPG", "DSC00013.JPG", "DSC00014.ARW", "DSC00014.JPG",
+	}) {
+		t.Fatalf("set under All = %v", got)
 	}
-	// Untick one of the two new items -> TickSome.
-	marks.SetTicked(oldItems[4].Fingerprint(), false)
-	days = GroupByDay(oldItems, marks, f)
-	if days[1].Ticked != 1 || days[1].State != TickSome || !days[1].NextTick() {
-		t.Fatalf("mixed day (one new ticked) = %+v, want Ticked=1 TickSome", days[1])
+	if got := fileNames(ImportSet(items, marks, newOnly)); !slices.Equal(got, []string{"DSC00012.JPG", "DSC00013.JPG", "DSC00014.JPG"}) {
+		t.Fatalf("set under New = %v", got)
 	}
-	// Untick the remaining new item -> TickNone.
-	marks.TickDay(oldItems, f, d6, false)
-	days = GroupByDay(oldItems, marks, f)
-	if days[1].Ticked != 0 || days[1].State != TickNone {
-		t.Fatalf("mixed day (none ticked) = %+v, want Ticked=0 TickNone", days[1])
+	// Unticked, nothing of an imported item is copied under All.
+	marks.SetTickedItems(items[:1], false)
+	if got := fileNames(ImportSet(items, marks, all)); slices.Contains(got, "DSC00010.ARW") || slices.Contains(got, "DSC00010.JPG") {
+		t.Fatalf("an unticked imported pair is in the set: %v", got)
+	}
+	// What is wholly there never is, even ticked by force: its sidecar has no
+	// main file to travel with.
+	marks.SetTicked(items[6].Fingerprint(), true)
+	if got := fileNames(ImportSet(items, marks, all)); slices.Contains(got, "DSC00015.XMP") || slices.Contains(got, "C0010.MP4") {
+		t.Fatalf("a file already there is in the set: %v", got)
 	}
 }
 

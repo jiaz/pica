@@ -622,8 +622,8 @@ func TestPlanLayoutsHistoryAlreadyThereAndCollisions(t *testing.T) {
 	if got := byName["DSC00002.JPG"][0].Files[0].Status; got != StatusAlreadyThere {
 		t.Errorf("DSC00002 status = %v, want already_there", got)
 	}
-	if got := byName["DSC00003.JPG"][0].Files[0].Status; got != StatusAlreadyImported {
-		t.Errorf("DSC00003 status = %v, want already_imported", got)
+	if got := byName["DSC00003.JPG"][0].Files[0]; got.Status != StatusAlreadyThere || got.Target != histDestPath {
+		t.Errorf("DSC00003 = %v at %s, want already there at %s", got.Status, got.Target, histDestPath)
 	}
 	p4 := byName["DSC00004.JPG"][0].Files[0]
 	if filepath.Base(p4.Target) != "DSC00004-2.JPG" || p4.Status != StatusNew || !p4.Renamed {
@@ -1152,7 +1152,7 @@ func TestEdgeCasesPartialPairDotRootAndSonyClipFlat(t *testing.T) {
 	}
 }
 
-func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
+func TestRunCopiesWhatIsNotThereAndSkipsWhatIs(t *testing.T) {
 	src := t.TempDir()
 	dst := t.TempDir()
 	dayTime := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
@@ -1161,10 +1161,13 @@ func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
 	oldHist := []byte("already-in-history-bytes")
 	oldThere := []byte("already-on-disk-bytes-12345")
 	brandNew := []byte("fresh-photo")
+	histThere := []byte("imported-and-still-there")
 	writeTestFile(t, filepath.Join(src, "DSC00001.JPG"), oldHist, dayTime)
 	writeTestFile(t, filepath.Join(src, "DSC00002.JPG"), oldThere, dayTime)
 	writeTestFile(t, filepath.Join(src, "DSC00003.JPG"), brandNew, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00004.JPG"), histThere, dayTime)
 	writeTestFile(t, filepath.Join(destDay, "DSC00002.JPG"), oldThere, dayTime)
+	writeTestFile(t, filepath.Join(destDay, "DSC00004.JPG"), histThere, dayTime)
 
 	items, err := Scan(context.Background(), src, ScanOptions{}, nil)
 	if err != nil {
@@ -1174,16 +1177,23 @@ func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := hist.Add(items[0].Fingerprint()); err != nil {
-		t.Fatal(err)
+	for _, i := range []int{0, 3} {
+		if err := hist.Add(items[i].Fingerprint()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	planned, err := Plan(context.Background(), items, Destinations{Photos: dst}, Layout{Kind: LayoutDate}, hist)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mixed := []PlannedFile{planned[0].Files[0], planned[1].Files[0], planned[2].Files[0]}
-	if mixed[0].Status != StatusAlreadyImported || mixed[1].Status != StatusAlreadyThere || mixed[2].Status != StatusNew {
-		t.Fatalf("unexpected statuses: %v, %v, %v", mixed[0].Status, mixed[1].Status, mixed[2].Status)
+	// Imported before and missing now; there but never imported; new;
+	// imported before and still there.
+	mixed := []PlannedFile{planned[0].Files[0], planned[1].Files[0], planned[2].Files[0], planned[3].Files[0]}
+	want := []Status{StatusAlreadyImported, StatusAlreadyThere, StatusNew, StatusAlreadyThere}
+	for i, pf := range mixed {
+		if pf.Status != want[i] {
+			t.Fatalf("%s = %v, want %v", pf.File.Name, pf.Status, want[i])
+		}
 	}
 
 	var events []RunProgress
@@ -1197,39 +1207,43 @@ func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run error = %v", err)
 	}
-	if len(res.Copied) != 1 || res.Copied[0].File.File.Name != "DSC00003.JPG" || len(res.Failed) != 0 {
+	if len(res.Copied) != 2 || res.Copied[0].File.File.Name != "DSC00001.JPG" || res.Copied[1].File.File.Name != "DSC00003.JPG" || len(res.Failed) != 0 {
 		t.Fatalf("unexpected result: copied=%+v failed=%+v", res.Copied, res.Failed)
 	}
-	if res.BytesDone != int64(len(brandNew)) {
-		t.Fatalf("BytesDone = %d, want %d", res.BytesDone, len(brandNew))
+	wantBytes := int64(len(oldHist) + len(brandNew))
+	if res.BytesDone != wantBytes {
+		t.Fatalf("BytesDone = %d, want %d", res.BytesDone, wantBytes)
 	}
 	for _, ev := range events {
-		if ev.FilesTotal != 1 || ev.BytesTotal != int64(len(brandNew)) {
-			t.Fatalf("event totals = %d files / %d bytes, want 1 / %d", ev.FilesTotal, ev.BytesTotal, len(brandNew))
+		if ev.FilesTotal != 2 || ev.BytesTotal != wantBytes {
+			t.Fatalf("event totals = %d files / %d bytes, want 2 / %d", ev.FilesTotal, ev.BytesTotal, wantBytes)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(destDay, "DSC00001.JPG")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("already-imported file should not be copied: %v", err)
+	if got, err := os.ReadFile(filepath.Join(destDay, "DSC00001.JPG")); err != nil || string(got) != string(oldHist) {
+		t.Fatalf("the file imported before was not copied again: %q, %v", got, err)
 	}
-	if _, err := os.Stat(filepath.Join(destDay, "DSC00002-2.JPG")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("already-there file should not create -2 duplicate: %v", err)
+	for _, name := range []string{"DSC00002-2.JPG", "DSC00004-2.JPG"} {
+		if _, err := os.Stat(filepath.Join(destDay, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a file already there was copied again as %s: %v", name, err)
+		}
 	}
 	if hist.Has(items[1].Fingerprint()) || !hist.Has(items[2].Fingerprint()) {
 		t.Fatal("history should gain only the newly copied file")
 	}
 
-	// A list with zero new files does nothing, emits no events, and creates no directories.
+	// A list of files all already there does nothing, emits no events, and
+	// creates no directories.
 	unusedDst := filepath.Join(t.TempDir(), "unused")
-	onlyOld := []PlannedFile{mixed[0], mixed[1]}
-	onlyOld[0].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00001.JPG")
-	onlyOld[1].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00002.JPG")
+	onlyThere := []PlannedFile{mixed[1], mixed[3]}
+	onlyThere[0].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00002.JPG")
+	onlyThere[1].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00004.JPG")
 	called := false
-	resOld, err := Run(context.Background(), onlyOld, DefaultRunOptions(), func(RunProgress) { called = true })
-	if err != nil || called || len(resOld.Copied) != 0 || len(resOld.Failed) != 0 || resOld.BytesDone != 0 {
-		t.Fatalf("all-old Run = %+v, %v, called=%v", resOld, err, called)
+	resThere, err := Run(context.Background(), onlyThere, DefaultRunOptions(), func(RunProgress) { called = true })
+	if err != nil || called || len(resThere.Copied) != 0 || len(resThere.Failed) != 0 || resThere.BytesDone != 0 {
+		t.Fatalf("all-there Run = %+v, %v, called=%v", resThere, err, called)
 	}
 	if _, err := os.Stat(unusedDst); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("all-old Run created target folder: %v", err)
+		t.Fatalf("all-there Run created target folder: %v", err)
 	}
 }
 
