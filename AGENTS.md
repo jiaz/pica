@@ -69,7 +69,10 @@ they keep compiling.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
 - `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
-  stage; `internal/rawpreview`: the JPEG a camera embedded in a RAW file, turned upright;
+  stage; `profile_browser.go`: the profile browser's state for the current RAW photo (the
+  highlighted profile, its frames developed straight from the held photo with no master read or
+  written, the rows' thumbnails, and the one worker developing them); `internal/rawpreview`: the
+  JPEG a camera embedded in a RAW file, turned upright;
   `internal/rawengine`: cross-platform `purego` bridge to `libpica_raw` (`native/pica-raw-ffi`).
   `TestEngineMemoryOnRAWs` (`memory_darwin_test.go`) reads the engine's physical footprint on real
   RAWs when `PICA_RAW_MEM` lists some: half-size and full-size developments, each in a process of
@@ -90,6 +93,8 @@ they keep compiling.
   `TestRawMasterSpeedOnRAWs` (`raw_speed_darwin_test.go`) times the viewer on real RAWs when
   `PICA_RAW_PERF` lists some, and `TestProfileSwitchSpeedOnRAWs` times changing a photo's profile
   and lens correction, held ready and as before that, when `PICA_RAW_SWITCH` lists some;
+  `TestProfileBrowserSpeedOnRAWs` (`profile_browser_speed_darwin_test.go`) times the profile
+  browser's highlights, thumbnails and choices when `PICA_RAW_BROWSE` names a RAW;
   `TestRawMasterEvidenceOnMac` records before/after evidence from RAWs in
   `.nsgo/raw-samples` (`./scripts/pr-evidence.sh capture --run TestRawMasterEvidenceOnMac`).
 - `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the

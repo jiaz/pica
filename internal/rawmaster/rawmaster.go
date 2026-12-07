@@ -168,6 +168,48 @@ func (e *Engine) Render(ctx context.Context, req rawengine.Request) (rawengine.F
 	return frame, nil
 }
 
+// Develop returns req's frame straight from the inner engine, reading and
+// writing no master: a look tried on the photo the engine holds ready
+// develops in 16–28 ms, where reading a cached master takes 60–65 ms. The
+// inner engine develops it from the photo's full-resolution decode, decoding
+// the photo first when it does not hold it, so the photo stays ready for the
+// next look. The frame reports Full only when req asks for it, as a frame of
+// req's size from a master would.
+func (e *Engine) Develop(ctx context.Context, req rawengine.Request) (rawengine.Frame, error) {
+	in := req
+	in.Full = true
+	frame, err := e.inner.Render(ctx, in)
+	if err != nil {
+		return frame, err
+	}
+	frame.Full = frame.Full && req.Full
+	return frame, nil
+}
+
+// StoreMaster develops req's photo's master for req's profile and lens
+// settings and stores it, unless it is cached already: what a look chosen
+// from frames Develop made still needs, so the photo opens with it next
+// time. It does nothing without masters.
+func (e *Engine) StoreMaster(ctx context.Context, req rawengine.Request) error {
+	if !e.Masters() {
+		return nil
+	}
+	fp, err := e.cache.Fingerprint(req.Path)
+	if err != nil {
+		return err
+	}
+	key := rendercache.KeyFor(e.environment(), fp, settings(req.Profile, req.LensCorrection, req.LensAlignment))
+	if e.cache.Has(key) {
+		return nil
+	}
+	master, err := e.inner.Render(ctx, masterRequest(req))
+	if err != nil {
+		return err
+	}
+	e.store(key, master)
+	return nil
+}
+
 // masterRequest is the development of req's photo that its master holds.
 func masterRequest(req rawengine.Request) rawengine.Request {
 	return rawengine.Request{

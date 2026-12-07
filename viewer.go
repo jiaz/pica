@@ -161,6 +161,8 @@ type viewer struct {
 	rawPrimeGen    uint64
 	rawPrimeCancel context.CancelFunc
 	rawMenuWasOpen bool
+	// pb is the profile browser's state (profile_browser.go).
+	pb profileBrowser
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -303,6 +305,7 @@ func newViewer(cx *core.Scope) *viewer {
 		copyNoticeKind:    core.NewSignal(cx, copyNoticeNone),
 	}
 	v.initRaw()
+	v.initProfileBrowser()
 	v.initInspector()
 	v.initHistogram()
 	cx.Cleanup(v.cancelToolbarHide)
@@ -1002,6 +1005,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncHeroPriority)
 	v.cx.Effect(v.syncRawUpgrade)
 	v.cx.Effect(v.syncRawReady)
+	v.cx.Effect(v.syncProfileBrowser)
 	v.cx.Effect(v.syncHistogram)
 	return core.View{
 		StyleFunc: func() core.Style {
