@@ -91,7 +91,7 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 	}
 
 	// Both Basic Adjustment and Info sections start expanded, with no right-side header summary text.
-	app.WaitFor("id:basic-profile-dropdown", 2*time.Second)
+	app.WaitFor("id:basic-profile-field", 2*time.Second)
 	if !app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
 		t.Fatal("basic-adjustment section should start expanded")
 	}
@@ -113,7 +113,7 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 	if app.Find("id:inspector-section-toggle:basic-adjustment").Props.Expanded {
 		t.Fatal("basic-adjustment section did not collapse")
 	}
-	if app.Exists("id:basic-profile-dropdown") {
+	if app.Exists("id:basic-profile-field") {
 		t.Fatal("basic-adjustment body should hide when collapsed")
 	}
 	if !app.Find("id:inspector-section-toggle:info").Props.Expanded || !app.Exists("id:info") {
@@ -132,12 +132,14 @@ func TestRightSidebarTogglePositionAndCollapsibleSections(t *testing.T) {
 		t.Fatal("collapsed info header should not show right-side summary")
 	}
 
-	// Expand Basic Adjustment again, open the Profile dropdown, and pick Camera FL.
+	// Expand Basic Adjustment again, open the profile browser, choose Camera
+	// FL and close it.
 	app.Press("id:inspector-section-toggle:basic-adjustment")
-	app.WaitFor("id:basic-profile-dropdown", time.Second)
-	app.Press("id:basic-profile-dropdown")
+	app.WaitFor("id:basic-profile-field", time.Second)
+	app.Press("id:basic-profile-field")
 	app.WaitFor("id:profile:Camera FL", time.Second)
 	app.Press("id:profile:Camera FL")
+	app.Press("id:profile-browser-back")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
@@ -301,20 +303,21 @@ func TestRightSidebarVisualOnMac(t *testing.T) {
 	app.Settle()
 	app.Screenshot("right-sidebar-closed")
 
-	// Open the right sidebar via the top-right glass toggle: Basic Adjustment Profile dropdown + Info.
+	// Open the right sidebar via the top-right glass toggle: Basic Adjustment Profile field + Info.
 	app.Press("id:right-sidebar-toggle")
-	app.WaitFor("id:basic-profile-dropdown", 3*time.Second)
+	app.WaitFor("id:basic-profile-field", 3*time.Second)
 	app.Settle()
 	app.Screenshot("right-sidebar-open-both")
 
-	// Open the Profile dropdown menu to show grouped camera profiles.
-	app.Press("id:basic-profile-dropdown")
+	// Open the profile browser to show grouped camera profiles.
+	app.Press("id:basic-profile-field")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	app.Settle()
-	app.Screenshot("right-sidebar-dropdown-open")
+	app.Screenshot("right-sidebar-profile-browser")
 
-	// Pick Camera FL and capture the settled state.
+	// Choose Camera FL, close the browser and capture the settled state.
 	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})

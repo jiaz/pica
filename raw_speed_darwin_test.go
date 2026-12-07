@@ -366,23 +366,24 @@ func TestProfileSwitchSpeedOnRAWs(t *testing.T) {
 				mu.Unlock()
 				row(measure, at.Sub(t0))
 			}
-			// pick chooses name in the Profile menu, open for a while first, as
-			// when reading it.
+			// pick chooses name as the Photo menu does, the profile browser
+			// open for a while first, as when reading it, and closed on the
+			// pick.
 			pick := func(measure, name string, open time.Duration) {
 				if open > 0 {
-					v.cx.Post(func() { v.rawStyleMenuOpen.Set(true) })
+					v.cx.Post(v.openProfileBrowser)
 					pump(open)
 				}
 				change(measure, func() {
 					v.setRawProfile(name)
-					v.rawStyleMenuOpen.Set(false)
+					v.closeProfileBrowser()
 				})
 			}
 
-			pick("first pick, its menu open for 1 s", names[0], time.Second)
+			pick("first pick, the browser open for 1 s", names[0], time.Second)
 			for i, name := range names[1:4] {
 				pump(1500 * time.Millisecond)
-				pick(fmt.Sprintf("pick %d, 1.5 s later, its menu open for 0.7 s", i+2), name, 700*time.Millisecond)
+				pick(fmt.Sprintf("pick %d, 1.5 s later, the browser open for 0.7 s", i+2), name, 700*time.Millisecond)
 			}
 			pump(1500 * time.Millisecond)
 			pick("back to the first pick (its master cached)", names[0], 700*time.Millisecond)
@@ -392,7 +393,7 @@ func TestProfileSwitchSpeedOnRAWs(t *testing.T) {
 			fmt.Fprintf(report, "%s\tmemory 1 s after a pick (physical footprint)\t%.0f MB\n", mode, footprint(t))
 
 			// Long enough that the photo is let go and its neighbours follow
-			// the change, then a pick with no menu open first, as from the
+			// the change, then a pick with no browser open first, as from the
 			// menu bar.
 			pump(8 * time.Second)
 			pick("pick from the menu bar, 9.5 s later", names[4], 0)

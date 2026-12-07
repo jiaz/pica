@@ -111,7 +111,7 @@ func TestRawMasterEvidenceOnMac(t *testing.T) {
 }
 
 // TestProfileSwitchEvidenceOnMac records, in a real window, a camera profile
-// picked in the Profile menu, open for a second first: as before the photo
+// chosen with the profile browser open for a second first: as before the photo
 // was held ready (switch-before.mp4) and with that (switch-after.mp4), each
 // frame shown for as long as it stayed on screen, with the time from the
 // pick to the developed frame in switch-times.txt. Before, the photo keeps
@@ -189,7 +189,7 @@ func TestProfileSwitchEvidenceOnMac(t *testing.T) {
 				}
 				return false
 			})
-			time.Sleep(time.Second) // reading the menu
+			time.Sleep(time.Second) // reading the list
 			rec := newPreviewRecorder(t, app)
 			rec.frame(700 * time.Millisecond)
 			v := vRef
@@ -198,7 +198,7 @@ func TestProfileSwitchEvidenceOnMac(t *testing.T) {
 				picked, pickedAt = name, time.Now()
 				mu.Unlock()
 				v.setRawProfile(name)
-				v.rawStyleMenuOpen.Set(false) // as the menu does on a pick
+				v.closeProfileBrowser()
 			})
 			// Every frame from the pick on, each for as long as it showed.
 			start := time.Now()

@@ -458,9 +458,9 @@ func (v *viewer) keepBrowseFrame(f *browseFrame) {
 }
 
 // renewBrowserHold keeps the current photo ready under the browser for
-// rawReadyMenuOpen from now, priming it when the engine let go of it.
+// rawReadyBrowserOpen from now, priming it when the engine let go of it.
 func (v *viewer) renewBrowserHold(path string) {
-	v.holdRawReady(path, rawReadyMenuOpen, v.rawReady != path)
+	v.holdRawReady(path, rawReadyBrowserOpen, v.rawReady != path)
 }
 
 // setProfileThumbsInView says which profiles' rows show, as the range of

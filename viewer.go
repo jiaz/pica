@@ -152,15 +152,15 @@ type viewer struct {
 	rawHoldStop  func() bool
 	// rawReady is the current RAW photo the engine holds ready to develop
 	// again at once (holdRawReady), until rawReadyStop's timer ends that;
-	// rawPriming is the photo being made ready. rawMenuWasOpen is the Profile
-	// menu's state when syncRawReady last ran.
-	rawReady       string
-	rawReadyGen    uint64
-	rawReadyStop   func() bool
-	rawPriming     string
-	rawPrimeGen    uint64
-	rawPrimeCancel context.CancelFunc
-	rawMenuWasOpen bool
+	// rawPriming is the photo being made ready. rawBrowserWasOpen is the
+	// profile browser's state when syncRawReady last ran.
+	rawReady          string
+	rawReadyGen       uint64
+	rawReadyStop      func() bool
+	rawPriming        string
+	rawPrimeGen       uint64
+	rawPrimeCancel    context.CancelFunc
+	rawBrowserWasOpen bool
 	// pb is the profile browser's state (profile_browser.go).
 	pb profileBrowser
 
@@ -173,7 +173,6 @@ type viewer struct {
 	inspectorSectionsPref *core.Persisted[string]
 	inspectorSectionSaved map[string]bool
 	inspectorSectionOpen  map[string]*core.Signal[bool]
-	rawStyleMenuOpen      *core.Signal[bool]
 	stripShown            *core.Persisted[bool]   // the filmstrip, kept between runs
 	sidebarShown          *core.Persisted[bool]   // the folder sidebar, kept between runs
 	groupPairs            *core.Persisted[bool]   // group matching RAW + JPEG/HEIF pairs
@@ -265,7 +264,6 @@ func newViewer(cx *core.Scope) *viewer {
 		cacheGen:  core.NewSignal(cx, uint64(0)),
 
 		infoShown:           core.NewPersisted(cx, "info.shown", false, core.PersistOptions{}),
-		rawStyleMenuOpen:    core.NewSignal(cx, false),
 		stripShown:          core.NewPersisted(cx, "strip.shown", false, core.PersistOptions{}),
 		sidebarShown:        core.NewPersisted(cx, "sidebar.shown", false, core.PersistOptions{}),
 		groupPairs:          core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),

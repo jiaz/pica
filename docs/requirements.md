@@ -75,23 +75,37 @@ color management for free.
      workers pause while the hero RAW develops so NAS/SMB bandwidth stays uncontended, and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
      full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
-     Adjustment** section provides a **Profile** dropdown (also `P` and `Photo > RAW Profile`)
-     grouping them by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`); each profile
-     has its own master; the selected profile is remembered per camera model across runs and used
-     by directional prefetching. **A change of profile shows in under 100 ms** (measured on
-     33-megapixel ARWs: 70–85 ms for a profile not developed before and 60–65 ms from a cached
-     master, against the 520–550 ms of opening and decoding the RAW again; a change of lens
-     correction, about 100 ms against 510), because the engine holds the current
-     photo ready: its full-resolution decode and the GPU renderer's work on it stay in memory
-     (Pica then uses about 2.5 GB with a 33-megapixel photo, 1.3 GB more than once it lets the
-     renderer go) from the moment the **Profile** dropdown opens or the
-     pointer comes over it, where the photo is opened and decoded if the engine no longer has it
-     (about half a second, while the menu is read), until 4 s after the last change or the menu's
-     closing, and for at most 30 s under an open menu. Neighbours wait that long before following
-     a change, since developing one would take the engine from the current photo. A first change
-     from `Photo > RAW Profile` or the lens correction switch starts from what the engine has
-     then: 60–65 ms from a cached master, 220–550 ms otherwise; the ones after it are as fast
-     as the dropdown's. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
+     Adjustment** section shows its **Profile** field; clicking it or `P` opens the **profile
+     browser** in the sidebar below the histogram: the photo's profiles grouped by source
+     (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`), each with a thumbnail of the photo in
+     it and the chosen one checked and scrolled into view. The pointer over a profile, or `↑`/`↓`,
+     highlights it: the photo and the histogram show it without choosing it (median about 47 ms
+     on 33-megapixel ARWs, about 90 ms for the first after a pause of 1 s or more; one of the last
+     four highlights again at once), developed from the decode the engine holds for the current
+     photo only, with no master read or written and no other photo developed. The pointer leaving
+     the list shows the chosen profile again. A click or `Return` chooses the highlighted profile,
+     keeping its frame on screen, and the browser stays open; `Esc`, `P` or its **‹ Profile**
+     button close it, `←`/`→` step to the next photo with it open, `I` closes it and shows Info,
+     and hiding the sidebar closes it. Thumbnails come in at about 21 ms each, the rows in view
+     first, never ahead of a highlight; the last four highlight frames (at most 128 MiB) and the
+     thumbnails are kept for the current photo. `Photo > RAW Profile` chooses a profile directly.
+     Each profile has its own master; the chosen profile is remembered per camera model across
+     runs and used by directional prefetching. **A change of profile shows in under 100 ms**
+     (measured on 33-megapixel ARWs: 70–85 ms for a profile not developed before and 60–65 ms
+     from a cached master, against the 520–550 ms of opening and decoding the RAW again; a change
+     of lens correction, about 100 ms against 510), because the engine holds the current photo
+     ready: its full-resolution decode and the GPU renderer's work on it stay in memory (Pica then
+     uses about 2.5 GB with a 33-megapixel photo, 1.3 GB more than once it lets the renderer go;
+     after highlights and a choice in the browser, about 3.5 GB, since the renderer keeps its
+     work at the highlights' size and at the master's) from the moment the browser opens or the
+     pointer comes over the **Profile** field, where the photo is opened and decoded if the engine
+     no longer has it (about half a second, while the list is read), until 4 s after the last
+     change or the browser's closing, and for at most 30 s after the last highlight or choice
+     under an open browser. Neighbours wait that long before following a change, since
+     developing one would take the engine from the current photo. A first change from
+     `Photo > RAW Profile` or the lens correction switch starts from what the engine has then:
+     60–65 ms from a cached master, 220–550 ms otherwise; the ones after it are as fast as the
+     browser's. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
      prefetches the next 1–2 RAWs in the user's travel direction (from their masters, or developing
      them; promoting an in-flight prefetch if the user steps onto it) so stepping forward and back
      is often instant.
@@ -193,9 +207,10 @@ sections whose open/closed states persist between runs:
   summary (`ISO`, focal length, aperture, shutter speed) at rest, live `R G B` percentages when
   hovering the photo, and the hovered tonal zone and level when hovering the graph.
 - **Basic Adjustment** (`P` opens and expands): extensible photo adjustment controls, starting with
-  a **Profile** dropdown on RAW photos grouped by source (`Built-in`, `Adobe Raw`, `Camera
-  Matching`, `Custom`) that re-renders the current RAW on GPU in place and remembers the choice per
-  camera model. On non-RAW photos the **Profile** option is omitted.
+  a **Profile** field on RAW photos showing the chosen profile; clicking it or `P` opens the
+  profile browser in its place below the histogram (see RAW above), which re-renders the current
+  RAW on GPU in place and remembers the choice per camera model. On non-RAW photos the
+  **Profile** option is omitted, and `P` opens the sidebar and expands Basic Adjustment.
 - **Lens Correction** (shown on RAW photos; also in `Photo > Lens Correction`, no keyboard
   shortcut): automatic Lightroom-style lens distortion and vignetting correction (enabled by
   default, persisted between runs) using auto-discovered local Adobe `.lcp` lens profiles, user

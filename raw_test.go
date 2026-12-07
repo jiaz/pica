@@ -474,7 +474,7 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	shown(t, app, "a.arw")
 
 	// Wait for Stage 1 RAW render, then press 'p' to open the right sidebar's
-	// Styling section and RAW Style dropdown, and pick "Camera FL".
+	// profile browser, choose "Camera FL" and close it.
 	app.WaitUntil(2*time.Second, func() bool { return fake.count() >= 1 })
 	app.Key("p")
 	app.WaitFor("id:right-sidebar", time.Second)
@@ -483,6 +483,7 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	}
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 
 	// Current photo immediately re-renders with Camera FL and updates UI.
 	app.WaitUntil(2*time.Second, func() bool {
@@ -506,7 +507,7 @@ func TestRawProfileSwitchingAndPersistence(t *testing.T) {
 	app.Key("right")
 	shown(t, app, "c.png")
 	app.WaitUntil(2*time.Second, func() bool {
-		return !app.Exists("id:basic-profile-row") && !app.Exists("id:basic-profile-dropdown")
+		return app.Exists("id:basic-adjustment-panel") && !app.Exists("id:basic-profile-row") && !app.Exists("id:basic-profile-field")
 	})
 }
 
@@ -566,22 +567,23 @@ func TestPairSwitchToRawShowsRawProfilePickerAndInfo(t *testing.T) {
 		t.Fatal("Profile option should not show while viewing paired JPEG")
 	}
 
-	// Switch to RAW via floating pair menu: Stage 1 RAW develops and Profile
-	// dropdown appears in Basic Adjustment.
+	// Switch to RAW via floating pair menu: Stage 1 RAW develops and the
+	// Profile field appears in Basic Adjustment.
 	app.Press("id:toolbar-pair")
 	app.WaitFor("id:pair-option-raw", time.Second)
 	app.Press("id:pair-option-raw")
-	app.WaitFor("id:basic-profile-dropdown", 2*time.Second)
+	app.WaitFor("id:basic-profile-field", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
 			app.Find("id:basic-profile-value").Text == "RAWmakase Color" &&
 			strings.Contains(strings.Join(app.Texts(), "\n"), "RAW profile")
 	})
 
-	// Switch RAW profile via the Profile dropdown inside Basic Adjustment.
-	app.Press("id:basic-profile-dropdown")
+	// Switch RAW profile in the profile browser the Profile field opens.
+	app.Press("id:basic-profile-field")
 	app.WaitFor("id:profile:Camera FL", time.Second)
 	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
@@ -593,9 +595,9 @@ func TestPairSwitchToRawShowsRawProfilePickerAndInfo(t *testing.T) {
 		return app.Find("id:toolbar-pair-text").Text == "JPEG" && !app.Exists("id:basic-profile-row")
 	})
 
-	// Press R again to return to RAW from LRU: Profile dropdown reappears with Camera FL.
+	// Press R again to return to RAW from LRU: the Profile field reappears with Camera FL.
 	app.Key("r")
-	app.WaitFor("id:basic-profile-dropdown", 2*time.Second)
+	app.WaitFor("id:basic-profile-field", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:toolbar-pair-text").Text == "RAW" &&
 			app.Find("id:basic-profile-value").Text == "Camera FL"
@@ -650,8 +652,9 @@ func TestRawProfileSelectAndLRURemountShowNewPhoto(t *testing.T) {
 	app.Key("p")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 
-	// Pick "Camera FL" from the Profile dropdown inside Basic Adjustment.
+	// Choose "Camera FL" in the profile browser and close it.
 	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera FL"
 	})
@@ -815,9 +818,10 @@ func TestRealRawProgressiveOnMac(t *testing.T) {
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
 		app.Screenshot("raw-fit-" + stem)
 		if idx == len(files)-1 {
-			// Verify RAW profile switching works via the Basic Adjustment Profile dropdown.
-			if app.Exists("id:basic-profile-dropdown") {
-				app.Press("id:basic-profile-dropdown")
+			// Verify RAW profile switching works in the profile browser the
+			// Basic Adjustment Profile field opens.
+			if app.Exists("id:basic-profile-field") {
+				app.Press("id:basic-profile-field")
 				app.Settle()
 				time.Sleep(150 * time.Millisecond)
 				app.Settle()
@@ -827,11 +831,12 @@ func TestRealRawProgressiveOnMac(t *testing.T) {
 						tSwitch := time.Now()
 						app.Press("id:profile:" + candidate)
 						app.WaitUntil(3*time.Second, func() bool {
-							return app.Find("id:basic-profile-value").Text == candidate
+							return app.Exists("id:profile-check:" + candidate)
 						})
 						t.Logf("switched %s to %q in %v", name, candidate, time.Since(tSwitch).Round(time.Millisecond))
 						app.Settle()
 						app.Screenshot("raw-profile-switched-" + stem)
+						app.Key("escape")
 						break
 					}
 				}

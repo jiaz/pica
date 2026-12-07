@@ -104,6 +104,7 @@ inspectorProfileCamera: CAMERA MATCHING
 inspectorProfileCustom: CUSTOM
 inspectorRawLoading: Loading…
 inspectorRawUnavailable: Unavailable
+inspectorNoProfiles: No profiles for this photo
 inspectorHeaderSpecs: "{format} · {w} × {h}"
 infoFile: FILE
 infoFolder: Folder

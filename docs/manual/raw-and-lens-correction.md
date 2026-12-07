@@ -26,7 +26,7 @@ Opening and browsing high-resolution RAW shoots stays fluid because Pica separat
 
 ## Camera Color Profiles
 
-Open the **Inspector** (`I`) or press `P` to jump directly to **Basic Adjustment → Profile** on any RAW photo (also reachable via **Photo → RAW Profile**). Profiles are grouped by source:
+Click **Basic Adjustment → Profile** in the **Inspector** (`I`), or press `P`, on any RAW photo to open the **profile browser** in the sidebar, below the histogram (**Photo → RAW Profile** chooses a profile directly). Each profile shows as a thumbnail of your photo in it, the one in use checked, grouped by source:
 
 - **Built-in**: `RAWmakase Color`, `Standard`, and embedded DNG / Apple ProRAW profiles.
 - **Adobe Raw**: Locally installed Adobe Camera Raw profiles (`Adobe Color`, `Adobe Standard`, `Adobe Landscape`, `Adobe Portrait`, `Adobe Vivid`, `Adobe Monochrome`, etc.), automatically discovered when Adobe Camera Raw or Lightroom is installed on your Mac.
@@ -38,9 +38,19 @@ Open the **Inspector** (`I`) or press `P` to jump directly to **Basic Adjustment
 
 > **Tip:** Switching profiles re-renders on GPU in place without re-decoding the sensor. Each profile gets its own disk master cache entry, and Pica remembers your preferred profile per camera model across sessions.
 
+![The profile browser in Pica's sidebar: thumbnails of the photo in each camera profile, the one in use checked](./images/raw-profile-browser.webp)
+
+### Browsing Profiles
+
+- **Preview without choosing**: Move the pointer over a profile, or press `↑` / `↓`, and the photo and histogram show it at once—about 47 ms on a 33-megapixel RAW, about 90 ms for the first after a pause of a second or more. Nothing is saved, and no other photo is developed. Going back to one of the last four profiles you previewed is instant.
+- **Back to your profile**: Move the pointer off the list and the photo shows the profile in use again.
+- **Choose**: Click a profile or press `Return`. The frame on screen stays (no flash), Pica remembers the profile for that camera, and the browser stays open so you can keep comparing.
+- **Close**: Press `Esc` or `P`, or click **‹ Profile** at the top. `←` / `→` step to the next photo with the browser still open; `I` closes it and shows Info.
+- **Thumbnails** come in at about 21 ms each, the rows in view first, and never hold up the preview you are looking at.
+
 ### Instant Profile Switching
 
-Opening the **Profile** dropdown (or moving the pointer over it) readies the photo on the GPU while you read the list, so the profile you pick shows in **about 70–85 ms** instead of the ~530 ms a fresh RAW develop takes; a profile you have used on that photo before shows from its cached master in about 60 ms. The photo stays ready for 4 seconds after each pick, so trying one profile after another stays instant, and toggling **Lens Correction** right after is just as fast. While it is ready Pica keeps the photo's GPU renderer in memory (about 1.3 GB more for a 33-megapixel RAW) and releases it once you stop; neighboring photos pick up the new profile right after.
+Opening the profile browser (or moving the pointer over the **Profile** field) readies the photo on the GPU while you read the list, so previews and the profile you pick show in **under 100 ms** instead of the ~530 ms a fresh RAW develop takes. The photo stays ready while the browser is open (up to 30 seconds after your last preview or choice) and for 4 seconds after it closes or after a change from **Photo → RAW Profile**, so trying one profile after another stays instant, and toggling **Lens Correction** right after is just as fast. While it is ready Pica keeps the photo's GPU renderer in memory (about 1.3 GB more for a 33-megapixel RAW, up to about 2.3 GB more after previews and a choice) and releases it once you stop; neighboring photos pick up the new profile right after.
 
 ## Automatic Lens Correction
 

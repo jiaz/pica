@@ -80,7 +80,10 @@ On Windows and Linux, use `Ctrl` in place of `⌘` and `Alt` in place of `⌥`.
 | Action | Shortcut |
 | --- | --- |
 | Switch RAW / JPEG in grouped pair | `R` |
-| Open RAW Profile picker (Basic Adjustment) | `P` |
+| Open / close the RAW profile browser (Basic Adjustment) | `P` |
+| Preview the previous / next profile (profile browser) | `↑` / `↓` |
+| Choose the previewed profile (profile browser) | `Return` |
+| Close the profile browser | `Esc` |
 
 ### Files & Application
 

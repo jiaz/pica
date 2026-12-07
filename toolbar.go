@@ -150,10 +150,6 @@ func (v *viewer) closeMenus() bool {
 		v.setPairMenuOpen(false)
 		closed = true
 	}
-	if v.rawStyleMenuOpen.GetUntracked() {
-		v.rawStyleMenuOpen.Set(false)
-		closed = true
-	}
 	if v.navMenuOpen.GetUntracked() {
 		v.setNavMenuOpen(false)
 		closed = true

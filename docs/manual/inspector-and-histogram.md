@@ -34,7 +34,7 @@ Check for crushed blacks or blown highlights in an instant using the two triangu
 
 When viewing a camera RAW file, the Inspector surfaces two dedicated RAW sections directly beneath the Histogram:
 
-- **Basic Adjustment (`P`)**: Switch camera color profiles in place from the grouped **Profile** dropdown (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`). Pressing `P` opens the Inspector, expands Basic Adjustment, and focuses the picker. (Omitted on non-RAW photos.)
+- **Basic Adjustment (`P`)**: The **Profile** field shows the camera color profile in use. Clicking it, or pressing `P`, opens the **profile browser** in its place below the histogram: thumbnails of the photo in every profile, grouped by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`), to preview with the pointer or `↑` / `↓` and choose with a click or `Return` (see [Browsing Profiles](./raw-and-lens-correction.md#browsing-profiles)). (Omitted on non-RAW photos, where `P` opens the Inspector and expands Basic Adjustment.)
 - **Lens Correction**: Toggle **Enable Profile Corrections** on or off on GPU in real time, inspect the matched profile name and source (`Adobe Profile`, `Built-in`, or `Lensfun`), or click **Download Lensfun** when an unsupported lens needs the optional fallback database.
 
 ## EXIF, Camera & Color Profile Info

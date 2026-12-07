@@ -280,7 +280,7 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	shown(t, app, "DSC0002.ARW")
 
 	app.Key("i")
-	app.WaitFor("id:basic-profile-dropdown", 2*time.Second)
+	app.WaitFor("id:basic-profile-field", 2*time.Second)
 
 	stage := app.Find("id:stage")
 	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width * 0.5, Y: stage.Frame.Size.Height * 0.5})
@@ -292,9 +292,10 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	})
 
 	// Switch to Camera Vivid -> histogram sample recomputes to bluish (R ~12%, B ~96%).
-	app.Press("id:basic-profile-dropdown")
+	app.Press("id:basic-profile-field")
 	app.WaitFor("id:profile:Camera Vivid", time.Second)
 	app.Press("id:profile:Camera Vivid")
+	app.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera Vivid"
 	})

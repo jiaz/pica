@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/rawengine"
@@ -29,6 +32,8 @@ type fakeBrowseEngine struct {
 	// canceled.
 	hold                  chan struct{}
 	inFlight, maxInFlight int
+	// fail is a photo whose development fails, by its base name.
+	fail string
 }
 
 // browseProfiles are the profiles fakeBrowseEngine's photos offer, in the
@@ -56,6 +61,9 @@ func newFakeBrowseEngine() *fakeBrowseEngine {
 }
 
 func (f *fakeBrowseEngine) Render(ctx context.Context, req rawengine.Request) (rawengine.Frame, error) {
+	if f.fail != "" && filepath.Base(req.Path) == f.fail {
+		return rawengine.Frame{}, errors.New("cannot develop " + f.fail)
+	}
 	fr, err := f.fakeRawEngine.Render(ctx, req)
 	if err == nil {
 		paintLook(fr)
@@ -204,30 +212,129 @@ func stageLook(app *nsgotest.App, eng *fakeBrowseEngine) string {
 	return eng.lookOf(photoSource(app, "a.arw").Pixels)
 }
 
-// openBrowser opens the profile browser on a.arw and waits for the photo to
-// be readied.
-func openBrowser(t *testing.T, app *nsgotest.App, v *viewer, eng *fakeBrowseEngine) {
+// openBrowser opens the profile browser with P and waits for its rows and
+// for the photo to be readied.
+func openBrowser(t *testing.T, app *nsgotest.App, eng *fakeBrowseEngine) {
 	t.Helper()
-	do(app, v.openProfileBrowser)
+	app.Key("p")
+	app.WaitFor("id:profile:Camera VV2", 2*time.Second)
 	app.WaitUntil(2*time.Second, func() bool { return len(eng.primes()) > 0 })
 }
 
-// highlight highlights name with the pointer and waits for the stage to show
-// it.
-func highlight(t *testing.T, app *nsgotest.App, v *viewer, eng *fakeBrowseEngine, name string) {
+// highlight moves the pointer over name's row and waits for the stage to
+// show it.
+func highlight(t *testing.T, app *nsgotest.App, eng *fakeBrowseEngine, name string) {
 	t.Helper()
-	do(app, func() { v.highlightProfile(name, false) })
+	app.Hover("id:profile:" + name)
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == name })
+}
+
+// highlighted is the highlighted profile the browser's header names.
+func highlighted(app *nsgotest.App) string {
+	if !app.Exists("id:profile-browser-highlight") {
+		return ""
+	}
+	return app.Find("id:profile-browser-highlight").Text
+}
+
+// checked are the rows with a check mark.
+func checked(app *nsgotest.App) []string {
+	var names []string
+	for _, o := range browseProfiles {
+		if app.Exists("id:profile-check:" + o.Name) {
+			names = append(names, o.Name)
+		}
+	}
+	return names
+}
+
+// rowsInView are the profiles whose rows show in the list, top to bottom.
+func rowsInView(app *nsgotest.App) []string {
+	list := app.Find("id:profile-browser-list")
+	top, bottom := list.Offset.Y, list.Offset.Y+list.Frame.Size.Height
+	var names []string
+	for _, o := range browseProfiles {
+		row := app.Find("id:profile:" + o.Name).Parent
+		if y := row.Frame.Origin.Y; y+row.Frame.Size.Height > top && y < bottom {
+			names = append(names, o.Name)
+		}
+	}
+	return names
+}
+
+func TestOpeningTheBrowserListsTheProfilesWithTheChosenOneChecked(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, _ := startBrowsing(t, eng)
+
+	// P shows the hidden sidebar with the browser open in it.
+	app.Key("p")
+	app.WaitFor("id:profile-browser", 2*time.Second)
+	for _, id := range []string{"id:right-sidebar", "id:inspector-section:histogram", "id:profile-browser-back", "id:profile-group:ADOBE RAW", "id:profile-group:CAMERA MATCHING"} {
+		if !app.Exists(id) {
+			t.Fatalf("the open browser does not show %s", id)
+		}
+	}
+	for _, o := range browseProfiles {
+		if !app.Exists("id:profile:" + o.Name) {
+			t.Fatalf("the browser lists no %s", o.Name)
+		}
+	}
+	for _, id := range []string{"id:inspector-section:basic-adjustment", "id:inspector-section:lens-correction", "id:inspector-section:info"} {
+		if app.Exists(id) {
+			t.Fatalf("%s shows beside the open browser", id)
+		}
+	}
+	if got := checked(app); len(got) != 1 || got[0] != "Adobe Color" {
+		t.Fatalf("checked rows %v, want the chosen Adobe Color", got)
+	}
+	if got := highlighted(app); got != "" {
+		t.Fatalf("the header names %q as highlighted before anything is", got)
+	}
+
+	// Closed, the sections show again, with the field naming the chosen
+	// profile; a click on it opens the browser.
+	app.Key("escape")
+	app.WaitFor("id:basic-profile-field", time.Second)
+	if app.Exists("id:profile-browser") || app.Find("id:basic-profile-value").Text != "Adobe Color" {
+		t.Fatal("closing the browser does not show the Profile field with Adobe Color")
+	}
+	app.Press("id:basic-profile-field")
+	app.WaitFor("id:profile-browser", time.Second)
+	if got := checked(app); len(got) != 1 || got[0] != "Adobe Color" {
+		t.Fatalf("reopened, checked rows %v, want Adobe Color", got)
+	}
+}
+
+func TestTheBrowserOpensWithTheChosenRowInView(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+	app.Press("id:profile:Camera VV2")
+	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Camera VV2" })
+	app.Key("escape")
+	app.WaitFor("id:basic-profile-field", time.Second)
+
+	app.Key("p")
+	app.WaitFor("id:profile-browser-list", time.Second)
+	app.Settle()
+	if got := rowsInView(app); !slices.Contains(got, "Camera VV2") {
+		t.Fatalf("the browser opened with %v in view, want the chosen Camera VV2 among them", got)
+	}
 }
 
 func TestAHighlightShowsItsProfileWithoutChoosingIt(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
 	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	openBrowser(t, app, eng)
 	chosen := v.rawFrames[v.currentUntracked()]
 
-	highlight(t, app, v, eng, "Camera FL")
+	highlight(t, app, eng, "Camera FL")
+	if got := highlighted(app); got != "Camera FL" {
+		t.Fatalf("the header names %q, want Camera FL", got)
+	}
 	got := eng.developedNames(false)
 	if len(got) != 1 || got[0] != "Camera FL" {
 		t.Fatalf("highlighting asked the engine for %v, want Camera FL once", got)
@@ -242,8 +349,8 @@ func TestAHighlightShowsItsProfileWithoutChoosingIt(t *testing.T) {
 		t.Fatalf("the highlight developed %+v, want a.arw at its frame's %d pixels, Full %v, as it is corrected", req, chosen.edge, chosen.full)
 	}
 	// Nothing is chosen, saved, or developed for another photo or a master.
-	if name := v.rawProfileName(v.currentUntracked()); name != "Adobe Color" {
-		t.Fatalf("the photo's profile became %q", name)
+	if got := checked(app); len(got) != 1 || got[0] != "Adobe Color" {
+		t.Fatalf("checked rows %v, want Adobe Color still", got)
 	}
 	if p := v.rawCameraPref["Sony ILCE-7M4"]; p != "" {
 		t.Fatalf("the camera's profile was saved as %q", p)
@@ -263,44 +370,51 @@ func TestAHighlightShowsItsProfileWithoutChoosingIt(t *testing.T) {
 func TestLeavingTheListShowsTheChosenFrameWithoutDeveloping(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
 	chosen := photoSource(app, "a.arw")
 
-	highlight(t, app, v, eng, "Camera FL")
+	highlight(t, app, eng, "Camera FL")
 	developed, rendered := len(eng.developments()), eng.count()
-	do(app, func() { v.clearProfileHighlight(true) })
+	app.Hover("id:stage")
 	if got := photoSource(app, "a.arw"); got.Version != chosen.Version || stageLook(app, eng) != "Adobe Color" {
 		t.Fatal("the stage does not show the chosen frame once the pointer left the list")
+	}
+	if got := highlighted(app); got != "" {
+		t.Fatalf("with the pointer off the list the header names %q", got)
 	}
 	pause(app, 100*time.Millisecond)
 	if len(eng.developments()) != developed || eng.count() != rendered {
 		t.Fatal("the chosen profile was developed again")
 	}
 
-	// A highlight the keys moved stays when the pointer leaves the list.
-	do(app, func() { v.moveProfileHighlight(1) })
+	// A highlight the keys moved stays as the pointer leaves the list for
+	// the stage.
+	highlight(t, app, eng, "Adobe Color")
+	app.Key("down")
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Adobe Landscape" })
-	do(app, func() { v.clearProfileHighlight(true) })
-	if hl := v.pb.hl.GetUntracked(); hl.name != "Adobe Landscape" || !hl.byKeys {
-		t.Fatalf("the highlight is %+v after the pointer left the list, want Adobe Landscape by keys", hl)
+	app.HoverAt("id:stage", core.Point{X: 40, Y: 40})
+	if got := highlighted(app); got != "Adobe Landscape" || stageLook(app, eng) != "Adobe Landscape" {
+		t.Fatalf("with the pointer over the stage the highlight is %q, want Adobe Landscape", got)
 	}
+	// It moves when the pointer comes over a row.
+	highlight(t, app, eng, "Camera NT")
 }
 
 func TestGoingBackToARecentHighlightDevelopsNothing(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
 
-	highlight(t, app, v, eng, "Camera FL")
-	highlight(t, app, v, eng, "Camera NT")
+	highlight(t, app, eng, "Camera FL")
+	highlight(t, app, eng, "Camera NT")
 	n := len(eng.developedNames(false))
-	do(app, func() { v.highlightProfile("Camera FL", false) })
+	app.Hover("id:profile:Camera FL")
 	if got := stageLook(app, eng); got != "Camera FL" {
 		t.Fatalf("going back, the stage shows %q in the next frame, want Camera FL", got)
 	}
-	do(app, func() { v.highlightProfile("Adobe Color", false) })
+	app.Hover("id:profile:Adobe Color")
 	if got := stageLook(app, eng); got != "Adobe Color" {
 		t.Fatalf("on the chosen row, the stage shows %q in the next frame, want Adobe Color", got)
 	}
@@ -313,76 +427,91 @@ func TestGoingBackToARecentHighlightDevelopsNothing(t *testing.T) {
 func TestArrowKeysMoveTheHighlightAndStopAtTheEnds(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
-	hl := func() string { return v.pb.hl.GetUntracked().name }
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
 
 	// From the chosen row, the first.
-	do(app, func() { v.moveProfileHighlight(-1) })
-	if hl() != "Adobe Color" {
-		t.Fatalf("up from the first row highlighted %q", hl())
+	app.Key("up")
+	if got := highlighted(app); got != "Adobe Color" {
+		t.Fatalf("up from the first row highlighted %q", got)
 	}
-	do(app, func() { v.moveProfileHighlight(1) })
-	if hl() != "Adobe Landscape" || !v.pb.hl.GetUntracked().byKeys {
-		t.Fatalf("down highlighted %+v, want Adobe Landscape by keys", v.pb.hl.GetUntracked())
+	app.Key("down")
+	if got := highlighted(app); got != "Adobe Landscape" {
+		t.Fatalf("down highlighted %q, want Adobe Landscape", got)
 	}
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Adobe Landscape" })
 	for range len(browseProfiles) + 2 {
-		do(app, func() { v.moveProfileHighlight(1) })
+		app.Key("down")
 	}
-	if hl() != "Camera VV2" {
-		t.Fatalf("down past the end highlighted %q, want the last, Camera VV2", hl())
+	if got := highlighted(app); got != "Camera VV2" {
+		t.Fatalf("down past the end highlighted %q, want the last, Camera VV2", got)
 	}
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Camera VV2" })
-	do(app, func() { v.moveProfileHighlight(-1) })
-	if hl() != "Camera ST" {
-		t.Fatalf("up from the last highlighted %q, want Camera ST", hl())
+	if got := rowsInView(app); !slices.Contains(got, "Camera VV2") {
+		t.Fatalf("the keys' highlight is not scrolled into view: %v show", got)
+	}
+	app.Key("up")
+	if got := highlighted(app); got != "Camera ST" {
+		t.Fatalf("up from the last highlighted %q, want Camera ST", got)
 	}
 }
 
 func TestChoosingAHighlightKeepsItsFrameAndSavesThePreference(t *testing.T) {
-	eng := newFakeBrowseEngine()
-	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	for _, how := range []string{"click", "return"} {
+		t.Run(how, func(t *testing.T) {
+			eng := newFakeBrowseEngine()
+			readyTimes(t, time.Minute, time.Minute)
+			app, v := startBrowsing(t, eng)
+			openBrowser(t, app, eng)
 
-	highlight(t, app, v, eng, "Camera FL")
-	shown := photoSource(app, "a.arw")
-	do(app, v.chooseHighlightedProfile)
-	pause(app, 150*time.Millisecond)
+			want := "Camera FL"
+			if how == "click" {
+				highlight(t, app, eng, want)
+			} else {
+				want = "Adobe Landscape"
+				app.Key("down")
+				app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == want })
+			}
+			shown := photoSource(app, "a.arw")
+			if how == "click" {
+				app.Press("id:profile:" + want)
+			} else {
+				app.Key("enter")
+			}
+			pause(app, 150*time.Millisecond)
 
-	if got := photoSource(app, "a.arw"); got.Version != shown.Version || stageLook(app, eng) != "Camera FL" {
-		t.Fatal("choosing swapped the frame on the stage")
-	}
-	if name := v.rawProfileName(v.currentUntracked()); name != "Camera FL" {
-		t.Fatalf("the photo's profile is %q, want Camera FL", name)
-	}
-	if p := v.rawCameraPref["Sony ILCE-7M4"]; p != "Camera FL" {
-		t.Fatalf("the camera's profile is %q, want Camera FL", p)
-	}
-	if eng.asked("a.arw", "Camera FL") {
-		t.Fatal("the chosen profile was developed again for the photo")
-	}
-	if got := eng.storedNames(); len(got) != 1 || got[0] != "Camera FL" {
-		t.Fatalf("stored masters %v, want Camera FL's", got)
-	}
-	if hl := v.pb.hl.GetUntracked().name; hl != "Camera FL" || !v.pb.open.GetUntracked() {
-		t.Fatalf("after choosing, the highlight is %q and open %v; want Camera FL, open", hl, v.pb.open.GetUntracked())
+			if got := photoSource(app, "a.arw"); got.Version != shown.Version || stageLook(app, eng) != want {
+				t.Fatal("choosing swapped the frame on the stage")
+			}
+			if got := checked(app); len(got) != 1 || got[0] != want {
+				t.Fatalf("checked rows %v, want %s", got, want)
+			}
+			if p := v.rawCameraPref["Sony ILCE-7M4"]; p != want {
+				t.Fatalf("the camera's profile is %q, want %s", p, want)
+			}
+			if eng.asked("a.arw", want) {
+				t.Fatal("the chosen profile was developed again for the photo")
+			}
+			if got := eng.storedNames(); len(got) != 1 || got[0] != want {
+				t.Fatalf("stored masters %v, want %s's", got, want)
+			}
+			if got := highlighted(app); got != want || !app.Exists("id:profile-browser") {
+				t.Fatalf("after choosing the header names %q, open %v; want %s, open", got, app.Exists("id:profile-browser"), want)
+			}
+		})
 	}
 }
 
 func TestClosingRightAfterChoosingStillStoresTheMaster(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
-	highlight(t, app, v, eng, "Camera FL")
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+	highlight(t, app, eng, "Camera FL")
 	release := eng.holdDevelops()
 
-	do(app, func() {
-		v.chooseHighlightedProfile()
-		v.closeProfileBrowser()
-	})
+	app.Press("id:profile:Camera FL")
+	app.Key("escape")
 	pause(app, 50*time.Millisecond)
 	release()
 	app.WaitUntil(2*time.Second, func() bool { return len(eng.storedNames()) > 0 })
@@ -398,16 +527,18 @@ func TestChoosingARowNotYetDevelopedPicksIt(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
 	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	openBrowser(t, app, eng)
 
-	do(app, func() { v.chooseProfile("Camera NT") })
+	// A press with no pointer over the list first, as a touch or
+	// automation makes.
+	app.Press("id:profile:Camera NT")
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Camera NT" })
-	app.WaitUntil(2*time.Second, func() bool { return v.rawProfileName(v.currentUntracked()) == "Camera NT" })
+	app.WaitUntil(2*time.Second, func() bool { return slices.Equal(checked(app), []string{"Camera NT"}) })
 	if p := v.rawCameraPref["Sony ILCE-7M4"]; p != "Camera NT" {
 		t.Fatalf("the camera's profile is %q, want Camera NT", p)
 	}
-	if hl := v.pb.hl.GetUntracked().name; hl != "Camera NT" {
-		t.Fatalf("the highlight is %q, want Camera NT", hl)
+	if got := highlighted(app); got != "Camera NT" {
+		t.Fatalf("the highlight is %q, want Camera NT", got)
 	}
 }
 
@@ -415,11 +546,12 @@ func TestASweepLeavesAtMostOneRequestWaiting(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
 	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
+	openBrowser(t, app, eng)
 	app.WaitUntil(2*time.Second, func() bool { return len(eng.developments()) > 0 }) // a thumbnail
 	release := eng.holdDevelops()
 
-	// The pointer crosses ten rows between two frames.
+	// The pointer crosses ten rows between two frames, faster than a
+	// headless hover moves.
 	do(app, func() {
 		for _, o := range browseProfiles[1:11] {
 			v.highlightProfile(o.Name, false)
@@ -432,7 +564,7 @@ func TestASweepLeavesAtMostOneRequestWaiting(t *testing.T) {
 	}
 	// One row at a time, each canceled by the next.
 	for _, o := range browseProfiles[1:6] {
-		do(app, func() { v.highlightProfile(o.Name, false) })
+		app.Hover("id:profile:" + o.Name)
 	}
 	release()
 	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Adobe Vivid" })
@@ -448,7 +580,7 @@ func TestASweepLeavesAtMostOneRequestWaiting(t *testing.T) {
 func TestThumbnailsComeInViewFirstAndNeverAheadOfAHighlight(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
+	app, _ := startBrowsing(t, eng)
 	var mu sync.Mutex
 	var arrived []string
 	onProfileThumb = func(_, name string) {
@@ -459,17 +591,22 @@ func TestThumbnailsComeInViewFirstAndNeverAheadOfAHighlight(t *testing.T) {
 	t.Cleanup(func() { onProfileThumb = nil })
 	release := eng.holdDevelops()
 
-	do(app, func() { v.setProfileThumbsInView(6, 8) })
-	openBrowser(t, app, v, eng)
+	openBrowser(t, app, eng)
 	app.WaitUntil(2*time.Second, func() bool { return len(eng.developments()) == 1 })
 	first := eng.developments()[0]
-	if first.Profile != "Camera FL" || first.MaxEdge != browseThumbEdge || filepath.Base(first.Path) != "a.arw" || !first.LensCorrection {
-		t.Fatalf("the first thumbnail asked for %+v, want Camera FL, the first row in view, at %d pixels", first, browseThumbEdge)
+	if first.Profile != "Adobe Color" || first.MaxEdge != browseThumbEdge || filepath.Base(first.Path) != "a.arw" || !first.LensCorrection {
+		t.Fatalf("the first thumbnail asked for %+v, want Adobe Color, the top row, at %d pixels", first, browseThumbEdge)
+	}
+	// Scrolled to the end, the rows there come next.
+	app.Scroll("id:profile-browser-list", 2000)
+	inView := rowsInView(app)
+	if slices.Contains(inView, "Adobe Landscape") || !slices.Contains(inView, "Camera VV2") {
+		t.Fatalf("scrolled to the end, %v show", inView)
 	}
 	// A highlight goes before the thumbnail in flight.
-	do(app, func() { v.highlightProfile("Adobe Neutral", false) })
+	app.Hover("id:profile:Camera SH")
 	app.WaitUntil(2*time.Second, func() bool { return len(eng.developments()) == 2 })
-	if got := eng.developments()[1]; got.Profile != "Adobe Neutral" || got.MaxEdge <= 512 {
+	if got := eng.developments()[1]; got.Profile != "Camera SH" || got.MaxEdge <= 512 {
 		t.Fatalf("after a highlight the engine was asked for %+v, want the highlight", got)
 	}
 	release()
@@ -478,31 +615,32 @@ func TestThumbnailsComeInViewFirstAndNeverAheadOfAHighlight(t *testing.T) {
 		defer mu.Unlock()
 		return len(arrived) == len(browseProfiles)
 	})
-	want := []string{"Camera FL", "Camera IN", "Camera NT", "Adobe Color", "Adobe Landscape", "Adobe Neutral"}
+	// The thumbnail in flight gave way to the highlight; then the rows in
+	// view came first, top to bottom.
 	mu.Lock()
-	got := append([]string(nil), arrived[:len(want)]...)
+	got := append([]string(nil), arrived[:len(inView)]...)
 	mu.Unlock()
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("thumbnails arrived in the order %v, want %v first", got, want)
+	if !slices.Equal(got, inView) {
+		t.Fatalf("thumbnails arrived in the order %v, want the rows in view first, %v", got, inView)
 	}
-	if src, ok := v.profileThumb("Camera SH"); !ok || src.Pixels == nil || eng.lookOf(src.Pixels) != "Camera SH" {
-		t.Fatal("Camera SH's row has no thumbnail of its look")
+	if src := app.Find("id:profile-thumb:Camera SH").Image.Source; src.Pixels == nil || eng.lookOf(src.Pixels) != "Camera SH" {
+		t.Fatal("Camera SH's row shows no thumbnail of its look")
 	}
 }
 
 func TestSteppingDropsTheHighlightAndKeepsTheBrowserOpen(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
-	highlight(t, app, v, eng, "Camera FL")
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+	highlight(t, app, eng, "Camera FL")
 
 	app.Key("right")
 	shown(t, app, "b.arw")
-	if hl := v.pb.hl.GetUntracked().name; hl != "" {
-		t.Fatalf("after stepping the highlight is %q", hl)
+	if got := highlighted(app); got != "" {
+		t.Fatalf("after stepping the header names %q", got)
 	}
-	if !v.pb.open.GetUntracked() {
+	if !app.Exists("id:profile-browser") {
 		t.Fatal("stepping closed the browser")
 	}
 	// The new photo's thumbnails follow.
@@ -514,46 +652,119 @@ func TestSteppingDropsTheHighlightAndKeepsTheBrowserOpen(t *testing.T) {
 		}
 		return false
 	})
-	if _, ok := v.profileThumb("Camera FL"); ok && v.pb.key.path != v.currentUntracked() {
-		t.Fatal("a.arw's thumbnails show for b.arw")
+}
+
+func TestEscapePAndTheHeaderButtonCloseTheBrowser(t *testing.T) {
+	for _, how := range []string{"escape", "p", "header"} {
+		t.Run(how, func(t *testing.T) {
+			eng := newFakeBrowseEngine()
+			readyTimes(t, time.Minute, time.Minute)
+			app, _ := startBrowsing(t, eng)
+			openBrowser(t, app, eng)
+			app.Key("down")
+			app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Adobe Landscape" })
+
+			if how == "header" {
+				app.Press("id:profile-browser-back")
+			} else {
+				app.Key(how)
+			}
+			if app.Exists("id:profile-browser") || !app.Exists("id:basic-profile-field") {
+				t.Fatal("the browser did not close back to the sections")
+			}
+			if got := stageLook(app, eng); got != "Adobe Color" {
+				t.Fatalf("after closing the stage shows %q, want the chosen Adobe Color", got)
+			}
+			// Opened again, nothing is highlighted.
+			app.Key("p")
+			app.WaitFor("id:profile-browser", time.Second)
+			if got := highlighted(app); got != "" {
+				t.Fatalf("reopened, the header names %q", got)
+			}
+		})
 	}
 }
 
-func TestClosingTheBrowserDropsTheHighlight(t *testing.T) {
+func TestIAndHidingTheSidebarCloseTheBrowser(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
-	highlight(t, app, v, eng, "Camera FL")
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
 
-	do(app, v.closeProfileBrowser)
-	if got := stageLook(app, eng); got != "Adobe Color" {
-		t.Fatalf("after closing the stage shows %q, want the chosen Adobe Color", got)
+	// I shows the sections again with Info expanded; the sidebar stays.
+	app.Key("i")
+	if app.Exists("id:profile-browser") || !app.Exists("id:right-sidebar") || !app.Exists("id:inspector-section-body:info") {
+		t.Fatal("I did not close the browser to the sections with Info expanded")
 	}
-	if hl := v.pb.hl.GetUntracked().name; hl != "" {
-		t.Fatalf("after closing the highlight is %q", hl)
+
+	// Hiding the sidebar closes the browser with it.
+	app.Key("p")
+	app.WaitFor("id:profile-browser", time.Second)
+	app.Press("id:right-sidebar-toggle")
+	app.WaitUntil(time.Second, func() bool { return !app.Exists("id:right-sidebar") })
+	app.Press("id:right-sidebar-toggle")
+	app.WaitFor("id:right-sidebar", time.Second)
+	if app.Exists("id:profile-browser") {
+		t.Fatal("the browser is open again with the sidebar")
 	}
 }
 
 func TestTheGridDropsTheHighlightAndDevelopsNothingForTheBrowser(t *testing.T) {
 	eng := newFakeBrowseEngine()
 	readyTimes(t, time.Minute, time.Minute)
-	app, v := startBrowsing(t, eng)
-	openBrowser(t, app, v, eng)
-	highlight(t, app, v, eng, "Camera FL")
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+	highlight(t, app, eng, "Camera FL")
 	app.WaitUntil(2*time.Second, func() bool {
-		_, ok := v.profileThumb("Camera VV2")
-		return ok
+		return app.Find("id:profile-thumb:Camera VV2").Image.Source.Pixels != nil
 	})
 
-	do(app, v.toggleGrid)
+	app.Key("g")
+	app.WaitFor("id:grid", time.Second)
 	n := len(eng.developments())
-	do(app, func() { v.highlightProfile("Camera NT", false) })
+	app.Hover("id:profile:Camera NT")
 	pause(app, 100*time.Millisecond)
-	if hl := v.pb.hl.GetUntracked().name; hl != "" {
-		t.Fatalf("in the grid the highlight is %q", hl)
+	if got := highlighted(app); got != "" {
+		t.Fatalf("in the grid the header names %q", got)
 	}
 	if got := eng.developments(); len(got) != n {
 		t.Fatalf("in the grid the browser developed %+v", got[n:])
+	}
+
+	// The grid keeps its keys with the browser opened over it: Return
+	// opens the photo.
+	app.Key("p")
+	app.Key("p")
+	app.WaitFor("id:profile-browser", time.Second)
+	app.Key("enter")
+	app.WaitUntil(time.Second, func() bool { return !app.Exists("id:grid") })
+}
+
+func TestAPhotoWithoutProfilesShowsAMessage(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	eng.fail = "f.arw"
+	eng.blockOn, eng.block = "e.arw", make(chan struct{})
+	readyTimes(t, time.Minute, time.Minute)
+	app, _ := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+
+	// While its first frame develops.
+	app.Key("end")
+	app.Key("left")
+	shown(t, app, "e.arw")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Exists("id:profile-browser-message") && app.Find("id:profile-browser-message").Text == "Loading…"
+	})
+	close(eng.block)
+	app.WaitFor("id:profile:Camera VV2", 2*time.Second)
+
+	// Once it cannot be developed.
+	app.Key("right")
+	shown(t, app, "f.arw")
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Exists("id:profile-browser-message") && app.Find("id:profile-browser-message").Text == "No profiles for this photo"
+	})
+	if !app.Exists("id:profile-browser") {
+		t.Fatal("the browser closed on a photo without profiles")
 	}
 }
