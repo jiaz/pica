@@ -598,6 +598,15 @@
       color: var(--accent-ink);
     }
 
+    .tab-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -4px;
+    }
+
+    .tab-btn[aria-selected="true"]:focus-visible {
+      outline-color: #FFFFFF;
+    }
+
     .explorer-hint {
       font-family: var(--font-mono);
       font-size: 12.5px;
