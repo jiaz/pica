@@ -84,26 +84,33 @@ color management for free.
      four highlights again at once), developed from the decode the engine holds for the current
      photo only, with no master read or written and no other photo developed. The pointer leaving
      the list shows the chosen profile again. A click or `Return` chooses the highlighted profile,
-     keeping its frame on screen, and the browser stays open; `Esc`, `P` or its **‹ Profile**
-     button close it, `←`/`→` step to the next photo with it open, `I` closes it and shows Info,
-     and hiding the sidebar closes it. Thumbnails come in at about 21 ms each, the rows in view
-     first, never ahead of a highlight; the last four highlight frames (at most 128 MiB) and the
-     thumbnails are kept for the current photo. `Photo > RAW Profile` chooses a profile directly.
-     Each profile has its own master; the chosen profile is remembered per camera model across
-     runs and used by directional prefetching. **A change of profile shows in under 100 ms**
-     (measured on 33-megapixel ARWs: 70–85 ms for a profile not developed before and 60–65 ms
-     from a cached master, against the 520–550 ms of opening and decoding the RAW again; a change
-     of lens correction, about 100 ms against 510), because the engine holds the current photo
-     ready: its full-resolution decode and the GPU renderer's work on it stay in memory (Pica then
-     uses about 2.5 GB with a 33-megapixel photo, 1.3 GB more than once it lets the renderer go;
-     after highlights and a choice in the browser, about 3.5 GB, since the renderer keeps its
-     work at the highlights' size and at the master's) from the moment the browser opens or the
-     pointer comes over the **Profile** field, where the photo is opened and decoded if the engine
-     no longer has it (about half a second, while the list is read), until 4 s after the last
-     change or the browser's closing, and for at most 30 s after the last highlight or choice
-     under an open browser. Neighbours wait that long before following a change, since
-     developing one would take the engine from the current photo. A first change from
-     `Photo > RAW Profile` or the lens correction switch starts from what the engine has then:
+     keeping its frame on screen, and the browser stays open; its 4096 px master is stored in the
+     background once the browser closes (only the last choice is stored; if you step away, enter
+     the grid, or quit first, that photo's master is created normally the next time it is
+     developed). `Esc`, `P` or its **‹ Profile** button close it, `←`/`→` step to the next photo
+     with it open, `I` closes it and shows Info, and hiding the sidebar closes it. Thumbnails come
+     in at about 21 ms each, the rows in view first, never ahead of a highlight; the last four
+     highlight frames (at most 128 MiB) and the thumbnails are kept for the current photo. `Photo >
+     RAW Profile` chooses a profile directly. Each profile has its own master; the chosen profile
+     is remembered per camera model across runs and used by directional prefetching. **A change of
+     profile shows in under 100 ms** (measured on 33-megapixel ARWs: 70–85 ms for a profile not
+     developed before and 60–65 ms from a cached master, against the 520–550 ms of opening and
+     decoding the RAW again; a change of lens correction, about 100 ms against 510), because the
+     engine holds the current photo ready: opening the browser or moving the pointer over the
+     **Profile** field completes the full-resolution decode and prepares the GPU renderer at
+     thumbnail size (256 px at 2×). Measured live with in-process `proc_pid_rusage`, Pica uses
+     about 1.8 GB once open with thumbnails, up to about 2.7 GB while browsing, about 3.1 GB for a
+     moment on close after a choice while storing the 4096 px master, and about 1.1–1.2 GB once let
+     go (synthetic 7008×4672 DNGs from `scripts/gen-synthetic-dng.py`; CC0 14.2-megapixel 4608×3072
+     `Sony ILCE-7M4` ARW: about 1.0 / 1.8 / 2.2 GB). After a change from `Photo > RAW Profile` or
+     the lens correction switch, the photo stays held at master size for 4 s, using about 2.5 GB.
+     The photo stays held from the moment the browser opens or the pointer comes over the
+     **Profile** field, where the photo is opened and decoded if the engine no longer has it (about
+     half a second, while the list is read), until 4 s after the last change or the browser's
+     closing, and for at most 30 s after the last highlight or choice under an open browser.
+     Neighbours wait that long before following a change, since developing one would take the
+     engine from the current photo. A first change from `Photo > RAW Profile` or the lens
+     correction switch starts from what the engine has then:
      60–65 ms from a cached master, 220–550 ms otherwise; the ones after it are as fast as the
      browser's. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
      prefetches the next 1–2 RAWs in the user's travel direction (from their masters, or developing

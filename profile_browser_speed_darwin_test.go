@@ -18,6 +18,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/memtest"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/internal/rawmaster"
 	"github.com/jiaz/pica/internal/rendercache"
@@ -368,9 +369,11 @@ func TestProfileBrowserSpeedOnRAWs(t *testing.T) {
 
 	pump(time.Second)
 	memory("after the sweep")
+	row("peak physical footprint while open (MB)", fmt.Sprintf("%.0f", memtest.PeakFootprintMB(t)))
 
 	// Closed, once the photo is let go and the engine's renderer freed.
 	onUI(v.closeProfileBrowser)
 	pump(rawReadyAfterSwitch + 3*time.Second)
 	memory("closed, the photo let go")
+	row("peak physical footprint overall (MB)", fmt.Sprintf("%.0f", memtest.PeakFootprintMB(t)))
 }
