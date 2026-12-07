@@ -128,8 +128,11 @@ they keep compiling.
   `./scripts/fake-card.sh`; `Attach` attaches it hidden from Finder and, when the test ends,
   detaches it (the script tries again while the volume is busy, then forces it) and fails the test
   if it is still attached, since a card left over shows in the Mac's Pica and makes the next card
-  `UNTITLED 1`. Every test that attaches a card goes through it; `TestBusyCardIsDetached` holds a
-  card's volume busy and sees it detached.
+  `UNTITLED 1`. Every test that attaches a card goes through it. Its own tests are
+  `fakecard_darwin_test.go` in package main, run with `-target macos` apart from the headless
+  tests, whose timing a card's disk work beside them upsets on CI: `TestBusyCardIsDetachedOnMac`
+  holds a card's volume busy and sees it detached, and `TestCardLeftAttachedIsAnErrorOnMac` sees a
+  detach that does nothing reported.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
   fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings
