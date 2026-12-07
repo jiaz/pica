@@ -177,10 +177,47 @@ func (w *importWindow) filterBar(cx *core.Scope) core.Node {
 			chip(pick.KindRAW, locales.ImportRAW),
 			chip(pick.KindJPEG, locales.ImportJPEG),
 			chip(pick.KindVideo, locales.ImportVideo),
+			core.Show{When: w.hasFailed, Then: w.failedChip},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			importLink(cx, "import-tick-all", func() string { return locales.ImportTickAll(cx) }, listedTickable, func() { w.tickAll(true) }),
 			importLink(cx, "import-untick-all", func() string { return locales.ImportUntickAll(cx) }, listedTickable, func() { w.tickAll(false) }),
 		},
+	}
+}
+
+// failedChip lists only what failed in the last import, while chosen; it
+// shows while the import's result has failures.
+func (w *importWindow) failedChip(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	count := core.NewMemo(cx, func() int {
+		planned := w.planned.Get()
+		w.filterRev.Get()
+		for _, c := range w.filter.Counts(planned, importFacetFailed) {
+			return c.Count
+		}
+		return 0
+	})
+	on := func() bool {
+		w.filterRev.Get()
+		return w.filter.IsChosen(importFacetFailed, importFailedOpt)
+	}
+	return core.View{
+		TestID:    "import-failed",
+		Role:      core.RoleCheckbox,
+		LabelFunc: func() string { return locales.ImportFailed(cx) },
+		Checked:   on,
+		OnPress: func(core.PressEvent) {
+			w.changeFilter(func(f *pick.Filter) { f.Toggle(importFacetFailed, importFailedOpt) })
+		},
+		StyleFunc: func() core.Style {
+			s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Height: core.Pt(24), Padding: core.Edges{Left: 9, Right: 9}, CornerRadius: 12,
+				BorderWidth: 1, BorderColor: ui.Alpha(colors.Danger(), 0.35)}
+			if on() {
+				s.Background, s.BorderColor = ui.Alpha(colors.Danger(), 0.18), ui.Alpha(colors.Danger(), 0.5)
+			}
+			return s
+		},
+		Children: importFilterLabel(cx, on, func() string { return locales.ImportFailed(cx) }, count.Get, func() core.Color { return core.RGBA(0xffd2cf, 1) }),
 	}
 }
 

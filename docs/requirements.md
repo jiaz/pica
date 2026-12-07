@@ -321,6 +321,12 @@ only as they scroll into view.
   a field under it (`import.layout`, `import.folderName`; a slash in the name becomes a dash);
   photos and videos use the same layout. Under the section, the room left on the destination, read
   off the main thread: one line per volume when photos and videos go to different ones.
+- A banner at the top of To says what keeps an import from starting, and Import is off while it
+  stands: a Photos or Videos folder on a volume under `/Volumes` that isn't mounted (`“Photos NAS”
+  is not connected` · Connect it in Finder or choose another folder), or a volume with less room
+  than what is ticked needs on it (`2.2 MB ticked, 1.6 MB free` · Untick some or choose another
+  folder). Volumes mounting and unmounting update it; once a folder's volume is back, the files are
+  judged again.
 - After each read, and again whenever a destination or the layout changes, every file is judged
   off the main thread: already there when its target holds the same content, already imported
   when its fingerprint is in the import history (a file in the app's data folder) and its target
@@ -380,7 +386,8 @@ only as they scroll into view.
   card.
 - The bottom bar ends with **Cancel**, which closes the window, and **Import N Items**, the default
   button (Return), N being the tiles that would be imported. Import is off while nothing would be
-  imported, while no Photos folder is chosen, and while the source is read or judged.
+  imported, while no Photos folder is chosen, while a banner stands, and while the source is read
+  or judged.
 - An import copies what would be imported off the main thread. Each file is written beside its
   target under a temporary name, verified when Verify copies is on, renamed into place, and added
   to the import history. While it runs, the Mac doesn't sleep (the display may), the sidebar, the
@@ -402,6 +409,11 @@ only as they scroll into view.
   folder of the newest day imported (photos before videos) in the main window's grid and closes the
   window. With Eject card when done on and nothing failed, the card is ejected as from the sidebar,
   and an eject that fails says so in the main window.
+- When files failed in an import that ran to its end, a **Failed** chip joins the filter bar,
+  chosen, and the browser lists the items that failed, each marked; turning it off lists the rest.
+  **Try Again** takes Show Photos' place and copies only the failed files of those items that
+  aren't at their targets yet; the card isn't ejected while anything failed. Once nothing failed,
+  the chip goes and Show Photos is back. An import shorter than a second took `1 s`.
 
 ### Settings
 

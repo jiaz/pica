@@ -1,6 +1,6 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, check shots with Quick Look, and import them, verified, with the card ejected when it's done.
+description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, check shots with Quick Look, and import them, verified, trying again what failed, with the card ejected when it's done.
 order: 6
 ---
 
@@ -44,6 +44,13 @@ The **To** section, under **From**, says where your photos and videos go:
   | **In one folder** | the folder named in the field under it, such as `Trip` |
 
 Under the section, Pica shows how much room is left on the drive, with one line for each drive when photos and videos go to different ones. Once a Photos folder is chosen, each day's header shows where that day lands, such as `→ 2026/2026-12-05`.
+
+If something keeps the import from starting, a banner at the top of **To** says so, and **Import** stays off until it's sorted out:
+
+- **"Photos NAS" is not connected**: A folder you chose is on a network share or a drive that isn't connected. Connect it in Finder, and Pica picks it up as soon as it's back, or choose another folder.
+- **2.2 MB ticked, 1.6 MB free**: The drive doesn't have room for everything ticked. Untick some, or choose a folder on another drive.
+
+![The Import window with a banner at the top of To saying 2.2 MB are ticked and 1.6 MB are free, and Import turned off](./images/importing-no-room.webp)
 
 Pica checks every file against the folders you chose and against its import history, so it knows what is new, what you've imported before (even if you've since deleted it), and what's already in the destination. It checks again whenever you change a folder or the layout, without holding up the window; with no Photos folder chosen, it goes by the history alone.
 
@@ -106,7 +113,7 @@ The **Options** section, under **To**, sets how an import goes:
 - **Verify copies** (on by default): Pica reads each copy back from the destination and checks it against the original, byte for byte, before counting it as imported. It takes about as long again as the copying.
 - **Eject card when done** (on by default, shown for a card): Once everything is imported, Pica ejects the card, so you can take it out. If anything failed, the card stays in.
 
-Click **Import N Items** in the bottom bar, or press `Return`. It's off while nothing is ticked, until you choose a Photos folder, and while Pica is still reading the source or checking it against the destination. **Cancel** closes the window.
+Click **Import N Items** in the bottom bar, or press `Return`. It's off while nothing is ticked, until you choose a Photos folder, while a banner stands in **To**, and while Pica is still reading the source or checking it against the destination. **Cancel** closes the window.
 
 While the import runs:
 
@@ -125,6 +132,10 @@ When it's done, the bottom bar says what was imported, its size and how long it 
 
 - **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window.
 - **Done** closes the window.
+
+If some files couldn't be copied, the bottom bar says how many failed and that they're still on the card, and the card isn't ejected. A **Failed** chip joins the filter bar, chosen, so the browser lists just those items, each marked; turn it off to see the rest again. Click **Try Again** to copy only the files that failed. Once they're all imported, the chip goes, the card is ejected if **Eject card when done** is on, and **Show Photos** is back.
+
+![An import with two photos failed: the Failed chip chosen in the filter bar, the two photos marked with an exclamation point, and the bottom bar saying 6 of 8 imported and 2 failed, still on the card, with Done and Try Again](./images/importing-failed.webp)
 
 Everything you imported is in Pica's import history, so the next time you open this card, **New** lists only what was shot since.
 

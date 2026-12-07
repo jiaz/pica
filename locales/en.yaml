@@ -318,3 +318,9 @@ importMinutes: "{m} min {s} s"
 importHours: "{h} h {m} min"
 importDone: Done
 importShowPhotos: Show Photos
+importTryAgain: Try Again
+importFailed: Failed
+importDestGone: "“{name}” is not connected"
+importDestGoneHint: Connect it in Finder or choose another folder.
+importNoRoom: "{needed} ticked, {free} free"
+importNoRoomHint: Untick some or choose another folder.
