@@ -37,52 +37,45 @@ type ScanProgress struct {
 	Total int
 }
 
+// Counts holds the number of photo and video items (tiles) in a source folder.
+type Counts struct {
+	Photos int
+	Videos int
+}
+
+// Total returns Photos + Videos.
+func (c Counts) Total() int {
+	return c.Photos + c.Videos
+}
+
+// Count walks root and counts photo and video items under the same listing,
+// skipping, pairing, and sidecar rules as Scan, reading only directory listings
+// and never opening any file.
+func Count(ctx context.Context, root string, opts ScanOptions) (Counts, error) {
+	items, _, err := listItems(ctx, defaultFS(opts.fs), root, opts, nil)
+	if err != nil {
+		return Counts{}, err
+	}
+	var c Counts
+	for _, it := range items {
+		if it.Kind == KindVideo {
+			c.Videos++
+		} else {
+			c.Photos++
+		}
+	}
+	return c, nil
+}
+
 // Scan walks root, groups supported photos (pairing same-stem RAW + JPEG/HEIF)
 // and video clips with their same-directory sidecars, computes per-file
 // fingerprints, reads photo EXIF capture times and MP4/MOV lengths with bounded
 // concurrency, and returns items ordered by time taken, then name.
 func Scan(ctx context.Context, root string, opts ScanOptions, progress func(ScanProgress)) ([]Item, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	fsys := defaultFS(opts.fs)
-	st, err := fsys.Stat(root)
+	items, totalFiles, err := listItems(ctx, fsys, root, opts, newThumbLookup(fsys))
 	if err != nil {
 		return nil, err
-	}
-	if !st.IsDir() {
-		return nil, fmt.Errorf("importer: %s is not a directory", root)
-	}
-
-	var dirs []string
-	if opts.Subfolders {
-		if err := collectDirs(ctx, fsys, root, &dirs); err != nil {
-			return nil, err
-		}
-	} else {
-		dirs = []string{root}
-	}
-
-	thmbnl := newThumbLookup(fsys)
-	var items []Item
-	totalFiles := 0
-	for _, dir := range dirs {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		rel, err := filepath.Rel(root, dir)
-		if err != nil || rel == "." {
-			rel = ""
-		}
-		entries, err := fsys.ReadDir(dir)
-		if err != nil {
-			return nil, err
-		}
-		dirItems := groupDir(dir, rel, entries, thmbnl)
-		for _, it := range dirItems {
-			totalFiles += len(it.Files)
-		}
-		items = append(items, dirItems...)
 	}
 
 	if progress != nil {
@@ -162,15 +155,64 @@ func Scan(ctx context.Context, root string, opts ScanOptions, progress func(Scan
 	return items, nil
 }
 
-func collectDirs(ctx context.Context, fsys fileSystem, dir string, out *[]string) error {
+type listedDir struct {
+	path    string
+	entries []os.DirEntry
+}
+
+func listItems(ctx context.Context, fsys fileSystem, root string, opts ScanOptions, thmbnl *thumbLookup) ([]Item, int, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	st, err := fsys.Stat(root)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !st.IsDir() {
+		return nil, 0, fmt.Errorf("importer: %s is not a directory", root)
+	}
+
+	var dirs []listedDir
+	if opts.Subfolders {
+		if err := collectDirs(ctx, fsys, root, &dirs); err != nil {
+			return nil, 0, err
+		}
+	} else {
+		entries, err := fsys.ReadDir(root)
+		if err != nil {
+			return nil, 0, err
+		}
+		dirs = []listedDir{{path: root, entries: entries}}
+	}
+
+	var items []Item
+	totalFiles := 0
+	for _, d := range dirs {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		rel, err := filepath.Rel(root, d.path)
+		if err != nil || rel == "." {
+			rel = ""
+		}
+		dirItems := groupDir(d.path, rel, d.entries, thmbnl)
+		for _, it := range dirItems {
+			totalFiles += len(it.Files)
+		}
+		items = append(items, dirItems...)
+	}
+	return items, totalFiles, nil
+}
+
+func collectDirs(ctx context.Context, fsys fileSystem, dir string, out *[]listedDir) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	*out = append(*out, dir)
 	entries, err := fsys.ReadDir(dir)
 	if err != nil {
 		return err
 	}
+	*out = append(*out, listedDir{path: dir, entries: entries})
 	var subdirs []string
 	parentIsM4ROOT := strings.EqualFold(filepath.Base(dir), "M4ROOT")
 	for _, e := range entries {
@@ -361,7 +403,7 @@ func groupDir(dir, rel string, entries []os.DirEntry, thmbnl *thumbLookup) []Ite
 				return compareNames(a.Name, b.Name)
 			})
 		}
-		if it.Kind == KindVideo {
+		if it.Kind == KindVideo && thmbnl != nil {
 			stem := folder.PairStem(it.Name)
 			if p := thmbnl.sonyThumb(dir, stem); p != "" {
 				it.ThumbPath = p

@@ -70,6 +70,8 @@ var Parameters = map[string][]string{
 	"SidebarParentName":              {"name"},
 	"SidebarEjectName":               {"name"},
 	"SidebarImportName":              {"name"},
+	"CardPillCounts":                 {"counts"},
+	"CardPillLabel":                  {"name", "counts"},
 	"SettingsCacheSummary":           {"size", "count"},
 	"SettingsCacheSizeMB":            {"mb"},
 	"SettingsCacheSizeGB":            {"gb"},
@@ -147,6 +149,8 @@ type Translation struct {
 	SidebarParentName              func(name string) string
 	SidebarEjectName               func(name string) string
 	SidebarImportName              func(name string) string
+	CardPillCounts                 func(counts string) string
+	CardPillLabel                  func(name string, counts string) string
 	SettingsCacheSummary           func(size string, count int) string
 	SettingsCacheSizeMB            func(mb string) string
 	SettingsCacheSizeGB            func(gb string) string
@@ -332,6 +336,7 @@ const (
 	textSidebarDevices
 	textSidebarEject
 	textSidebarImport
+	textCardPillDismiss
 	textSidebarPlaces
 	textSidebarNavigation
 	textSidebarSiblings
@@ -579,6 +584,7 @@ var keyOfText = [numTexts]string{
 	"sidebarDevices",
 	"sidebarEject",
 	"sidebarImport",
+	"cardPillDismiss",
 	"sidebarPlaces",
 	"sidebarNavigation",
 	"sidebarSiblings",
@@ -824,6 +830,7 @@ var textsEn = i18n.NewTexts(""+
 	"DEVICES"+
 	"Eject"+
 	"Import…"+
+	"Dismiss"+
 	"PLACES"+
 	"NAVIGATION"+
 	"Sibling Folders"+
@@ -1066,6 +1073,7 @@ var textsEn = i18n.NewTexts(""+
 		7,
 		5,
 		9,
+		7,
 		6,
 		10,
 		15,
@@ -1302,6 +1310,12 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SidebarImportName != nil {
 		s.SidebarImportName = t.SidebarImportName
+	}
+	if t.CardPillCounts != nil {
+		s.CardPillCounts = t.CardPillCounts
+	}
+	if t.CardPillLabel != nil {
+		s.CardPillLabel = t.CardPillLabel
 	}
 	if t.SettingsCacheSummary != nil {
 		s.SettingsCacheSummary = t.SettingsCacheSummary
@@ -2959,6 +2973,55 @@ func (msgs Messages) SidebarImportName(name string) string {
 		}
 	}
 }
+
+// CardPillCounts says "· {counts}"
+// in the language the app shows under cx.
+func CardPillCounts(cx *core.Scope, counts string) string { return For(cx).CardPillCounts(counts) }
+
+// CardPillCounts is the package's CardPillCounts in the language of msgs.
+func (msgs Messages) CardPillCounts(counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillCounts(counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillCounts; f != nil {
+			return f(counts)
+		}
+		switch lang {
+		case "", "en":
+			return "· " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillLabel says "{name} · {counts}"
+// in the language the app shows under cx.
+func CardPillLabel(cx *core.Scope, name string, counts string) string {
+	return For(cx).CardPillLabel(name, counts)
+}
+
+// CardPillLabel is the package's CardPillLabel in the language of msgs.
+func (msgs Messages) CardPillLabel(name string, counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillLabel(name, counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillLabel; f != nil {
+			return f(name, counts)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(name) + " · " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillDismiss says "Dismiss"
+// in the language the app shows under cx.
+func CardPillDismiss(cx *core.Scope) string { return For(cx).CardPillDismiss() }
+
+// CardPillDismiss is the package's CardPillDismiss in the language of msgs.
+func (msgs Messages) CardPillDismiss() string { return msgs.text(textCardPillDismiss) }
 
 // SidebarPlaces says "PLACES"
 // in the language the app shows under cx.
