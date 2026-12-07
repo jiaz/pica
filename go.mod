@@ -5,7 +5,8 @@ go 1.27.4
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
-	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261205.0.20261206115703-7b0668c02820
+	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207113059-33bd90aee99b
+	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.50.0
 )
 
@@ -29,7 +30,6 @@ require (
 	github.com/sergi/go-diff v1.4.5 // indirect
 	github.com/tinylib/msgp v1.6.3 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	github.com/yuin/goldmark v1.8.7 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/image v0.48.0 // indirect

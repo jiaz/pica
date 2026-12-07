@@ -45,8 +45,8 @@ github.com/makiuchi-d/gozxing v0.1.1 h1:xxqijhoedi+/lZlhINteGbywIrewVdVv2wl9r5O9
 github.com/makiuchi-d/gozxing v0.1.1/go.mod h1:eRIHbOjX7QWxLIDJoQuMLhuXg9LAuw6znsUtRkNw9DU=
 github.com/modelcontextprotocol/go-sdk v1.9.0 h1:XVjBrIMg82x7ff2bqwSPgRThLp4TC1lGTX74Ofaie1g=
 github.com/modelcontextprotocol/go-sdk v1.9.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
-github.com/nsgo-dev/nsgo v0.5.1-nightly.20261205.0.20261206115703-7b0668c02820 h1:puHJiy1nwaGMVcL29e5cfAwIzdK9cvMhD9T7pqG3boA=
-github.com/nsgo-dev/nsgo v0.5.1-nightly.20261205.0.20261206115703-7b0668c02820/go.mod h1:UFbd8I9VCnbwPS/Wg1Fd6Iy6Xt9wEmMHeEIh8CbfLIY=
+github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207113059-33bd90aee99b h1:RzDn0+w8QYgZEVVKl8+rCGVF4jXkTHajTEncIudIHaU=
+github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207113059-33bd90aee99b/go.mod h1:UFbd8I9VCnbwPS/Wg1Fd6Iy6Xt9wEmMHeEIh8CbfLIY=
 github.com/philhofer/fwd v1.2.0 h1:e6DnBTl7vGY+Gz322/ASL4Gyp1FspeMvx1RNDoToZuM=
 github.com/philhofer/fwd v1.2.0/go.mod h1:RqIHx9QI14HlwKwm98g9Re5prTQ6LdeRQn+gXJFxsJM=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
