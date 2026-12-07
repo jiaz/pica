@@ -313,7 +313,13 @@ only as they scroll into view.
   pair; a video shows a play mark and its length, or its size when it has none. Thumbnails load only
   for rows near the screen. A tile-size slider at the left of the bottom bar (80–240 points, 128 by
   default, remembered as `import.tileSize`) sets the tiles' size, and the columns follow the window's
-  width. The bottom bar also says what the source holds (photos, videos and their size).
+  width. The bottom bar also says what the source holds (photos, videos and their size) and how
+  many tiles are highlighted.
+- Tiles are highlighted as in Finder: a click highlights one, Shift-click a range from the last one
+  clicked, Command-click adds or removes one; the arrow keys move the highlight (up and down keep
+  the column across days) and keep it in view, Shift-arrows extend it, Command-A highlights all and
+  Escape clears it. Letters and digits do nothing. A double-click or Command-Y opens Quick Look on
+  the listed items, starting at the highlighted one; for a RAW and JPEG pair it shows the RAW.
 
 ### Settings
 
@@ -395,7 +401,7 @@ an M5 Pro on 2026-11-26.
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
 | Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
-| Import: scrolling the browser | the display's frame rate | 59.8–59.9 fps at 60 Hz over 2,000 tiles across 20 days (p95 18.5–19.1 ms, 0.4–0.7% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
+| Import: scrolling the browser | the display's frame rate | 59.7–59.9 fps at 60 Hz over 2,000 tiles across 20 days (p95 18.5–19.2 ms, 0.4–0.9% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 
 Camera RAW photos are measured with `TestRawMasterSpeedOnRAWs` (headless, the viewer's own

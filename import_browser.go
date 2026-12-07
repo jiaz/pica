@@ -13,6 +13,7 @@ import (
 
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/importer"
+	"github.com/jiaz/pica/internal/pick"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -88,6 +89,40 @@ func buildImportRows(items []importer.Item, cols int) (rows []importRow, headers
 	return rows, headers
 }
 
+// importTileRow is the row of tiles holding the item at index, or -1.
+func importTileRow(rows []importRow, index int) int {
+	return slices.IndexFunc(rows, func(r importRow) bool {
+		return !r.header && index >= r.first && index < r.first+r.n
+	})
+}
+
+// importStep is the item an arrow moves to from the item at cur, in rows
+// of n items: the one before or after it, or the one in its column of the
+// row of tiles above or below, across a day's header (the last of a
+// shorter row). It stays at the first and last items and rows.
+func importStep(rows []importRow, n, cur int, dir pick.Direction) int {
+	switch dir {
+	case pick.DirLeft:
+		return max(cur-1, 0)
+	case pick.DirRight:
+		return min(cur+1, n-1)
+	}
+	r := importTileRow(rows, cur)
+	if r < 0 {
+		return cur
+	}
+	col, step := cur-rows[r].first, 1
+	if dir == pick.DirUp {
+		step = -1
+	}
+	for i := r + step; i >= 0 && i < len(rows); i += step {
+		if t := rows[i]; !t.header {
+			return t.first + min(col, t.n-1)
+		}
+	}
+	return cur
+}
+
 // importRowKey names a row by what it shows, so rows keep their cells as
 // columns change around them.
 func importRowKey(items []importer.Item, r importRow) any {
@@ -125,11 +160,59 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 	}
 	visGen := w.src.beginGridVisible(nil)
 	cx.Cleanup(func() { w.src.clearGridVisible(visGen) })
+	list := &core.Ref{}
 	listed := false
+	// The rows shown, first to last, for keeping the highlight in view.
+	viewFirst, viewLast := -1, -1
+	rowsNow := func() []importRow { return core.Untracked(cx, func() []importRow { return lay.Get().rows }) }
+	reveal := func() {
+		r := importTileRow(rowsNow(), w.focused())
+		switch {
+		case r < 0:
+		case r <= viewFirst:
+			list.ScrollToIndexAt(r, 0, importHeaderH, false)
+		case r >= viewLast:
+			list.ScrollToIndexAt(r, 1, 0, false)
+		}
+	}
+	arrow := func(dir pick.Direction, extend bool) {
+		rows, cur := rowsNow(), w.focused()
+		w.highlight(func(h *pick.Highlight[string]) {
+			if cur < 0 {
+				h.Arrow(w.ids, 1, dir)
+				return
+			}
+			next := w.ids[importStep(rows, len(w.ids), cur, dir)]
+			if extend {
+				h.ShiftClick(w.ids, next)
+			} else {
+				h.Click(w.ids, next)
+			}
+		})
+		reveal()
+	}
+	for _, k := range []struct {
+		key string
+		dir pick.Direction
+	}{{"left", pick.DirLeft}, {"right", pick.DirRight}, {"up", pick.DirUp}, {"down", pick.DirDown}} {
+		cx.OnKey(k.key, func() { arrow(k.dir, false) })
+		cx.OnKey("shift+"+k.key, func() { arrow(k.dir, true) })
+	}
+	cx.OnKey("mod+a", func() { w.highlight(func(h *pick.Highlight[string]) { h.SelectAll(w.ids) }) })
+	cx.OnKey("escape", func() {
+		// The binding takes Escape before an open menu does.
+		if w.sourceMenuOpen.GetUntracked() {
+			w.sourceMenuOpen.Set(false)
+			return
+		}
+		w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
+	})
+	cx.OnKey("mod+y", w.preview)
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{core.List{
 			TestID: "import-list",
+			Ref:    list,
 			Count:  func() int { return len(lay.Get().rows) },
 			Key: func(i int) any {
 				return importRowKey(w.items.GetUntracked(), core.Untracked(cx, func() importRow { return rowAt(i) }))
@@ -147,7 +230,12 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 				}
 				items := w.items.GetUntracked()
 				var paths []string
+				viewFirst, viewLast = -1, -1
 				for _, tok := range vi.Viewable {
+					if viewFirst < 0 || tok.Index < viewFirst {
+						viewFirst = tok.Index
+					}
+					viewLast = max(viewLast, tok.Index)
 					r := core.Untracked(cx, func() importRow { return rowAt(tok.Index) })
 					if r.header {
 						continue
@@ -251,9 +339,21 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 		}
 		return ""
 	}
+	lit := func() bool { return w.highlighted(item().Main().Path) }
 	return core.View{
 		TestID:    "import-tile",
+		Role:      core.RoleButton,
 		LabelFunc: func() string { return validUTF8(item().Name) },
+		Selected:  lit,
+		OnPress: func(e core.PressEvent) {
+			i := core.Untracked(cx, index)
+			if e.Clicks >= 2 {
+				w.press(i, core.Modifiers{})
+				w.preview()
+				return
+			}
+			w.press(i, e.Modifiers)
+		},
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(side()), Gap: 4, AlignItems: core.AlignCenter}
 		},
@@ -261,12 +361,18 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					s := side()
+					bg, line := ui.Alpha(colors.Text(), 0.04), core.Transparent
+					if lit() {
+						bg, line = ui.Alpha(colors.Accent(), 0.16), colors.Accent()
+					}
 					return core.Style{
 						Width:          core.Pt(s),
 						Height:         core.Pt(s),
 						CornerRadius:   7,
 						BorderCurve:    core.BorderCurveContinuous,
-						Background:     ui.Alpha(colors.Text(), 0.04),
+						Background:     bg,
+						BorderWidth:    2,
+						BorderColor:    line,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Position:       core.Relative,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -187,12 +188,14 @@ func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 		},
 	}
 	return ui.Menu{
-		TestID:    "import-source",
-		LabelFunc: func() string { return locales.ImportSourceLabel(cx) },
-		Face:      face,
-		Trigger:   ui.Button{Style: core.Style{Width: core.Pct(100)}},
-		Placement: core.PlaceBottom,
-		Align:     core.AlignStart,
+		TestID:       "import-source",
+		Open:         w.sourceMenuOpen.Get,
+		OnOpenChange: func(open bool, _ base.Reason) { w.sourceMenuOpen.Set(open) },
+		LabelFunc:    func() string { return locales.ImportSourceLabel(cx) },
+		Face:         face,
+		Trigger:      ui.Button{Style: core.Style{Width: core.Pct(100)}},
+		Placement:    core.PlaceBottom,
+		Align:        core.AlignStart,
 		Children: []core.Node{
 			core.Each(v.cards, func(vol cardwatch.Volume) string { return vol.Path }, func(cx *core.Scope, vol func() cardwatch.Volume, _ func() int) core.Node {
 				first := vol()
@@ -425,6 +428,18 @@ func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 				Max:       importTileMax,
 				Step:      2,
 				Style:     core.Style{Width: core.Pt(110)},
+			},
+			core.Text{
+				TestID:   "import-highlighted",
+				MaxLines: 1,
+				ContentFunc: func() string {
+					if n := w.highlightedCount(); n > 0 {
+						return locales.ImportHighlighted(cx, n)
+					}
+					return ""
+				},
+				Style:     core.Style{FontSize: 13, FontVariant: core.FontTabularNums},
+				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Text{

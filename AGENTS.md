@@ -69,12 +69,13 @@ they keep compiling.
   in the sidebar's Devices section: watching volumes, opening and ejecting a card).
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
-  thread with `importer.Scan`, the listed items; the hook `importScan`), `import_view.go` (the
-  window: the sidebar's From section, the pane's messages, the bottom bar) and `import_browser.go`
-  (the browser: day-header and tile rows in a `core.List` with sticky headers, the tiles and their
-  thumbnails). `import_test.go` tests it headless on fake volumes; `import_darwin_test.go` has
-  `TestImportWindowOnMac` (a fake card in a real window: thumbnails and a pinned header; with
-  `PICA_EVIDENCE_DIR` it records the PR evidence), and `TestImportReadingSpeedOnMac` and `TestImportScrollingOnMac` (the
+  thread with `importer.Scan`, the listed items and their `pick.Highlight`, Quick Look; the hooks
+  `importScan` and `quickLook`), `import_view.go` (the window: the sidebar's From section, the
+  pane's messages, the bottom bar) and `import_browser.go` (the browser: day-header and tile rows in
+  a `core.List` with sticky headers, the tiles, their thumbnails and keys). `import_test.go` tests
+  it headless on fake volumes; `import_darwin_test.go` has `TestImportWindowOnMac` (a fake card in a
+  real window: thumbnails, a pinned header, highlighting, Quick Look; with `PICA_EVIDENCE_DIR` it
+  records the PR evidence), and `TestImportReadingSpeedOnMac` and `TestImportScrollingOnMac` (the
   reading and scrolling targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their
   measurements are appended to, since target runs don't print logs). `onImportListed`
   (`perf_hooks.go`) reports the browser first showing rows after each read.
