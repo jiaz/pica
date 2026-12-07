@@ -241,7 +241,7 @@ importNothing: "There are no photos or videos in “{name}”."
 importPhotos: "{count, plural, one {# photo} other {# photos}}"
 importVideos: "{count, plural, one {# video} other {# videos}}"
 importCountsBoth: "{photos}, {videos}"
-importHolds: "{counts} · {size}"
+importSummarySize: " · {size}"
 importTileSize: Tile size
 importHighlighted: "{count, plural, one {# highlighted} other {# highlighted}}"
 importPairBadge: RAW+J
@@ -259,3 +259,17 @@ importFolderName: Folder name
 importFolderNamePlaceholder: Folder name
 importFreeOn: "{size} free on {volume}"
 importFree: "{size} free"
+importNew: New
+importAll: All
+importRAW: RAW
+importJPEG: JPEG
+importVideo: Video
+importTickAll: Tick All
+importUntickAll: Untick All
+importTickLabel: "Import {name}"
+importSomePhotos: "{ticked} of {count, plural, one {# photo} other {# photos}}"
+importSomeVideos: "{ticked} of {count, plural, one {# video} other {# videos}}"
+importAlreadyImported: Imported
+importNothingNew: Everything here is already imported
+importShowAll: Show All
+importNothingToImport: Nothing to import

@@ -275,7 +275,7 @@ func TestImportWindowOnMac(t *testing.T) {
 	// The thumbnails show, a pair's from its JPEG and the clip's from the
 	// one its camera wrote.
 	imp.WaitUntil(15*time.Second, func() bool { return thumbsShown(imp, 10) })
-	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "24 photos, 1 video · ") {
+	if got := imp.Find("id:import-summary").Text; !strings.HasPrefix(got, "24 photos, 1 video · ") {
 		t.Fatalf("bottom bar = %q, want 24 photos, 1 video · …", got)
 	}
 	if rec != nil {
@@ -453,6 +453,186 @@ func writeImportPhotos(t *testing.T, dir string, n, days int) {
 	}
 }
 
+// TestImportPickingOnMac picks what to import from a fake card in a real
+// window, four of its first day's photos already in the Photos folder:
+// unticking a day by its box, ticking and unticking a highlighted range by
+// a tile's box and by Space, and turning a kind off, the bottom bar's
+// count following each; All listing the four greyed; and, once all of it
+// is in the folder, the browser saying so. It skips where this Mac can't
+// attach disk images. With PICA_EVIDENCE_DIR set it saves the window as it
+// opens (import-pick.png), All (import-pick-all.png), nothing new
+// (import-pick-nothing-new.png) and a recording (import-pick.mp4).
+func TestImportPickingOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("mounts a disk image in a real window: -target macos")
+	}
+	img := fakeCardImage(t, "-c", "24", "-d", "3", "-r", "2", "-v")
+	useTempThumbs(t)
+	plans := recordPlans(t)
+	out := os.Getenv("PICA_EVIDENCE_DIR")
+	root := t.TempDir()
+	if out != "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if root, err = os.MkdirTemp(filepath.Join(home, "Pictures"), "Pica evidence "); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(root) })
+	}
+	photos := filepath.Join(root, "Photos")
+	storage := map[string]string{
+		"sidebar.shown":            persistedJSON(t, true),
+		"import.photoDestinations": persistedJSON(t, []string{photos}),
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
+	app.WaitFor("id:sidebar-places", 5*time.Second)
+	app.Advance(volumeWatchDelay)
+	mnt := attachFakeCard(t, img)
+	name := filepath.Base(mnt)
+	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
+
+	// Four of the first day's photos are in the Photos folder already.
+	copyFile := func(src, dst string) {
+		t.Helper()
+		data, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := []string{"DSC00003.JPG", "DSC00004.JPG", "DSC00005.JPG", "DSC00006.JPG"}
+	for _, f := range there {
+		copyFile(filepath.Join(mnt, "DCIM", "100MSDCF", f), filepath.Join(photos, "2026", "2026-12-05", f))
+	}
+
+	var rec *previewRecorder
+	var imp *nsgotest.Surface
+	frame := func(hold time.Duration) {
+		if rec != nil {
+			imp.Settle()
+			rec.frame(hold)
+		}
+	}
+	if out != "" {
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec = newPreviewRecorder(t, app)
+		rec.capture = func() []byte { return imp.CapturePNG() }
+	}
+	app.Press("id:sidebar-import:" + name)
+	imp = app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 15*time.Second)
+	imp.WaitUntil(15*time.Second, func() bool { return thumbsShown(imp, 10) })
+	summary := func(step, want string) {
+		t.Helper()
+		for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			imp.Settle()
+			got := imp.Find("id:import-summary").Text
+			if strings.HasPrefix(got, want) {
+				return
+			}
+			if time.Now().After(deadline) {
+				var days []string
+				for i := range inReadingOrder(imp, "id:import-day") {
+					days = append(days, dayBox(imp, i))
+				}
+				t.Fatalf("%s: bottom bar says %q, want %q…; days %q", step, got, want, days)
+			}
+		}
+	}
+	// New lists the rest, ticked.
+	summary("at first", "20 photos, 1 video · ")
+	if got := dayBox(imp, 0); got != "all 4 photos" {
+		t.Fatalf("first day: %q, want all 4 photos", got)
+	}
+	frame(1500 * time.Millisecond)
+	if out != "" {
+		writePreviewPNG(t, out, "import-pick.png", imp.CapturePNG())
+	}
+
+	// Its box unticks the first day.
+	pressDayBox(imp, 0)
+	summary("first day unticked", "16 photos, 1 video · ")
+	if got := dayBox(imp, 0); got != "none 0 of 4 photos" {
+		t.Fatalf("first day unticked: %q", got)
+	}
+	frame(1200 * time.Millisecond)
+
+	// A range highlighted, a tile's box ticks it all; Space unticks it and
+	// ticks it again.
+	imp.Press("label:DSC00001.ARW")
+	imp.PressWith("label:DSC00007.JPG", core.Modifiers{Shift: true})
+	imp.WaitUntil(2*time.Second, func() bool { return imp.Find("id:import-highlighted").Text == "3 highlighted" })
+	frame(900 * time.Millisecond)
+	imp.Press("label:Import DSC00002.ARW")
+	summary("range ticked", "19 photos, 1 video · ")
+	if got := dayBox(imp, 0); got != "some 3 of 4 photos" {
+		t.Fatalf("range ticked: %q", got)
+	}
+	frame(1200 * time.Millisecond)
+	imp.Key("space")
+	summary("range unticked by Space", "16 photos, 1 video · ")
+	frame(900 * time.Millisecond)
+	imp.Key("space")
+	summary("range ticked by Space", "19 photos, 1 video · ")
+	frame(1200 * time.Millisecond)
+
+	// Without JPEG, the pairs' RAWs and the clip are left.
+	imp.Key("escape")
+	imp.Press("id:import-kind:jpeg")
+	summary("JPEG off", "2 photos, 1 video · ")
+	frame(1500 * time.Millisecond)
+	imp.Press("id:import-kind:jpeg")
+	summary("JPEG on", "19 photos, 1 video · ")
+	frame(900 * time.Millisecond)
+
+	// All lists the four already there, greyed.
+	imp.Press("id:import-status:all")
+	imp.WaitUntil(2*time.Second, func() bool { return len(imp.Query("id:import-tile-imported")) == 4 })
+	for _, f := range there {
+		if box := imp.Find("label:Import " + f); !box.Props.Disabled || box.Props.Checked {
+			t.Fatalf("%s under All: box checked %v, disabled %v; want greyed", f, box.Props.Checked, box.Props.Disabled)
+		}
+	}
+	summary("All", "19 photos, 1 video · ")
+	frame(1800 * time.Millisecond)
+	if out != "" {
+		writePreviewPNG(t, out, "import-pick-all.png", imp.CapturePNG())
+	}
+
+	// Everything in the folder, New says so.
+	for _, it := range plans.last().planned {
+		for _, f := range it.Files {
+			if f.Status == importer.StatusNew && f.Target != "" {
+				copyFile(f.File.Path, f.Target)
+			}
+		}
+	}
+	imp.Press("id:import-status:new")
+	n := plans.count()
+	for _, layout := range []string{importLayoutDate, importLayoutYearDate} {
+		imp.Press("id:import-layout")
+		imp.WaitFor("id:import-layout:"+layout, 2*time.Second)
+		imp.Press("id:import-layout:" + layout)
+	}
+	imp.WaitUntil(5*time.Second, func() bool { return plans.count() >= n+2 })
+	imp.WaitFor("id:import-nothing-new", 5*time.Second)
+	summary("nothing new", "Nothing to import")
+	frame(1800 * time.Millisecond)
+	if out != "" {
+		writePreviewPNG(t, out, "import-pick-nothing-new.png", imp.CapturePNG())
+		rec.encodeMP4(filepath.Join(out, "import-pick.mp4"))
+	}
+}
+
 // TestImportReadingSpeedOnMac times reading a fake card of 1,000 files
 // (900 JPEGs, 100 of them with a RAW beside) from a press on its row to
 // its days in the browser, and the read alone, against 3 s per 1,000
@@ -562,7 +742,7 @@ func TestImportScrollingOnMac(t *testing.T) {
 	imp := app.Surface("title:Import")
 	imp.WaitFor("id:import-day >> nth=0", 30*time.Second)
 	imp.WaitUntil(10*time.Second, func() bool { return thumbsShown(imp, 10) })
-	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "2,000 photos · ") {
+	if got := imp.Find("id:import-summary").Text; !strings.HasPrefix(got, "2,000 photos · ") {
 		t.Fatalf("bottom bar = %q, want 2,000 photos", got)
 	}
 	var cx *core.Scope

@@ -84,10 +84,13 @@ var Parameters = map[string][]string{
 	"ImportPhotos":                   {"count"},
 	"ImportVideos":                   {"count"},
 	"ImportCountsBoth":               {"photos", "videos"},
-	"ImportHolds":                    {"counts", "size"},
+	"ImportSummarySize":              {"size"},
 	"ImportHighlighted":              {"count"},
 	"ImportFreeOn":                   {"size", "volume"},
 	"ImportFree":                     {"size"},
+	"ImportTickLabel":                {"name"},
+	"ImportSomePhotos":               {"ticked", "count"},
+	"ImportSomeVideos":               {"ticked", "count"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -136,10 +139,13 @@ type Translation struct {
 	ImportPhotos                   func(count int) string
 	ImportVideos                   func(count int) string
 	ImportCountsBoth               func(photos string, videos string) string
-	ImportHolds                    func(counts string, size string) string
+	ImportSummarySize              func(size string) string
 	ImportHighlighted              func(count int) string
 	ImportFreeOn                   func(size string, volume string) string
 	ImportFree                     func(size string) string
+	ImportTickLabel                func(name string) string
+	ImportSomePhotos               func(ticked string, count int) string
+	ImportSomeVideos               func(ticked string, count int) string
 }
 
 var supplied = map[string]Translation{}
@@ -356,6 +362,17 @@ const (
 	textImportLayoutFolder
 	textImportFolderName
 	textImportFolderNamePlaceholder
+	textImportNew
+	textImportAll
+	textImportRAW
+	textImportJPEG
+	textImportVideo
+	textImportTickAll
+	textImportUntickAll
+	textImportAlreadyImported
+	textImportNothingNew
+	textImportShowAll
+	textImportNothingToImport
 	numTexts
 )
 
@@ -572,6 +589,17 @@ var keyOfText = [numTexts]string{
 	"importLayoutFolder",
 	"importFolderName",
 	"importFolderNamePlaceholder",
+	"importNew",
+	"importAll",
+	"importRAW",
+	"importJPEG",
+	"importVideo",
+	"importTickAll",
+	"importUntickAll",
+	"importAlreadyImported",
+	"importNothingNew",
+	"importShowAll",
+	"importNothingToImport",
 }
 
 // textsEn are the messages without arguments in en.
@@ -785,7 +813,18 @@ var textsEn = i18n.NewTexts(""+
 	"By date"+
 	"In one folder"+
 	"Folder name"+
-	"Folder name",
+	"Folder name"+
+	"New"+
+	"All"+
+	"RAW"+
+	"JPEG"+
+	"Video"+
+	"Tick All"+
+	"Untick All"+
+	"Imported"+
+	"Everything here is already imported"+
+	"Show All"+
+	"Nothing to import",
 	[]uint16{
 		4,
 		12,
@@ -997,6 +1036,17 @@ var textsEn = i18n.NewTexts(""+
 		13,
 		11,
 		11,
+		3,
+		3,
+		3,
+		4,
+		5,
+		8,
+		10,
+		8,
+		35,
+		8,
+		17,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1171,8 +1221,8 @@ func Supply(lang string, t Translation) {
 	if t.ImportCountsBoth != nil {
 		s.ImportCountsBoth = t.ImportCountsBoth
 	}
-	if t.ImportHolds != nil {
-		s.ImportHolds = t.ImportHolds
+	if t.ImportSummarySize != nil {
+		s.ImportSummarySize = t.ImportSummarySize
 	}
 	if t.ImportHighlighted != nil {
 		s.ImportHighlighted = t.ImportHighlighted
@@ -1182,6 +1232,15 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportFree != nil {
 		s.ImportFree = t.ImportFree
+	}
+	if t.ImportTickLabel != nil {
+		s.ImportTickLabel = t.ImportTickLabel
+	}
+	if t.ImportSomePhotos != nil {
+		s.ImportSomePhotos = t.ImportSomePhotos
+	}
+	if t.ImportSomeVideos != nil {
+		s.ImportSomeVideos = t.ImportSomeVideos
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -3480,24 +3539,22 @@ func (msgs Messages) ImportCountsBoth(photos string, videos string) string {
 	}
 }
 
-// ImportHolds says "{counts} · {size}"
+// ImportSummarySize says " · {size}"
 // in the language the app shows under cx.
-func ImportHolds(cx *core.Scope, counts string, size string) string {
-	return For(cx).ImportHolds(counts, size)
-}
+func ImportSummarySize(cx *core.Scope, size string) string { return For(cx).ImportSummarySize(size) }
 
-// ImportHolds is the package's ImportHolds in the language of msgs.
-func (msgs Messages) ImportHolds(counts string, size string) string {
+// ImportSummarySize is the package's ImportSummarySize in the language of msgs.
+func (msgs Messages) ImportSummarySize(size string) string {
 	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportHolds(counts, size))
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSummarySize(size))
 	}
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].ImportHolds; f != nil {
-			return f(counts, size)
+		if f := supplied[lang].ImportSummarySize; f != nil {
+			return f(size)
 		}
 		switch lang {
 		case "", "en":
-			return msgs.arg(counts) + " · " + msgs.arg(size)
+			return " · " + msgs.arg(size)
 		}
 	}
 }
@@ -3672,3 +3729,166 @@ func (msgs Messages) ImportFree(size string) string {
 		}
 	}
 }
+
+// ImportNew says "New"
+// in the language the app shows under cx.
+func ImportNew(cx *core.Scope) string { return For(cx).ImportNew() }
+
+// ImportNew is the package's ImportNew in the language of msgs.
+func (msgs Messages) ImportNew() string { return msgs.text(textImportNew) }
+
+// ImportAll says "All"
+// in the language the app shows under cx.
+func ImportAll(cx *core.Scope) string { return For(cx).ImportAll() }
+
+// ImportAll is the package's ImportAll in the language of msgs.
+func (msgs Messages) ImportAll() string { return msgs.text(textImportAll) }
+
+// ImportRAW says "RAW"
+// in the language the app shows under cx.
+func ImportRAW(cx *core.Scope) string { return For(cx).ImportRAW() }
+
+// ImportRAW is the package's ImportRAW in the language of msgs.
+func (msgs Messages) ImportRAW() string { return msgs.text(textImportRAW) }
+
+// ImportJPEG says "JPEG"
+// in the language the app shows under cx.
+func ImportJPEG(cx *core.Scope) string { return For(cx).ImportJPEG() }
+
+// ImportJPEG is the package's ImportJPEG in the language of msgs.
+func (msgs Messages) ImportJPEG() string { return msgs.text(textImportJPEG) }
+
+// ImportVideo says "Video"
+// in the language the app shows under cx.
+func ImportVideo(cx *core.Scope) string { return For(cx).ImportVideo() }
+
+// ImportVideo is the package's ImportVideo in the language of msgs.
+func (msgs Messages) ImportVideo() string { return msgs.text(textImportVideo) }
+
+// ImportTickAll says "Tick All"
+// in the language the app shows under cx.
+func ImportTickAll(cx *core.Scope) string { return For(cx).ImportTickAll() }
+
+// ImportTickAll is the package's ImportTickAll in the language of msgs.
+func (msgs Messages) ImportTickAll() string { return msgs.text(textImportTickAll) }
+
+// ImportUntickAll says "Untick All"
+// in the language the app shows under cx.
+func ImportUntickAll(cx *core.Scope) string { return For(cx).ImportUntickAll() }
+
+// ImportUntickAll is the package's ImportUntickAll in the language of msgs.
+func (msgs Messages) ImportUntickAll() string { return msgs.text(textImportUntickAll) }
+
+// ImportTickLabel says "Import {name}"
+// in the language the app shows under cx.
+func ImportTickLabel(cx *core.Scope, name string) string { return For(cx).ImportTickLabel(name) }
+
+// ImportTickLabel is the package's ImportTickLabel in the language of msgs.
+func (msgs Messages) ImportTickLabel(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportTickLabel(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportTickLabel; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Import " + msgs.arg(name)
+		}
+	}
+}
+
+// ImportSomePhotos says "{ticked} of {count, plural, one {# photo} other {# photos}}"
+// in the language the app shows under cx.
+func ImportSomePhotos(cx *core.Scope, ticked string, count int) string {
+	return For(cx).ImportSomePhotos(ticked, count)
+}
+
+// ImportSomePhotos is the package's ImportSomePhotos in the language of msgs.
+func (msgs Messages) ImportSomePhotos(ticked string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSomePhotos(ticked, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSomePhotos; f != nil {
+			return f(ticked, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(ticked))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photo")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportSomeVideos says "{ticked} of {count, plural, one {# video} other {# videos}}"
+// in the language the app shows under cx.
+func ImportSomeVideos(cx *core.Scope, ticked string, count int) string {
+	return For(cx).ImportSomeVideos(ticked, count)
+}
+
+// ImportSomeVideos is the package's ImportSomeVideos in the language of msgs.
+func (msgs Messages) ImportSomeVideos(ticked string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSomeVideos(ticked, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSomeVideos; f != nil {
+			return f(ticked, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(ticked))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" video")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" videos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportAlreadyImported says "Imported"
+// in the language the app shows under cx.
+func ImportAlreadyImported(cx *core.Scope) string { return For(cx).ImportAlreadyImported() }
+
+// ImportAlreadyImported is the package's ImportAlreadyImported in the language of msgs.
+func (msgs Messages) ImportAlreadyImported() string { return msgs.text(textImportAlreadyImported) }
+
+// ImportNothingNew says "Everything here is already imported"
+// in the language the app shows under cx.
+func ImportNothingNew(cx *core.Scope) string { return For(cx).ImportNothingNew() }
+
+// ImportNothingNew is the package's ImportNothingNew in the language of msgs.
+func (msgs Messages) ImportNothingNew() string { return msgs.text(textImportNothingNew) }
+
+// ImportShowAll says "Show All"
+// in the language the app shows under cx.
+func ImportShowAll(cx *core.Scope) string { return For(cx).ImportShowAll() }
+
+// ImportShowAll is the package's ImportShowAll in the language of msgs.
+func (msgs Messages) ImportShowAll() string { return msgs.text(textImportShowAll) }
+
+// ImportNothingToImport says "Nothing to import"
+// in the language the app shows under cx.
+func ImportNothingToImport(cx *core.Scope) string { return For(cx).ImportNothingToImport() }
+
+// ImportNothingToImport is the package's ImportNothingToImport in the language of msgs.
+func (msgs Messages) ImportNothingToImport() string { return msgs.text(textImportNothingToImport) }
