@@ -34,7 +34,10 @@ Commands:
                            a minute apart); the pictures carry no EXIF date.
   attach IMAGE             Attach IMAGE under /Volumes without showing it in
                            Finder (-nobrowse); prints its mount point
-  detach TARGET            Eject a mount point or an attached IMAGE
+  detach TARGET            Eject a mount point or an attached IMAGE: tries
+                           again while its volume is busy, then forces it;
+                           fails if it is still attached, and does nothing
+                           to one that is not attached
   -h, --help               Show this help
 
 Example:
@@ -60,19 +63,65 @@ attach_at() {
   printf '%s\n' "$out" | awk -F'\t' 'NF >= 3 && $3 ~ /^\// { sub(/^[ \t]+/, "", $3); sub(/[ \t]+$/, "", $3); print $3; exit }'
 }
 
-# detach ejects a mount point or an attached image's disk.
-detach() {
-  local target="$1"
+# disk_of prints the whole disk TARGET is on while it is attached: TARGET
+# is an attached image, a mount point or a /dev/disk device. It prints
+# nothing for one that is not attached.
+disk_of() {
+  local target="$1" img="" real="" info
   if [[ -f "$target" ]]; then
-    local dev
-    dev="$(hdiutil info | awk -v img="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")" '
-      $1 == "image-path" { sub(/^image-path[ \t]*:[ \t]*/, ""); cur = $0 }
-      /^\/dev\/disk[0-9]+[ \t]/ && cur == img { print $1; exit }')"
-    [[ -n "$dev" ]] || die "$target is not attached"
-    target="$dev"
+    img="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"
+    real="$(cd "$(dirname "$target")" && pwd -P)/$(basename "$target")"
   fi
-  hdiutil detach -quiet "$target" 2>/dev/null || hdiutil detach -quiet -force "$target" 2>/dev/null ||
-    die "cannot detach $target"
+  info="$(hdiutil info)" || die "cannot list attached images"
+  printf '%s\n' "$info" | awk -F'\t' -v img="$img" -v real="$real" -v target="${target%/}" '
+    /^image-path/ { cur = $0; sub(/^image-path[ \t]*:[ \t]*/, "", cur); next }
+    /^\/dev\/disk[0-9]/ && !found {
+      dev = $1; sub(/[ \t]+$/, "", dev)
+      disk = dev; sub(/s[0-9]+$/, "", disk)
+      mnt = $NF; sub(/^[ \t]+/, "", mnt); sub(/[ \t]+$/, "", mnt)
+      if (img != "" ? (cur == img || cur == real) : (dev == target || disk == target || mnt == target)) {
+        print disk; found = 1
+      }
+    }'
+}
+
+# mounted reports whether DIR is a mount point.
+mounted() {
+  [[ -d "$1" ]] && [[ "$(stat -f %d "$1" 2>/dev/null)" != "$(stat -f %d "$1/.." 2>/dev/null)" ]]
+}
+
+# attached reports whether TARGET is still attached or mounted, and says
+# so when hdiutil can't tell.
+attached() {
+  local disk
+  disk="$(disk_of "$1")" || return 0
+  [[ -n "$disk" ]] || mounted "$1"
+}
+
+# detach ejects TARGET, an attached image, its mount point or its disk.
+# While its volume is busy (a file open on it, a process working in it) it
+# tries again, three times a second apart, then forces the unmount and the
+# detach; it fails when TARGET is still attached after that. A TARGET that
+# is not attached is left as it is.
+detach() {
+  local target="$1" dev err=""
+  dev="$(disk_of "$target")"
+  if [[ -z "$dev" ]]; then
+    mounted "$target" || return 0
+    dev="$target"
+  fi
+  local try
+  for try in 1 2 3; do
+    err="$(hdiutil detach -quiet "$dev" 2>&1)" && break
+    sleep 1
+  done
+  if attached "$target"; then
+    diskutil unmountDisk force "$dev" >/dev/null 2>&1 || true
+    err="$(hdiutil detach -quiet -force "$dev" 2>&1)" || true
+  fi
+  if attached "$target"; then
+    die "cannot detach $target ($dev): ${err:-it is still attached}"
+  fi
 }
 
 # day_stamp prints touch -t's stamp for START (YYYYMMDD) plus DAY days, at
@@ -159,7 +208,7 @@ create() {
   mnt="$(mktemp -d "${TMPDIR:-/tmp}/fake-card.XXXXXX")"
   work="$(mktemp -d "${TMPDIR:-/tmp}/fake-card-photos.XXXXXX")"
   attach_at "$image" -mountpoint "$mnt" >/dev/null
-  trap 'hdiutil detach -quiet -force "$mnt" 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true; rm -rf "$work"' EXIT
+  trap '(detach "$mnt") 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true; rm -rf "$work"' EXIT
   local dir="$mnt/DCIM/100MSDCF"
   mkdir -p "$dir"
   # Photos are made on this Mac's disk and copied without extended
@@ -209,7 +258,7 @@ create() {
   # macOS keeps extended attributes it adds itself (provenance) in
   # AppleDouble "._" files on exFAT; a camera writes none.
   find "$mnt" -name '._*' -type f -delete
-  hdiutil detach -quiet "$mnt" || hdiutil detach -quiet -force "$mnt"
+  detach "$mnt"
   rmdir "$mnt" 2>/dev/null || true
   rm -rf "$work"
   trap - EXIT

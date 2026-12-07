@@ -19,6 +19,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/fakecard"
 	"github.com/jiaz/pica/internal/importer"
 )
 
@@ -63,7 +64,7 @@ func TestImportFailuresOnMac(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	onCard := cardFiles(t, mnt)
 
