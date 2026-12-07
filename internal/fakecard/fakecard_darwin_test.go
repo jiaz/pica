@@ -11,12 +11,14 @@ import (
 )
 
 // TestBusyCardIsDetached attaches a card in a subtest and keeps its volume
-// busy, a file on it open in this process and a process working in it,
+// busy, a folder on it open in this process and a process working in it,
 // where a plain detach fails. When the subtest ends, its cleanup still
-// leaves the image detached and the volume unmounted.
+// leaves the image detached and the volume unmounted. Its card is small and
+// empty: building photos takes CPU the package tests running beside it
+// need.
 func TestBusyCardIsDetached(t *testing.T) {
 	image := filepath.Join(t.TempDir(), "card.dmg")
-	Create(t, image, "-n", "BUSYCARD", "-c", "1")
+	Create(t, image, "-n", "BUSYCARD", "-c", "0", "-s", "8m")
 	var mnt string
 	var held *os.File
 	worker := exec.Command("/bin/sleep", "60")
@@ -32,7 +34,7 @@ func TestBusyCardIsDetached(t *testing.T) {
 	t.Run("attached", func(t *testing.T) {
 		mnt = Attach(t, image)
 		var err error
-		if held, err = os.Open(filepath.Join(mnt, "DCIM", "100MSDCF", "DSC00001.JPG")); err != nil {
+		if held, err = os.Open(filepath.Join(mnt, "DCIM")); err != nil {
 			t.Fatal(err)
 		}
 		worker.Dir = mnt
@@ -62,7 +64,7 @@ func TestBusyCardIsDetached(t *testing.T) {
 // cleanup then fails the test.
 func TestCardLeftAttachedIsAnError(t *testing.T) {
 	image := filepath.Join(t.TempDir(), "card.dmg")
-	Create(t, image, "-n", "LEFTCARD", "-c", "0")
+	Create(t, image, "-n", "LEFTCARD", "-c", "0", "-s", "8m")
 	Attach(t, image)
 	noop := filepath.Join(t.TempDir(), "noop.sh")
 	if err := os.WriteFile(noop, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
