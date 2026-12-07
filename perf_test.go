@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -15,6 +14,8 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/memtest"
 )
 
 // perfPhotos writes n 24-megapixel JPEGs (6016×4000) into a new folder,
@@ -48,31 +49,12 @@ func perfPhotos(t *testing.T, n int) []string {
 	return paths
 }
 
-// footprint returns the process's physical footprint in MB, the memory
-// Activity Monitor shows: resident memory also counts freed pages malloc
-// keeps for reuse, which come and go by hundreds of MB.
+// footprint returns the process's physical footprint in MiB, read in process
+// via proc_pid_rusage (ri_phys_footprint) so repeated readings do not spawn a
+// Mach corpse and inhibit madvise(MADV_FREE_REUSABLE) reclamation.
 func footprint(t *testing.T) float64 {
-	out, err := exec.Command("footprint", "-p", strconv.Itoa(os.Getpid())).CombinedOutput()
-	if err != nil {
-		t.Fatalf("footprint: %v\n%s", err, out)
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if _, rest, ok := strings.Cut(line, "phys_footprint:"); ok {
-			f := strings.Fields(rest)
-			if len(f) >= 2 {
-				v, _ := strconv.ParseFloat(f[0], 64)
-				switch f[1] {
-				case "KB":
-					return v / 1024
-				case "GB":
-					return v * 1024
-				}
-				return v
-			}
-		}
-	}
-	t.Fatalf("footprint said no phys_footprint:\n%s", out)
-	return 0
+	t.Helper()
+	return memtest.FootprintMB(t)
 }
 
 func cpuTime() time.Duration {
