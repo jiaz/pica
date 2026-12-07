@@ -76,4 +76,4 @@ The browser scrolls to keep the highlight in view as the arrow keys move it. Qui
 
 ## Speed
 
-Reading a card of 1,000 files takes about half a second, checking 2,000 photos against a folder on this Mac takes PLAN_SPEED, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.
+Reading a card of 1,000 files takes about half a second, checking 2,000 photos against a folder on this Mac takes about a hundredth of a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.
