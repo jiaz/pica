@@ -1,6 +1,6 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, browse its photos and videos by day, highlight a range, and check shots with Quick Look.
+description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, highlight a range, and check shots with Quick Look.
 order: 6
 ---
 
@@ -8,7 +8,7 @@ order: 6
 
 The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot before it leaves the card.
 
-![The Import window browsing a camera card: the From section on the left and tiles grouped under day headers](./images/importing-window.webp)
+![The Import window browsing a camera card: the From and To sections on the left, and tiles grouped under day headers that say where each day lands](./images/importing-window.webp)
 
 ## Opening the Import Window
 
@@ -25,6 +25,24 @@ The **From** section at the top of the window's sidebar holds:
 - **Include subfolders**: On by default, so every folder below the source is read, such as a card's `DCIM/100MSDCF` and its video folders. Turn it off to read only the files directly in the chosen folder.
 
 Changing either one reads the source again. While Pica reads, the window shows how many files it has gone through; switching sources or closing the window stops the read at once. Cards going in or out update the popup, and if you pull the card the window is showing, it says the card is no longer connected.
+
+## Choosing Where Imports Go
+
+The **To** section, under **From**, says where your photos and videos go:
+
+- **Photos**: The folder photos are imported into, on this Mac or on a connected network share. Until you choose one, it reads **Choose Folder…**; the popup then keeps the last five folders you chose.
+- **Videos**: Shown when the source holds a video. Videos go **With the photos** until you choose a folder of their own; the popup can always send them back with the photos.
+- **Organize**: How the files are sorted inside those folders, for photos and videos alike:
+
+  | Choice | A photo taken on December 6, 2026 lands in |
+  | --- | --- |
+  | **By year and date** (the default) | `2026/2026-12-06` |
+  | **By date** | `2026-12-06` |
+  | **In one folder** | the folder named in the field under it, such as `Trip` |
+
+Under the section, Pica shows how much room is left on the drive, with one line for each drive when photos and videos go to different ones. Once a Photos folder is chosen, each day's header shows where that day lands, such as `→ 2026/2026-12-05`.
+
+Pica checks every file against the folders you chose and against its import history, so it knows what is new, what you've imported before (even if you've since deleted it), and what's already in the destination. It checks again whenever you change a folder or the layout, without holding up the window; with no Photos folder chosen, it goes by the history alone.
 
 ## Browsing by Day
 
@@ -58,4 +76,4 @@ The browser scrolls to keep the highlight in view as the arrow keys move it. Qui
 
 ## Speed
 
-Reading a card of 1,000 files takes about half a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.
+Reading a card of 1,000 files takes about half a second, checking 2,000 photos against a folder on this Mac takes about a hundredth of a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.

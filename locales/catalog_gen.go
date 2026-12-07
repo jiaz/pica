@@ -86,6 +86,8 @@ var Parameters = map[string][]string{
 	"ImportCountsBoth":               {"photos", "videos"},
 	"ImportHolds":                    {"counts", "size"},
 	"ImportHighlighted":              {"count"},
+	"ImportFreeOn":                   {"size", "volume"},
+	"ImportFree":                     {"size"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -136,6 +138,8 @@ type Translation struct {
 	ImportCountsBoth               func(photos string, videos string) string
 	ImportHolds                    func(counts string, size string) string
 	ImportHighlighted              func(count int) string
+	ImportFreeOn                   func(size string, volume string) string
+	ImportFree                     func(size string) string
 }
 
 var supplied = map[string]Translation{}
@@ -340,6 +344,18 @@ const (
 	textImportEmptyHint
 	textImportTileSize
 	textImportPairBadge
+	textImportTo
+	textImportPhotosFolder
+	textImportVideosFolder
+	textImportOrganize
+	textImportChoosePhotosTitle
+	textImportChooseVideosTitle
+	textImportWithThePhotos
+	textImportLayoutYearDate
+	textImportLayoutDate
+	textImportLayoutFolder
+	textImportFolderName
+	textImportFolderNamePlaceholder
 	numTexts
 )
 
@@ -544,6 +560,18 @@ var keyOfText = [numTexts]string{
 	"importEmptyHint",
 	"importTileSize",
 	"importPairBadge",
+	"importTo",
+	"importPhotosFolder",
+	"importVideosFolder",
+	"importOrganize",
+	"importChoosePhotosTitle",
+	"importChooseVideosTitle",
+	"importWithThePhotos",
+	"importLayoutYearDate",
+	"importLayoutDate",
+	"importLayoutFolder",
+	"importFolderName",
+	"importFolderNamePlaceholder",
 }
 
 // textsEn are the messages without arguments in en.
@@ -745,7 +773,19 @@ var textsEn = i18n.NewTexts(""+
 	"Nothing to import from"+
 	"Put a card in, or choose a folder."+
 	"Tile size"+
-	"RAW+J",
+	"RAW+J"+
+	"TO"+
+	"Photos"+
+	"Videos"+
+	"Organize"+
+	"Choose a Folder to Import Photos Into"+
+	"Choose a Folder to Import Videos Into"+
+	"With the photos"+
+	"By year and date"+
+	"By date"+
+	"In one folder"+
+	"Folder name"+
+	"Folder name",
 	[]uint16{
 		4,
 		12,
@@ -945,6 +985,18 @@ var textsEn = i18n.NewTexts(""+
 		34,
 		9,
 		5,
+		2,
+		6,
+		6,
+		8,
+		37,
+		37,
+		15,
+		16,
+		7,
+		13,
+		11,
+		11,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1124,6 +1176,12 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportHighlighted != nil {
 		s.ImportHighlighted = t.ImportHighlighted
+	}
+	if t.ImportFreeOn != nil {
+		s.ImportFreeOn = t.ImportFreeOn
+	}
+	if t.ImportFree != nil {
+		s.ImportFree = t.ImportFree
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -3486,3 +3544,131 @@ func ImportPairBadge(cx *core.Scope) string { return For(cx).ImportPairBadge() }
 
 // ImportPairBadge is the package's ImportPairBadge in the language of msgs.
 func (msgs Messages) ImportPairBadge() string { return msgs.text(textImportPairBadge) }
+
+// ImportTo says "TO"
+// in the language the app shows under cx.
+func ImportTo(cx *core.Scope) string { return For(cx).ImportTo() }
+
+// ImportTo is the package's ImportTo in the language of msgs.
+func (msgs Messages) ImportTo() string { return msgs.text(textImportTo) }
+
+// ImportPhotosFolder says "Photos"
+// in the language the app shows under cx.
+func ImportPhotosFolder(cx *core.Scope) string { return For(cx).ImportPhotosFolder() }
+
+// ImportPhotosFolder is the package's ImportPhotosFolder in the language of msgs.
+func (msgs Messages) ImportPhotosFolder() string { return msgs.text(textImportPhotosFolder) }
+
+// ImportVideosFolder says "Videos"
+// in the language the app shows under cx.
+func ImportVideosFolder(cx *core.Scope) string { return For(cx).ImportVideosFolder() }
+
+// ImportVideosFolder is the package's ImportVideosFolder in the language of msgs.
+func (msgs Messages) ImportVideosFolder() string { return msgs.text(textImportVideosFolder) }
+
+// ImportOrganize says "Organize"
+// in the language the app shows under cx.
+func ImportOrganize(cx *core.Scope) string { return For(cx).ImportOrganize() }
+
+// ImportOrganize is the package's ImportOrganize in the language of msgs.
+func (msgs Messages) ImportOrganize() string { return msgs.text(textImportOrganize) }
+
+// ImportChoosePhotosTitle says "Choose a Folder to Import Photos Into"
+// in the language the app shows under cx.
+func ImportChoosePhotosTitle(cx *core.Scope) string { return For(cx).ImportChoosePhotosTitle() }
+
+// ImportChoosePhotosTitle is the package's ImportChoosePhotosTitle in the language of msgs.
+func (msgs Messages) ImportChoosePhotosTitle() string { return msgs.text(textImportChoosePhotosTitle) }
+
+// ImportChooseVideosTitle says "Choose a Folder to Import Videos Into"
+// in the language the app shows under cx.
+func ImportChooseVideosTitle(cx *core.Scope) string { return For(cx).ImportChooseVideosTitle() }
+
+// ImportChooseVideosTitle is the package's ImportChooseVideosTitle in the language of msgs.
+func (msgs Messages) ImportChooseVideosTitle() string { return msgs.text(textImportChooseVideosTitle) }
+
+// ImportWithThePhotos says "With the photos"
+// in the language the app shows under cx.
+func ImportWithThePhotos(cx *core.Scope) string { return For(cx).ImportWithThePhotos() }
+
+// ImportWithThePhotos is the package's ImportWithThePhotos in the language of msgs.
+func (msgs Messages) ImportWithThePhotos() string { return msgs.text(textImportWithThePhotos) }
+
+// ImportLayoutYearDate says "By year and date"
+// in the language the app shows under cx.
+func ImportLayoutYearDate(cx *core.Scope) string { return For(cx).ImportLayoutYearDate() }
+
+// ImportLayoutYearDate is the package's ImportLayoutYearDate in the language of msgs.
+func (msgs Messages) ImportLayoutYearDate() string { return msgs.text(textImportLayoutYearDate) }
+
+// ImportLayoutDate says "By date"
+// in the language the app shows under cx.
+func ImportLayoutDate(cx *core.Scope) string { return For(cx).ImportLayoutDate() }
+
+// ImportLayoutDate is the package's ImportLayoutDate in the language of msgs.
+func (msgs Messages) ImportLayoutDate() string { return msgs.text(textImportLayoutDate) }
+
+// ImportLayoutFolder says "In one folder"
+// in the language the app shows under cx.
+func ImportLayoutFolder(cx *core.Scope) string { return For(cx).ImportLayoutFolder() }
+
+// ImportLayoutFolder is the package's ImportLayoutFolder in the language of msgs.
+func (msgs Messages) ImportLayoutFolder() string { return msgs.text(textImportLayoutFolder) }
+
+// ImportFolderName says "Folder name"
+// in the language the app shows under cx.
+func ImportFolderName(cx *core.Scope) string { return For(cx).ImportFolderName() }
+
+// ImportFolderName is the package's ImportFolderName in the language of msgs.
+func (msgs Messages) ImportFolderName() string { return msgs.text(textImportFolderName) }
+
+// ImportFolderNamePlaceholder says "Folder name"
+// in the language the app shows under cx.
+func ImportFolderNamePlaceholder(cx *core.Scope) string { return For(cx).ImportFolderNamePlaceholder() }
+
+// ImportFolderNamePlaceholder is the package's ImportFolderNamePlaceholder in the language of msgs.
+func (msgs Messages) ImportFolderNamePlaceholder() string {
+	return msgs.text(textImportFolderNamePlaceholder)
+}
+
+// ImportFreeOn says "{size} free on {volume}"
+// in the language the app shows under cx.
+func ImportFreeOn(cx *core.Scope, size string, volume string) string {
+	return For(cx).ImportFreeOn(size, volume)
+}
+
+// ImportFreeOn is the package's ImportFreeOn in the language of msgs.
+func (msgs Messages) ImportFreeOn(size string, volume string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportFreeOn(size, volume))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportFreeOn; f != nil {
+			return f(size, volume)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + " free on " + msgs.arg(volume)
+		}
+	}
+}
+
+// ImportFree says "{size} free"
+// in the language the app shows under cx.
+func ImportFree(cx *core.Scope, size string) string { return For(cx).ImportFree(size) }
+
+// ImportFree is the package's ImportFree in the language of msgs.
+func (msgs Messages) ImportFree(size string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportFree(size))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportFree; f != nil {
+			return f(size)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + " free"
+		}
+	}
+}
