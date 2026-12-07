@@ -95,9 +95,11 @@ they keep compiling.
   `PICA_RAW_PERF` lists some, and `TestProfileSwitchSpeedOnRAWs` times changing a photo's profile
   and lens correction, held ready and as before that, when `PICA_RAW_SWITCH` lists some;
   `TestProfileBrowserSpeedOnRAWs` (`profile_browser_speed_darwin_test.go`) times the profile
-  browser's highlights, thumbnails and choices when `PICA_RAW_BROWSE` names a RAW, and reads the
-  process's memory (plus lifetime peak while open and overall) before it opens, open, after 20
-  highlights, after a choice and sweep, and once closed;
+  browser's highlights, thumbnails and choices when `PICA_RAW_BROWSE` names a RAW (and optional
+  colon-separated neighbours; run `/usr/bin/python3 scripts/gen-synthetic-dng.py [OUT_DIR]` to
+  generate three distinct 7008×4672 DNGs in `.nsgo/raw-samples/`), and reads the process's memory
+  (plus lifetime peak while open and overall) before it opens, open, after 20 highlights, after a
+  choice and sweep, and once closed;
   `TestProfileBrowserEvidenceOnMac` records it in a real window from `.nsgo/raw-samples`
   (`./scripts/pr-evidence.sh capture --run TestProfileBrowserEvidenceOnMac`);
   `TestRawMasterEvidenceOnMac` records before/after evidence from RAWs in
