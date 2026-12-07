@@ -122,6 +122,9 @@ type importRunState struct {
 	// the browser lists it until the filter changes.
 	runList   []int
 	runVerify bool
+	// runCard is the card the import reads, if it reads one: the window
+	// shows it as the source after it is ejected.
+	runCard   cardwatch.Volume
 	runGen    int
 	runCancel context.CancelFunc
 	runStart  time.Time
@@ -157,13 +160,17 @@ func (w *importWindow) runningTracked() bool {
 	return p == importRunning || p == importStopping
 }
 
-// sourceCard is the card the source is on, following the volumes.
+// sourceCard is the card the source is on, following the volumes; while
+// an import or its result stands, the card it reads, ejected or not.
 func (w *importWindow) sourceCard() (cardwatch.Volume, bool) {
 	src := w.source.Get()
 	for _, vol := range w.v.volumes.Get() {
 		if vol.Card && vol.On(src) {
 			return vol, true
 		}
+	}
+	if w.runPhase.Get() != importIdle && w.runCard.Path != "" {
+		return w.runCard, true
 	}
 	return cardwatch.Volume{}, false
 }
@@ -276,6 +283,12 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		w.runList = append(w.runList, it.Main().ItemIndex)
 	}
 	w.runVerify = w.verify.GetUntracked()
+	w.runCard = cardwatch.Volume{}
+	for _, vol := range w.v.volumes.GetUntracked() {
+		if vol.Card && vol.On(w.source.GetUntracked()) {
+			w.runCard = vol
+		}
+	}
 	dest := core.Untracked(w.cx, w.importDests)
 	opts := importer.RunOptions{Verify: w.runVerify, SourceRoot: w.source.GetUntracked()}
 	for _, root := range []string{dest.Photos, dest.Videos} {
@@ -779,7 +792,7 @@ func (w *importWindow) resultBar(cx *core.Scope) core.Node {
 			},
 			core.Text{
 				TestID:    "import-result",
-				MaxLines:  1,
+				MaxLines:  2,
 				Style:     core.Style{FontSize: 13, FontVariant: core.FontTabularNums, FlexShrink: core.Shrink(1)},
 				SpansFunc: func() []core.Span { return w.resultSpans(cx, colors) },
 			},

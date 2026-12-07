@@ -374,6 +374,34 @@ only as they scroll into view.
   the column across days) and keep it in view, Shift-arrows extend it, Command-A highlights all and
   Escape clears it. Letters and digits do nothing. A double-click or Command-Y opens Quick Look on
   the listed items, starting at the highlighted one; for a RAW and JPEG pair it shows the RAW.
+- Below To, an **Options** section: **Verify copies** (`import.verify`, on by default) reads each
+  copy back, bypassing the cache, and compares it with the source's checksum before it counts as
+  imported; **Eject card when done** (`import.eject`, on by default) shows while the source is on a
+  card.
+- The bottom bar ends with **Cancel**, which closes the window, and **Import N Items**, the default
+  button (Return), N being the tiles that would be imported. Import is off while nothing would be
+  imported, while no Photos folder is chosen, and while the source is read or judged.
+- An import copies what would be imported off the main thread. Each file is written beside its
+  target under a temporary name, verified when Verify copies is on, renamed into place, and added
+  to the import history. While it runs, the Mac doesn't sleep (the display may), the sidebar, the
+  filter bar and the boxes are locked, and the browser keeps listing what it listed when the import
+  started until the filter changes. Each tile's mark says it is waiting (a ring), being copied (a
+  filling circle), copied (a tick) or failed; each day's header names the file being copied and its
+  place in the day (`DSC01702.ARW · 4 of 94`), then how much of the day is copied (`5 of 6 copied`,
+  `copied and verified`, `2 failed`). The bottom bar shows the items and the size copied of the
+  whole, a progress bar, the speed and the time left once a second has passed, and **Stop**.
+- The window can close while an import runs: the import goes on, and opening the window again shows
+  it as it is, or how it ended. Closing the window after it ended starts the next one afresh.
+- **Stop**, the source going away, a destination going away, or a full destination ends the import:
+  what was copied stays, the file being copied is removed, and the bottom bar says what happened
+  (`Stopped · 3 of 13 imported`, `“UNTITLED” was disconnected · …`, `“Photos” is full · …`).
+- Once it ends, the bottom bar says what was imported, its size and how long it took, that every
+  copy was verified when it was, and that the card was ejected (`156 photos and 5 videos imported ·
+  15.9 GB in 5 min 20 s · every copy verified · card ejected`), or how many failed (`3 failed, still
+  on the card`). The files are judged again. **Done** closes the window; **Show Photos** opens the
+  folder of the newest day imported (photos before videos) in the main window's grid and closes the
+  window. With Eject card when done on and nothing failed, the card is ejected as from the sidebar,
+  and an eject that fails says so in the main window.
 
 ### Settings
 
@@ -456,6 +484,7 @@ an M5 Pro on 2026-11-26.
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
 | Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
 | Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 1–14 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 128–144 ms from choosing a layout in the Organize popup to the plan landing, its ticks taken and the list listed again. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: copying | where the card or the network is the limit, an import without verification is at least 90 % of `cp -p`; verification reads every copy back, so it costs about as much again | to a share over gigabit Ethernet, 81.6 MB/s without verification and 43.8 MB/s with it, against 64.6 MB/s for `cp -p`; to the internal SSD, where neither is the limit, 817 and 649 MB/s against 1,889 MB/s. 80 files (629 MB) from an exFAT disk image. On a share, verification reads from the server: reading back a 128 MiB copy received 133.9 MiB, where reopening it without bypassing the cache received none. `TestImportSpeedOnVolume` on 2026-12-07 |
 | Import: scrolling the browser | the display's frame rate | 59.4–59.7 fps at 60 Hz over 2,000 tiles with their boxes across 20 days (p95 19.3–19.5 ms, 0.8–1.5% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 

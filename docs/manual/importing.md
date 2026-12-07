@@ -1,6 +1,6 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, and check shots with Quick Look.
+description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, check shots with Quick Look, and import them, verified, with the card ejected when it's done.
 order: 6
 ---
 
@@ -99,6 +99,35 @@ Changing the filters keeps only the highlighted tiles that are still listed.
 
 ![A range of tiles highlighted in the Import window, with the count in the bottom bar](./images/importing-highlight.webp)
 
+## Importing
+
+The **Options** section, under **To**, sets how an import goes:
+
+- **Verify copies** (on by default): Pica reads each copy back from the destination and checks it against the original, byte for byte, before counting it as imported. It takes about as long again as the copying.
+- **Eject card when done** (on by default, shown for a card): Once everything is imported, Pica ejects the card, so you can take it out. If anything failed, the card stays in.
+
+Click **Import N Items** in the bottom bar, or press `Return`. It's off while nothing is ticked, until you choose a Photos folder, and while Pica is still reading the source or checking it against the destination. **Cancel** closes the window.
+
+While the import runs:
+
+- Each tile is marked as it goes: a ring while it waits, a filling circle while it's copied, and a tick once it's copied (and verified). Each day's header names the file being copied, then says how much of the day is copied.
+- The bottom bar shows how many items and how much of the size are copied, a progress bar, the speed and the time left, and **Stop**.
+- The From and To sections and the filter bar are locked, and your Mac stays awake (its display can still sleep).
+- You can close the window: the import goes on, and choosing **File → Import…** again shows it where it is.
+
+![An import under way: the first five tiles ticked, the first day's header counting what's copied, the rest waiting, and the progress, speed and time left in the bottom bar](./images/importing-run.webp)
+
+Each file is written beside its destination under a temporary name and renamed into place only once it's complete (and verified), so a folder never holds half a photo. Click **Stop** to end the import early: what's copied stays, and the file being copied is removed. If the card is pulled out, the destination is disconnected or it runs out of room, the import ends the same way, and the bottom bar says what happened and how much was imported.
+
+When it's done, the bottom bar says what was imported, its size and how long it took, that every copy was verified, and that the card was ejected:
+
+![An import done: every tile ticked, each day copied and verified, and the bottom bar saying 12 photos and 1 video imported, verified and the card ejected, with Done and Show Photos](./images/importing-done.webp)
+
+- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window.
+- **Done** closes the window.
+
+Everything you imported is in Pica's import history, so the next time you open this card, **New** lists only what was shot since.
+
 ## Speed
 
-Reading a card of 1,000 files takes about half a second, checking 2,000 photos against a folder on this Mac takes about a hundredth of a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.
+Reading a card of 1,000 files takes about half a second, checking 2,000 photos against a folder on this Mac takes about a hundredth of a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. Importing to a network share over gigabit Ethernet runs at the network's pace, a little faster than the `cp` command copies the same files, and verifying reads each copy back from the share, which takes about as long again. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.

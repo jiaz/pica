@@ -159,7 +159,7 @@ func importGroupLine(cx *core.Scope) core.Node {
 func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	v := w.v
-	isCard := func() bool { return w.isCardRootTracked(w.source.Get()) }
+	isCard := func() bool { vol, ok := w.sourceCard(); return ok && vol.Path == w.source.Get() }
 	face := core.View{
 		Style: core.Style{
 			Direction:  core.Row,
@@ -206,10 +206,8 @@ func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 								TestID: "import-source-place",
 								ContentFunc: func() string {
 									p := w.source.Get()
-									for _, vol := range v.volumes.Get() {
-										if vol.Card && vol.Path == p {
-											return locales.ImportCardSize(cx, volumeSize(vol.Total))
-										}
+									if vol, ok := w.sourceCard(); ok && vol.Path == p {
+										return locales.ImportCardSize(cx, volumeSize(vol.Total))
 									}
 									return importPlace(p, " › ")
 								},

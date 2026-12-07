@@ -70,27 +70,36 @@ they keep compiling.
   tiles off the main thread, opening and ejecting a card).
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
-  thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks (`pick.Marks`,
-  `DefaultMarks` on a read's first plan) and the highlight (`pick.Highlight` by main file), Quick
-  Look; the hooks `importScan` and `quickLook`), `import_view.go` (the window: the sidebar's From
-  section, the pane's messages, the bottom bar), `import_to.go` (the sidebar's To section: the
-  Photos and Videos folders, the layout and the room left; the import history, loaded once off the
-  main thread; and `importer.Plan` run off the main thread after each read and each change of
-  destination or layout, a newer plan cancelling one in flight; the hooks `importPlan`,
-  `importHistoryPath` and `importToday`), `import_pick.go` (the filter bar, the tiles' boxes, the
-  nothing-new state and the bottom bar's summary of `pick.ImportSet`) and `import_browser.go` (the
-  browser: day-header and tile rows in a `core.List` with sticky headers, the day and tile boxes,
-  the tiles, their thumbnails and keys). `import_test.go`, `import_to_test.go` and
-  `import_pick_test.go` test it headless on fake volumes; `import_darwin_test.go` has
-  `TestImportWindowOnMac` (a fake card in a real window: thumbnails, a pinned header, highlighting,
-  Quick Look, where days land; with `PICA_EVIDENCE_DIR` it records the PR evidence),
-  `TestImportPickingOnMac` (ticking by a day's box, a highlighted range's box and Space, a kind
-  turned off, All and nothing new; with `PICA_EVIDENCE_DIR` it records their evidence), and
-  `TestImportReadingSpeedOnMac`, `TestImportPlanningSpeedOnMac` and `TestImportScrollingOnMac` (the
-  reading, planning and scrolling targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a
-  file their measurements are appended to, since target runs don't print logs). `onImportListed`
-  and `onImportPlanned` (`perf_hooks.go`) report the browser first showing rows after each read and
-  each plan landing.
+  thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks
+  (`pick.Marks`, `DefaultMarks` on a read's first plan) and the highlight (`pick.Highlight` by main
+  file), Quick Look; the hooks `importScan`, `quickLook` and `closeImportWindow`, the last since a
+  headless second window records a close and stays open), `import_view.go` (the window: the
+  sidebar's From section, the pane's messages, the bottom bar; the state lives in a scope of the
+  viewer's own, `viewer.imp`, kept while an import runs or its result shows with the window closed),
+  `import_to.go` (the sidebar's To section: the Photos and Videos folders, the layout and the room
+  left; the import history, loaded once off the main thread; and `importer.Plan` run off the main
+  thread after each read and each change of destination or layout, a newer plan cancelling one in
+  flight; the hooks `importPlan`, `importHistoryPath` and `importToday`), `import_pick.go` (the
+  filter bar, the tiles' boxes, the nothing-new state and the bottom bar's summary of
+  `pick.ImportSet`), `import_run.go` (the Options section; Import and Cancel; the run:
+  `importer.Run` off the main thread on the import set, its progress events taken on the main thread
+  a post at a time into `runProg`, the tiles' marks and the days' texts, `KeepAwake` while it runs,
+  Stop; `runPhase` idle, running, stopping or ended; the result in `outcome`, Show Photos, the
+  eject; the hook `importRun`) and `import_browser.go` (the browser: day-header and tile rows in a
+  `core.List` with sticky headers, the day and tile boxes, the tiles, their thumbnails and keys).
+  `import_test.go`, `import_to_test.go`, `import_pick_test.go` and `import_run_test.go` (an import
+  held by the test: its marks, progress, Stop, endings, result, eject, closing and opening during
+  it) test it headless on fake volumes; `import_run_darwin_test.go` has `TestImportFromCardOnMac` (a
+  fake card's mount to verified copies on disk, the eject and Show Photos; with `PICA_EVIDENCE_DIR`
+  it slows the import to record it); `import_darwin_test.go` has `TestImportWindowOnMac` (a fake
+  card in a real window: thumbnails, a pinned header, highlighting, Quick Look, where days land;
+  with `PICA_EVIDENCE_DIR` it records the PR evidence), `TestImportPickingOnMac` (ticking by a day's
+  box, a highlighted range's box and Space, a kind turned off, All and nothing new; with
+  `PICA_EVIDENCE_DIR` it records their evidence), and `TestImportReadingSpeedOnMac`,
+  `TestImportPlanningSpeedOnMac` and `TestImportScrollingOnMac` (the reading, planning and scrolling
+  targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their measurements are
+  appended to, since target runs don't print logs). `onImportListed` and `onImportPlanned`
+  (`perf_hooks.go`) report the browser first showing rows after each read and each plan landing.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
