@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,6 +132,11 @@ func TestAHeldPreviewShowsWhenTheMasterIsLate(t *testing.T) {
 }
 
 func TestThePreviewShowsAtOnceWithoutACachedMaster(t *testing.T) {
+	origCreated := onViewerCreated
+	var vRef atomic.Pointer[viewer]
+	onViewerCreated = func(v *viewer) { vRef.Store(v) }
+	t.Cleanup(func() { onViewerCreated = origCreated })
+
 	fake := &fakeMasterEngine{
 		fakeRawEngine: &fakeRawEngine{block: make(chan struct{}), blockOn: "f.arw", fullW: 6000, fullH: 4000},
 		cached:        map[string]bool{},
@@ -140,10 +146,23 @@ func TestThePreviewShowsAtOnceWithoutACachedMaster(t *testing.T) {
 
 	app.Key("end")
 	app.WaitUntil(2*time.Second, func() bool { return app.Exists("id:photo:f.arw") })
-	app.Settle()
-	if src := photoSource(app, "f.arw"); held(src) || src.Pixels != nil {
-		t.Fatalf("f.arw without a cached master shows %+v, want its embedded preview", src)
+	// Without a cached master, rawPreviewHeld must not arm a hold timer.
+	var checked, wasHeld atomic.Bool
+	app.Post(func() {
+		v := vRef.Load()
+		wasHeld.Store(v == nil || filepath.Base(v.rawHeld) != "f.arw" || !v.rawHoldUntil.IsZero())
+		checked.Store(true)
+	})
+	app.WaitUntil(time.Second, checked.Load)
+	if wasHeld.Load() {
+		t.Fatal("f.arw without a cached master should not hold its embedded preview")
 	}
+	// Wait for the async source loader to finish probing the file instead of
+	// expecting a single Settle() to outrace the preview worker goroutine.
+	app.WaitUntil(2*time.Second, func() bool {
+		src := photoSource(app, "f.arw")
+		return !held(src) && src.Pixels == nil
+	})
 }
 
 func TestFitFramesFromMastersGrowPastTheEngineCap(t *testing.T) {
