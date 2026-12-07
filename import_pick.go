@@ -301,20 +301,24 @@ func importedBadge(cx *core.Scope) core.Node {
 }
 
 // nothingNew is the browser when everything the source holds is imported
-// already, listing New: Show All lists it.
+// already, listing New: Show All lists it. It takes the browser's room,
+// between the filter bar and the bottom bar.
 func (w *importWindow) nothingNew(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "import-nothing-new",
-		Style:  center,
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: func() string { return locales.ImportNothingNew(cx) },
-				Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, TextAlign: core.TextAlignCenter},
+		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+		Children: []core.Node{core.View{
+			TestID: "import-nothing-new",
+			Style:  center,
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.ImportNothingNew(cx) },
+					Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, TextAlign: core.TextAlignCenter},
+				},
+				importLink(cx, "import-show-all", func() string { return locales.ImportShowAll(cx) }, func() bool { return true }, func() {
+					w.changeFilter(func(f *pick.Filter) { f.Set(pick.FacetStatus, pick.StatusAll) })
+				}),
 			},
-			importLink(cx, "import-show-all", func() string { return locales.ImportShowAll(cx) }, func() bool { return true }, func() {
-				w.changeFilter(func(f *pick.Filter) { f.Set(pick.FacetStatus, pick.StatusAll) })
-			}),
-		},
+		}},
 	}
 }
 

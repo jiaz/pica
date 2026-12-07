@@ -326,6 +326,11 @@ func TestImportNothingNew(t *testing.T) {
 	if got := imp.Find("id:import-summary").Text; got != "Nothing to import" {
 		t.Fatalf("bottom bar says %q", got)
 	}
+	// The bottom bar stays at the bottom, under the message.
+	pane, bar, msg := imp.Find("id:import-pane"), imp.Find("id:import-bottom-bar"), imp.Find("id:import-nothing-new")
+	if barEnd, paneEnd := onScreen(bar).Y+bar.Frame.Size.Height, onScreen(pane).Y+pane.Frame.Size.Height; barEnd != paneEnd || onScreen(bar).Y < onScreen(msg).Y+msg.Frame.Size.Height {
+		t.Fatalf("the bottom bar ends at %v, the pane at %v, the message at %v", barEnd, paneEnd, onScreen(msg).Y+msg.Frame.Size.Height)
+	}
 
 	// Show All lists it all, greyed.
 	imp.Press("id:import-show-all")
