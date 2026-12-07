@@ -254,15 +254,11 @@
     }
 
     .hero-top {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-      gap: 28px;
-      margin-bottom: 30px;
+      margin-bottom: 28px;
     }
 
     .hero-copy {
-      max-width: 780px;
+      max-width: 72ch;
     }
 
     .hero h1 {
@@ -279,15 +275,7 @@
       font-size: clamp(16px, 1.45vw, 18.5px);
       line-height: 1.5;
       color: var(--ink-muted);
-      max-width: 54ch;
-    }
-
-    .hero-cta {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: nowrap;
-      padding-bottom: 4px;
+      max-width: 66ch;
     }
 
     /* Interactive Before/After Lens Correction Compare Slider */
@@ -560,7 +548,7 @@
 
     .pixel-tabs {
       display: inline-flex;
-      align-items: center;
+      align-items: stretch;
       gap: 0;
       background: var(--surface);
       border: 2px solid var(--ink);
@@ -571,6 +559,9 @@
     }
 
     .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       border: 0;
       border-right: 2px solid var(--ink);
       background: transparent;
@@ -1524,9 +1515,6 @@
       .hero {
         padding: 28px 0 52px;
       }
-      .hero-cta {
-        flex-wrap: wrap;
-      }
       .explorer-media {
         padding: 16px;
       }
@@ -1613,9 +1601,6 @@
           <div class="hero-copy">
             <h1>Zoom over your Photos</h1>
             <p class="hero-sub">A small, fast native photo viewer built in Go. Open any folder directly—with GPU RAW developing, automatic lens correction, and a live 7-color histogram.</p>
-          </div>
-          <div class="hero-cta">
-            <a class="btn btn-primary" href="#download">Download</a>
           </div>
         </div>
 
