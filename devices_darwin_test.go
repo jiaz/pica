@@ -9,13 +9,14 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/fakecard"
 )
 
 // writeGradientJPEG writes a 1200×800 JPEG shading from c0 at its top left
@@ -46,28 +47,6 @@ func writeGradientJPEG(t *testing.T, path string, c0, c1 color.RGBA) {
 	}
 }
 
-// repoFile finds rel in the repository: the test runs in the package's
-// folder headless, and inside the test app's bundle under .nsgo with
-// -target.
-func repoFile(t *testing.T, rel string) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		p := filepath.Join(dir, rel)
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatalf("no %s above the test's folder", rel)
-		}
-		dir = parent
-	}
-}
-
 // TestCardDevicesOnMac puts a card in a real window: it attaches a card
 // image (scripts/fake-card.sh, hidden from Finder) while a photo of another
 // folder shows, sees its row come under Devices, opens its photos from the
@@ -79,15 +58,12 @@ func TestCardDevicesOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("mounts a disk image in a real window: -target macos")
 	}
-	script := repoFile(t, "scripts/fake-card.sh")
 	cardPhotos := t.TempDir()
 	writeGradientJPEG(t, filepath.Join(cardPhotos, "1.jpg"), color.RGBA{46, 84, 128, 255}, color.RGBA{214, 160, 96, 255})
 	writeGradientJPEG(t, filepath.Join(cardPhotos, "2.jpg"), color.RGBA{52, 112, 86, 255}, color.RGBA{200, 196, 120, 255})
 	writeGradientJPEG(t, filepath.Join(cardPhotos, "3.jpg"), color.RGBA{108, 64, 120, 255}, color.RGBA{232, 150, 110, 255})
 	img := filepath.Join(t.TempDir(), "card.dmg")
-	if out, err := exec.Command(script, "create", "-c", "3", "-p", cardPhotos, img).CombinedOutput(); err != nil {
-		t.Skipf("cannot build a card image: %v\n%s", err, out)
-	}
+	fakecard.Create(t, img, "-c", "3", "-p", cardPhotos)
 	local := filepath.Join(t.TempDir(), "Photos", "2026-12-05", "IMG_0001.JPG")
 	writeGradientJPEG(t, local, color.RGBA{40, 72, 112, 255}, color.RGBA{180, 190, 200, 255})
 	writeGradientJPEG(t, filepath.Join(filepath.Dir(local), "IMG_0002.JPG"), color.RGBA{70, 90, 60, 255}, color.RGBA{220, 200, 150, 255})
@@ -110,16 +86,7 @@ func TestCardDevicesOnMac(t *testing.T) {
 		rec.frame(time.Second)
 	}
 
-	attached, err := exec.Command(script, "attach", img).Output()
-	mnt := strings.TrimSpace(string(attached))
-	if err != nil || mnt == "" {
-		t.Skipf("cannot attach a card image: %v", err)
-	}
-	t.Cleanup(func() {
-		if _, err := os.Stat(mnt); err == nil {
-			_ = exec.Command(script, "detach", img).Run()
-		}
-	})
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	row := "id:sidebar-device:" + name
 	app.WaitFor(row, 10*time.Second)
@@ -214,7 +181,7 @@ func TestCardPillOnMac(t *testing.T) {
 		rec.frame(900 * time.Millisecond)
 	}
 
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	app.WaitFor("id:card-pill", 10*time.Second)
 	if got := app.Find("id:card-pill-name").Text; got != name {

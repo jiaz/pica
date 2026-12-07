@@ -124,6 +124,12 @@ they keep compiling.
   image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` and `TestCardPillOnMac`
   (`devices_darwin_test.go`) mount one in a real window to verify the sidebar row, the stage pill
   and Import… action, browsing and ejecting.
+- `internal/fakecard`: the darwin tests' camera cards. `Create` builds one with
+  `./scripts/fake-card.sh`; `Attach` attaches it hidden from Finder and, when the test ends,
+  detaches it (the script tries again while the volume is busy, then forces it) and fails the test
+  if it is still attached, since a card left over shows in the Mac's Pica and makes the next card
+  `UNTITLED 1`. Every test that attaches a card goes through it; `TestBusyCardIsDetached` holds a
+  card's volume busy and sees it detached.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
   fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings

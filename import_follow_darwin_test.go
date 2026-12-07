@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/fakecard"
 	"github.com/jiaz/pica/internal/importer"
 )
 
@@ -135,7 +137,7 @@ func TestImportFollowedFromTheMainWindowOnMac(t *testing.T) {
 	}
 
 	// The card goes in; its row's Import opens it.
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
 	app.Press("id:sidebar-import:" + name)
@@ -207,7 +209,8 @@ func TestImportFollowedFromTheMainWindowOnMac(t *testing.T) {
 		t.Fatalf("quitting asks %q: %q", a.Title, a.Message)
 	}
 	if out != "" {
-		time.Sleep(700 * time.Millisecond)
+		frontForCapture(t)
+		time.Sleep(time.Second)
 		// The question is a sheet of the system's, outside the window's
 		// capture: the screen's, where this Mac lets the test take it.
 		if err := exec.Command("screencapture", "-x", filepath.Join(out, "follow-quit.png")).Run(); err != nil {
@@ -256,5 +259,25 @@ func TestImportFollowedFromTheMainWindowOnMac(t *testing.T) {
 	if out != "" {
 		writePreviewPNG(t, out, "follow-show.png", app.CapturePNG())
 		rec.encodeMP4(filepath.Join(out, "follow.mp4"))
+	}
+}
+
+// frontForCapture makes the test app the active app, as a click on it
+// would, before a screen capture of its question: macOS draws the question
+// of an app that isn't active with every button grey, its default button
+// (Return) too. A test app isn't made active on its own, and NSGo's
+// activation request isn't honored for it; open on its bundle asks Launch
+// Services, which is. It takes the focus from the app in front, so only
+// evidence runs, in the VM, call it.
+func frontForCapture(t *testing.T) {
+	t.Helper()
+	exe, err := os.Executable()
+	i := strings.Index(exe, ".app/")
+	if err != nil || i < 0 {
+		t.Logf("the test app runs from no bundle (%s, %v): its question is captured as it is", exe, err)
+		return
+	}
+	if out, err := exec.Command("open", exe[:i+len(".app")]).CombinedOutput(); err != nil {
+		t.Logf("cannot make the test app active: %v %s", err, out)
 	}
 }

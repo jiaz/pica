@@ -22,6 +22,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/fakecard"
 	"github.com/jiaz/pica/internal/importer"
 )
 
@@ -39,8 +40,8 @@ var importGradients = [][2]color.RGBA{
 }
 
 // fakeCardImage builds a card image with scripts/fake-card.sh from
-// generated pictures, with args before the image's path, and returns the
-// image; the test skips where disk images can't be built.
+// generated pictures, with args as its options, and returns the image; the
+// test skips where disk images can't be built.
 func fakeCardImage(t *testing.T, args ...string) string {
 	t.Helper()
 	pics := t.TempDir()
@@ -48,29 +49,8 @@ func fakeCardImage(t *testing.T, args ...string) string {
 		writeGradientJPEG(t, filepath.Join(pics, fmt.Sprintf("%d.jpg", i+1)), c[0], c[1])
 	}
 	img := filepath.Join(t.TempDir(), "card.dmg")
-	args = append(append([]string{"create", "-p", pics}, args...), img)
-	if out, err := exec.Command(repoFile(t, "scripts/fake-card.sh"), args...).CombinedOutput(); err != nil {
-		t.Skipf("cannot build a card image: %v\n%s", err, out)
-	}
+	fakecard.Create(t, img, append([]string{"-p", pics}, args...)...)
 	return img
-}
-
-// attachFakeCard attaches img hidden from Finder and returns its mount
-// point, detached when the test ends; the test skips where it can't be.
-func attachFakeCard(t *testing.T, img string) string {
-	t.Helper()
-	script := repoFile(t, "scripts/fake-card.sh")
-	attached, err := exec.Command(script, "attach", img).Output()
-	mnt := strings.TrimSpace(string(attached))
-	if err != nil || mnt == "" {
-		t.Skipf("cannot attach a card image: %v", err)
-	}
-	t.Cleanup(func() {
-		if _, err := os.Stat(mnt); err == nil {
-			_ = exec.Command(script, "detach", img).Run()
-		}
-	})
-	return mnt
 }
 
 // thumbsShown reports whether every tile image s has mounted, and at
@@ -231,7 +211,7 @@ func TestImportWindowOnMac(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
 	app.WaitFor("id:sidebar-places", 5*time.Second)
 	app.Advance(volumeWatchDelay)
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
 
@@ -489,7 +469,7 @@ func TestImportPickingOnMac(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
 	app.WaitFor("id:sidebar-places", 5*time.Second)
 	app.Advance(volumeWatchDelay)
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
 
@@ -670,7 +650,7 @@ func TestImportReadingSpeedOnMac(t *testing.T) {
 		nsgotest.Storage(map[string]string{"sidebar.shown": persistedJSON(t, true)}))
 	app.WaitFor("id:sidebar-places", 5*time.Second)
 	app.Advance(volumeWatchDelay)
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
 
