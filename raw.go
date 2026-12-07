@@ -641,6 +641,7 @@ func (v *viewer) setRawProfile(profileName string) {
 	if strings.EqualFold(cur.profile, profileName) {
 		return
 	}
+	v.dropPendingStore()
 	v.saveRawProfile(path, cur.camera, profileName)
 }
 
@@ -737,6 +738,12 @@ func (v *viewer) bumpRawHold() {
 // nothing for a photo with no developed frame, or where the engine cannot
 // hold one.
 func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
+	v.holdRawReadyAt(path, d, prime, 0)
+}
+
+// holdRawReadyAt is holdRawReady with an explicit MaxEdge for the warmup
+// render when prime is true (0 warms at rendercache.MasterEdge).
+func (v *viewer) holdRawReadyAt(path string, d time.Duration, prime bool, primeEdge int) {
 	r := v.rawReadyEngine()
 	if r == nil || path == "" || d <= 0 || path != v.currentUntracked() {
 		return
@@ -777,6 +784,7 @@ func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
 	wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
 	req := rawengine.Request{
 		Path:           path,
+		MaxEdge:        primeEdge,
 		Profile:        v.desiredRawProfile(path),
 		LensCorrection: wantLens,
 		LensAlignment:  v.rawLensAlignmentUntracked(),
@@ -846,7 +854,7 @@ func (v *viewer) syncRawReady() {
 	v.rawBrowserWasOpen = open
 	switch {
 	case open && v.hasRawFrame(path):
-		v.holdRawReady(path, rawReadyBrowserOpen, true)
+		v.holdRawReadyAt(path, rawReadyBrowserOpen, true, v.browseThumbPixels())
 	case !open && was && v.rawReady == path:
 		v.holdRawReady(path, rawReadyAfterSwitch, false)
 	}
@@ -1304,8 +1312,14 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 			v.applyRawFrame(key.path, frame, key.lensfunGen, isCurrent)
 			if isCurrent && v.rawReady == key.path {
 				// A frame that came from a cached master left the engine as
-				// it was: ready it for the next change.
-				v.holdRawReady(key.path, v.rawReadyFor(), true)
+				// it was: ready it for the next change. Under an open profile
+				// browser warm at thumbnail size; otherwise (menu/lens switch)
+				// keep warming at master size for the next 4096 master render.
+				edge := 0
+				if v.pb.open != nil && v.pb.open.GetUntracked() {
+					edge = v.browseThumbPixels()
+				}
+				v.holdRawReadyAt(key.path, v.rawReadyFor(), true, edge)
 			}
 		})
 	}()

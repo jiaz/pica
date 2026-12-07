@@ -84,8 +84,10 @@ type browseJob struct {
 // profileBrowser is the state behind the sidebar's profile browser for the
 // current RAW photo: whether it is open, the profile highlighted in it, the
 // frames developed for highlights, and the rows' thumbnails. One worker
-// develops for it, serving the newest highlight first, then the master of a
-// choice, then the next thumbnail.
+// develops for it: while open it serves the newest highlight first and then
+// the next thumbnail; a chosen profile's 4096-pixel master waits until the
+// browser closes so highlight and master GPU buffers do not coexist while
+// browsing.
 type profileBrowser struct {
 	open *core.Signal[bool]
 	hl   *core.Signal[profileHighlight]
@@ -198,6 +200,16 @@ func (v *viewer) syncProfileBrowser() {
 		}
 	case on != v.pb.wasOn:
 		v.resetBrowser(false)
+		if on && v.pb.job.kind == browseStore {
+			// Reopened before a deferred master finished storing: pause it
+			// until the browser closes again so browsing avoids 4096 buffers.
+			v.cancelBrowseJob()
+		}
+		if grid {
+			v.dropPendingStore()
+		}
+	case grid && (v.pb.store != "" || v.pb.job.kind == browseStore):
+		v.dropPendingStore()
 	}
 	v.pb.key = key
 	v.pb.wasOn = on
@@ -230,6 +242,20 @@ func (v *viewer) resetBrowser(photo bool) {
 		clear(pb.thumbs)
 		clear(pb.failed)
 		pb.thumbTick.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+// dropPendingStore forgets a deferred master store and cancels one already
+// in flight, without clearing the browser's thumbnails or highlights.
+func (v *viewer) dropPendingStore() {
+	pb := &v.pb
+	pb.store = ""
+	if pb.job.kind == browseStore {
+		pb.gen++
+		if pb.job.cancel != nil {
+			pb.job.cancel()
+		}
+		pb.job = browseJob{}
 	}
 }
 
@@ -382,9 +408,9 @@ func (v *viewer) chooseHighlightedProfile() {
 // chooseProfile makes name the current photo's profile from the browser,
 // which stays open with the highlight on its row. The frame developed for
 // its highlight becomes the photo's frame as it is, so the stage changes
-// nothing, then the camera's preference is saved and the profile's master
-// is stored in the background. Without that frame it is a pick, as from the
-// menu, and its highlight develops meanwhile.
+// nothing, then the camera's preference is saved; the profile's master is
+// stored in the background once the browser closes. Without that frame it is
+// a pick, as from the menu, and its highlight develops meanwhile.
 func (v *viewer) chooseProfile(name string) {
 	path, rr, opts, ok := v.browseProfiles()
 	if !ok || !hasProfileOption(opts, name) {
@@ -443,6 +469,8 @@ func (v *viewer) browseFrameOf(name string) *browseFrame {
 
 // keepBrowseFrame adds f to the recent highlights' frames, dropping the
 // oldest past browseFrameCount or browseFrameBudget; the newest stays.
+// Evicted elements are shifted out and cleared so the backing array never
+// retains unreachable pixel buffers.
 func (v *viewer) keepBrowseFrame(f *browseFrame) {
 	pb := &v.pb
 	pb.frames = slices.DeleteFunc(pb.frames, func(g *browseFrame) bool { return strings.EqualFold(g.profile, f.profile) })
@@ -453,14 +481,22 @@ func (v *viewer) keepBrowseFrame(f *browseFrame) {
 	}
 	for len(pb.frames) > 1 && (len(pb.frames) > browseFrameCount || total > browseFrameBudget) {
 		total -= pb.frames[0].bytes
-		pb.frames = pb.frames[1:]
+		copy(pb.frames, pb.frames[1:])
+		pb.frames[len(pb.frames)-1] = nil
+		pb.frames = pb.frames[:len(pb.frames)-1]
 	}
 }
 
+// browseThumbPixels returns the profile thumbnail edge in physical pixels.
+func (v *viewer) browseThumbPixels() int {
+	return browseThumbEdge * max(int(v.cx.Env().PixelRatio()), 1)
+}
+
 // renewBrowserHold keeps the current photo ready under the browser for
-// rawReadyBrowserOpen from now, priming it when the engine let go of it.
+// rawReadyBrowserOpen from now, priming it at thumbnail size when the engine
+// let go of it.
 func (v *viewer) renewBrowserHold(path string) {
-	v.holdRawReady(path, rawReadyBrowserOpen, v.rawReady != path)
+	v.holdRawReadyAt(path, rawReadyBrowserOpen, v.rawReady != path, v.browseThumbPixels())
 }
 
 // setProfileThumbsInView says which profiles' rows show, as the range of
@@ -538,11 +574,11 @@ func (v *viewer) cancelBrowseJob() {
 }
 
 // pumpBrowser starts the browser's next development when none is in flight:
-// the newest highlight, then the master of a choice, then the next
-// thumbnail. A highlight stops a thumbnail or a store in flight, and a newer
+// while open, the newest highlight and then the next thumbnail; once closed,
+// the master of the last chosen profile while its photo stays current on the
+// stage. A highlight stops a thumbnail or a store in flight, and a newer
 // highlight the one in flight; what it stops returns at once and develops
-// again later. A chosen profile's master is stored once the browser closes
-// too, while its photo stays on the stage.
+// again later.
 func (v *viewer) pumpBrowser() {
 	pb := &v.pb
 	if pb.open == nil {
@@ -554,12 +590,17 @@ func (v *viewer) pumpBrowser() {
 		}
 		return
 	}
-	path, rr, opts, ok := v.browseProfiles()
-	if !ok && pb.store != "" {
-		// Closed: only the master of a choice is left to store.
+	path, rr, opts, browserOpen := v.browseProfiles()
+	ok := browserOpen
+	if !browserOpen && pb.store != "" {
+		// Closed: only the master of the last choice is left to store.
 		path = v.currentUntracked()
 		rr, ok = v.rawFrames[path]
 		ok = ok && path != "" && !v.gridShown.GetUntracked() && !v.scrubbing.GetUntracked()
+		if ok && !strings.EqualFold(pb.store, rr.profile) {
+			pb.store = ""
+			ok = false
+		}
 	}
 	if !ok || path != pb.key.path {
 		return
@@ -580,7 +621,7 @@ func (v *viewer) pumpBrowser() {
 			req.MaxEdge = 0
 		}
 		v.startBrowseJob(browseHighlight, req)
-	case pb.store != "":
+	case !browserOpen && pb.store != "":
 		req.Profile = pb.store
 		v.startBrowseJob(browseStore, req)
 	default:
@@ -599,7 +640,7 @@ func (v *viewer) pumpBrowser() {
 			}
 		}
 		req.Profile = name
-		req.MaxEdge = browseThumbEdge * max(int(v.cx.Env().PixelRatio()), 1)
+		req.MaxEdge = v.browseThumbPixels()
 		v.startBrowseJob(browseThumb, req)
 	}
 }

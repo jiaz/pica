@@ -6,11 +6,13 @@ import (
 	"image"
 	"image/color"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -492,8 +494,8 @@ func TestChoosingAHighlightKeepsItsFrameAndSavesThePreference(t *testing.T) {
 			if eng.asked("a.arw", want) {
 				t.Fatal("the chosen profile was developed again for the photo")
 			}
-			if got := eng.storedNames(); len(got) != 1 || got[0] != want {
-				t.Fatalf("stored masters %v, want %s's", got, want)
+			if got := eng.storedNames(); len(got) != 0 {
+				t.Fatalf("stored masters while browser still open = %v, want none", got)
 			}
 			if got := highlighted(app); got != want || !app.Exists("id:profile-browser") {
 				t.Fatalf("after choosing the header names %q, open %v; want %s, open", got, app.Exists("id:profile-browser"), want)
@@ -766,5 +768,272 @@ func TestAPhotoWithoutProfilesShowsAMessage(t *testing.T) {
 	})
 	if !app.Exists("id:profile-browser") {
 		t.Fatal("the browser closed on a photo without profiles")
+	}
+}
+
+func TestEvictedBrowseFramesAreCollected(t *testing.T) {
+	t.Run("count", func(t *testing.T) {
+		var v viewer
+		var evicted []weak.Pointer[browseFrame]
+		var kept []weak.Pointer[browseFrame]
+		total := browseFrameCount + 4
+		for i := range total {
+			pix := make([]byte, 1024)
+			f := &browseFrame{
+				profile: browseProfiles[i].Name,
+				src:     core.ImageSource{Pixels: &image.RGBA{Pix: pix, Stride: 64, Rect: image.Rect(0, 0, 16, 16)}},
+				bytes:   len(pix),
+			}
+			v.keepBrowseFrame(f)
+			wp := weak.Make(f)
+			if i < total-browseFrameCount {
+				evicted = append(evicted, wp)
+			} else {
+				kept = append(kept, wp)
+			}
+		}
+		for range 4 {
+			runtime.GC()
+		}
+		for i, wp := range evicted {
+			if wp.Value() != nil {
+				t.Fatalf("evicted frame %d is still reachable after GC", i)
+			}
+		}
+		for i, wp := range kept {
+			if wp.Value() == nil {
+				t.Fatalf("kept frame %d was collected unexpectedly", i)
+			}
+		}
+		runtime.KeepAlive(&v)
+	})
+
+	t.Run("budget", func(t *testing.T) {
+		var v viewer
+		const chunk = browseFrameBudget/2 + 1
+		f1 := &browseFrame{profile: "P1", bytes: chunk}
+		f2 := &browseFrame{profile: "P2", bytes: chunk}
+		w1 := weak.Make(f1)
+		w2 := weak.Make(f2)
+		v.keepBrowseFrame(f1)
+		v.keepBrowseFrame(f2)
+		f1, f2 = nil, nil
+		for range 4 {
+			runtime.GC()
+		}
+		if w1.Value() != nil {
+			t.Fatal("budget-evicted frame is still reachable after GC")
+		}
+		if w2.Value() == nil {
+			t.Fatal("newest frame was collected unexpectedly")
+		}
+		runtime.KeepAlive(&v)
+	})
+}
+
+func TestClosingStoresChosenMasterAcrossAllClosePaths(t *testing.T) {
+	for _, how := range []string{"escape", "p", "header", "i", "sidebar"} {
+		t.Run(how, func(t *testing.T) {
+			eng := newFakeBrowseEngine()
+			readyTimes(t, time.Minute, time.Minute)
+			app, _ := startBrowsing(t, eng)
+			openBrowser(t, app, eng)
+
+			want := "Camera FL"
+			highlight(t, app, eng, want)
+			shownSrc := photoSource(app, "a.arw")
+			app.Press("id:profile:" + want)
+			pause(app, 120*time.Millisecond)
+			if got := eng.storedNames(); len(got) != 0 {
+				t.Fatalf("stored masters while open = %v, want none", got)
+			}
+
+			switch how {
+			case "header":
+				app.Press("id:profile-browser-back")
+			case "sidebar":
+				app.Press("id:right-sidebar-toggle")
+			default:
+				app.Key(how)
+			}
+
+			app.WaitUntil(2*time.Second, func() bool { return len(eng.storedNames()) > 0 })
+			if got := eng.storedNames(); len(got) != 1 || got[0] != want {
+				t.Fatalf("after closing via %s, stored masters = %v, want [%s]", how, got, want)
+			}
+			if name, _ := eng.lastKept(); name != "a.arw" {
+				t.Fatalf("after closing via %s, photo held ready = %q, want a.arw", how, name)
+			}
+			if got := photoSource(app, "a.arw"); got.Version != shownSrc.Version || stageLook(app, eng) != want {
+				t.Fatalf("closing via %s swapped stage frame (ver %d->%d, look %q)", how, shownSrc.Version, got.Version, stageLook(app, eng))
+			}
+		})
+	}
+}
+
+func TestMultipleChoicesWhileOpenStoreOnlyTheLast(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, v := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+
+	for _, name := range []string{"Adobe Landscape", "Camera FL", "Camera NT"} {
+		highlight(t, app, eng, name)
+		app.Press("id:profile:" + name)
+		pause(app, 80*time.Millisecond)
+	}
+	if got := eng.storedNames(); len(got) != 0 {
+		t.Fatalf("stored masters while open = %v, want none", got)
+	}
+	if p := v.rawCameraPref["Sony ILCE-7M4"]; p != "Camera NT" {
+		t.Fatalf("camera preference = %q, want Camera NT", p)
+	}
+
+	app.Key("escape")
+	app.WaitUntil(2*time.Second, func() bool { return len(eng.storedNames()) > 0 })
+	pause(app, 100*time.Millisecond)
+	if got := eng.storedNames(); !slices.Equal(got, []string{"Camera NT"}) {
+		t.Fatalf("stored masters after close = %v, want [Camera NT]", got)
+	}
+}
+
+func TestSteppingBeforeCloseDropsPendingMasterStore(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, v := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+
+	highlight(t, app, eng, "Camera FL")
+	app.Press("id:profile:Camera FL")
+	pause(app, 80*time.Millisecond)
+
+	// Step away without closing: a.arw must not be stored or re-decoded for StoreMaster.
+	app.Key("right")
+	shown(t, app, "b.arw")
+	app.Key("escape")
+	pause(app, 150*time.Millisecond)
+	if got := eng.storedNames(); len(got) != 0 {
+		t.Fatalf("stepping away still stored masters %v, want none", got)
+	}
+	if p := v.rawCameraPref["Sony ILCE-7M4"]; p != "Camera FL" {
+		t.Fatalf("camera preference = %q, want Camera FL", p)
+	}
+
+	// Returning to a.arw keeps showing Camera FL (from LRU); if evicted, the
+	// regular Render path requests Camera FL rather than an earlier profile.
+	app.Key("left")
+	shown(t, app, "a.arw")
+	if got := stageLook(app, eng); got != "Camera FL" {
+		t.Fatalf("returning to a.arw shows %q, want Camera FL", got)
+	}
+	var photoPath string
+	done := false
+	v.cx.Post(func() {
+		photoPath = v.currentUntracked()
+		delete(v.rawFrames, photoPath)
+		v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
+		done = true
+	})
+	app.WaitUntil(2*time.Second, func() bool { return done })
+	app.WaitUntil(2*time.Second, func() bool { return eng.asked("a.arw", "Camera FL") })
+	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Camera FL" })
+	if got := eng.storedNames(); len(got) != 0 {
+		t.Fatalf("returning to a.arw unexpectedly triggered StoreMaster %v", got)
+	}
+}
+
+func TestEnteringGridBeforeCloseDropsPendingMasterStore(t *testing.T) {
+	for _, when := range []string{"while_open", "during_in_flight_store"} {
+		t.Run(when, func(t *testing.T) {
+			eng := newFakeBrowseEngine()
+			readyTimes(t, time.Minute, time.Minute)
+			app, _ := startBrowsing(t, eng)
+			openBrowser(t, app, eng)
+
+			highlight(t, app, eng, "Camera FL")
+			app.Press("id:profile:Camera FL")
+			pause(app, 60*time.Millisecond)
+
+			var release func()
+			if when == "during_in_flight_store" {
+				release = eng.holdDevelops()
+				app.Key("escape")
+				pause(app, 50*time.Millisecond)
+			}
+
+			app.Key("g")
+			app.WaitFor("id:grid", time.Second)
+			if release != nil {
+				release()
+			}
+			pause(app, 150*time.Millisecond)
+			if got := eng.storedNames(); len(got) != 0 {
+				t.Fatalf("entering grid (%s) stored masters %v, want none", when, got)
+			}
+
+			// Leaving the grid back to a.arw must not backfill StoreMaster for it,
+			// and must still display the chosen Camera FL look.
+			app.Key("g")
+			app.WaitUntil(time.Second, func() bool { return !app.Exists("id:grid") })
+			if when == "while_open" {
+				app.Key("escape")
+			}
+			pause(app, 150*time.Millisecond)
+			if got := eng.storedNames(); len(got) != 0 {
+				t.Fatalf("leaving grid (%s) stored masters %v, want none", when, got)
+			}
+			if got := stageLook(app, eng); got != "Camera FL" {
+				t.Fatalf("stage after grid (%s) shows %q, want Camera FL", when, got)
+			}
+		})
+	}
+}
+
+func TestShutdownBeforeCloseDropsPendingMasterStore(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, v := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+
+	highlight(t, app, eng, "Camera FL")
+	app.Press("id:profile:Camera FL")
+	pause(app, 60*time.Millisecond)
+
+	// Start with a deferred store pending while open; shutting down drops it
+	// immediately and never runs StoreMaster even if the browser closes next.
+	done := false
+	v.cx.Post(func() {
+		v.closeRaw()
+		done = true
+	})
+	app.WaitUntil(2*time.Second, func() bool { return done })
+	if v.pb.store != "" {
+		t.Fatalf("after closeRaw, pending store = %q, want empty", v.pb.store)
+	}
+	app.Key("escape")
+	pause(app, 100*time.Millisecond)
+	if got := eng.storedNames(); len(got) != 0 {
+		t.Fatalf("shutdown stored masters %v, want none", got)
+	}
+}
+
+func TestMenuPickClearsPendingBrowserMasterStore(t *testing.T) {
+	eng := newFakeBrowseEngine()
+	readyTimes(t, time.Minute, time.Minute)
+	app, v := startBrowsing(t, eng)
+	openBrowser(t, app, eng)
+
+	highlight(t, app, eng, "Camera FL")
+	app.Press("id:profile:Camera FL")
+	pause(app, 60*time.Millisecond)
+
+	// Picking another profile via the menu path supersedes the pending deferred store.
+	v.cx.Post(func() { v.setRawProfile("Camera NT") })
+	app.WaitUntil(2*time.Second, func() bool { return slices.Equal(checked(app), []string{"Camera NT"}) })
+	app.Key("escape")
+	app.WaitUntil(2*time.Second, func() bool { return stageLook(app, eng) == "Camera NT" })
+	pause(app, 150*time.Millisecond)
+	if got := eng.storedNames(); len(got) != 0 {
+		t.Fatalf("superseded browser choice still stored %v, want none", got)
 	}
 }

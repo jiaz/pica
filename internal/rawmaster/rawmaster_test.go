@@ -449,6 +449,26 @@ func TestPrimeReadiesAPhotoAndKeepsIt(t *testing.T) {
 	}
 }
 
+func TestPrimeHonorsSmallerMaxEdge(t *testing.T) {
+	f := newFixture(t)
+	e, _ := f.keeperEngine()
+	req := rawengine.Request{Path: f.photo, MaxEdge: 256, Profile: "Adobe Standard", LensCorrection: true}
+	if err := e.Prime(context.Background(), req, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.inner.calls()
+	if len(calls) != 1 {
+		t.Fatalf("Prime developed %d times, want 1", len(calls))
+	}
+	if got := calls[0]; got.MaxEdge != 256 || !got.Full || got.Profile != "Adobe Standard" || !got.LensCorrection {
+		t.Fatalf("Prime developed %+v, want Full render at MaxEdge 256", got)
+	}
+	e.stores.Wait()
+	if got := rendercache.New(f.dir, 0).Stats().Files; got != 0 {
+		t.Fatalf("Prime stored %d masters, want none", got)
+	}
+}
+
 func TestPrimeDoesNothingWhereTheEngineHoldsNoPhoto(t *testing.T) {
 	f := newFixture(t)
 	e := f.engine()
