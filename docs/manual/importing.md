@@ -120,7 +120,7 @@ While the import runs:
 - Each tile is marked as it goes: a ring while it waits, a filling circle while it's copied, and a tick once it's copied (and verified). Each day's header names the file being copied, then says how much of the day is copied.
 - The bottom bar shows how many items and how much of the size are copied, a progress bar, the speed and the time left, and **Stop**.
 - The From and To sections and the filter bar are locked, and your Mac stays awake (its display can still sleep).
-- You can close the window: the import goes on, and choosing **File → Import…** again shows it where it is.
+- You can close the window: the import goes on, and choosing **File → Import…** again (or clicking the card's row) shows it where it is. See [While an Import Runs](#while-an-import-runs).
 
 ![An import under way: the first five tiles ticked, the first day's header counting what's copied, the rest waiting, and the progress, speed and time left in the bottom bar](./images/importing-run.webp)
 
@@ -143,7 +143,7 @@ Everything you imported is in Pica's import history, so the next time you open t
 
 ## While an Import Runs
 
-You can close the Import window and go on looking at photos. The card's row under **Devices** in the sidebar keeps count of the items done out of all of them, with a ring that fills as they go, in place of the Import and Eject buttons. Click the row to bring the Import window back. The card can't be ejected until the import ends.
+You can close the Import window and go on looking at photos. When you import from a card, its row under **Devices** in the sidebar keeps count of the items done out of all of them, with a ring that fills as they go, in place of the Import and Eject buttons. Click the row to bring the Import window back. The card can't be ejected until the import ends.
 
 ![The main window during an import: the card's row under Devices saying 6 / 13 with a ring a little under half full, in place of the Import and Eject buttons](./images/importing-row.webp)
 
