@@ -16,6 +16,7 @@ ok: OK
 menuFile: File
 menuOpen: Open…
 menuOpenFolder: Open Folder…
+menuImport: Import…
 menuEdit: Edit
 menuView: View
 menuActualSize: Actual Size
@@ -162,6 +163,8 @@ sidebarParentName: "Up to {name}"
 sidebarDevices: DEVICES
 sidebarEject: Eject
 sidebarEjectName: "Eject “{name}”"
+sidebarImport: Import…
+sidebarImportName: "Import from “{name}”"
 sidebarPlaces: PLACES
 sidebarNavigation: NAVIGATION
 sidebarSiblings: Sibling Folders
@@ -219,3 +222,25 @@ releaseNotesVersion: "Version {version}"
 releaseNotesAll: All
 releaseNotesOpenWeb: View on Web
 releaseNotesClose: Done
+importTitle: Import
+importFrom: FROM
+importNoSource: No source
+importSourceLabel: Import from
+importCardSize: "{size} card"
+importCardNote: card
+importChooseFolder: Choose Folder…
+importChooseFolderTitle: Choose a Folder to Import From
+importSubfolders: Include subfolders
+importEmptyTitle: Nothing to import from
+importEmptyHint: Put a card in, or choose a folder.
+importReading: "Reading {name}…"
+importReadingCount: "{done} of {total} files"
+importCannotRead: "“{name}” can't be read."
+importGone: "“{name}” is no longer connected."
+importNothing: "There are no photos or videos in “{name}”."
+importPhotos: "{count, plural, one {# photo} other {# photos}}"
+importVideos: "{count, plural, one {# video} other {# videos}}"
+importCountsBoth: "{photos}, {videos}"
+importHolds: "{counts} · {size}"
+importTileSize: Tile size
+importPairBadge: RAW+J

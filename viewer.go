@@ -261,7 +261,14 @@ type viewer struct {
 	volumeStop         func()
 	volumeWatchStarted bool
 	volumeWatchTimer   func() bool
-	ejecting           map[string]bool // mount points being ejected
+	ejecting           map[string]bool    // mount points being ejected
+	volumesListed      *core.Signal[bool] // the watcher has reported once
+
+	// The Import window (import.go): its state while it is open, the
+	// source it opens on, and its dialog where no window opens.
+	imp         *importWindow
+	importStart string
+	importModal *core.Signal[bool]
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -304,6 +311,7 @@ func newViewer(cx *core.Scope) *viewer {
 		cacheStats:          core.NewSignal(cx, thumbcache.Stats{}),
 		cacheStatsLoaded:    core.NewSignal(cx, false),
 		settingsModal:       core.NewSignal(cx, false),
+		importModal:         core.NewSignal(cx, false),
 		releaseNotesModal:   core.NewSignal(cx, false),
 
 		toolbarPinned:     core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
@@ -1059,6 +1067,7 @@ func (v *viewer) view() core.Node {
 			}},
 			v.settingsDialog(v.cx),
 			v.releaseNotesDialog(v.cx),
+			v.importDialog(v.cx),
 		}}
 }
 
@@ -1378,6 +1387,8 @@ func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 		{Label: tr.MenuFile(), Items: []desktop.MenuItem{
 			{Label: tr.MenuOpen(), Shortcut: "mod+o", OnSelect: v.pick},
 			{Label: tr.MenuOpenFolder(), Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
+			{Separator: true},
+			{Label: tr.MenuImport(), Shortcut: "mod+shift+i", OnSelect: func() { v.openImport("") }},
 			{Separator: true},
 			{Role: desktop.MenuClose},
 		}},

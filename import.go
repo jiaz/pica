@@ -1,0 +1,417 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/ui"
+
+	"github.com/jiaz/pica/internal/cardwatch"
+	"github.com/jiaz/pica/internal/importer"
+	"github.com/jiaz/pica/locales"
+)
+
+// The Import window lists what a camera card or a folder holds, by the
+// day it was shot, for picking what to copy. It opens from File › Import…
+// and from a card's row in the Devices section, as Settings does: its own
+// window, or a dialog in the main window where the platform opens none.
+// Nothing of it runs until it opens.
+
+// importWindowKey finds the Import window when it is open already.
+const importWindowKey = "import"
+
+// maxImportFolders is how many chosen folders the source popup remembers.
+const maxImportFolders = 5
+
+// importScan reads a source into items; tests replace it to hold a read
+// open or fail it.
+var importScan = importer.Scan
+
+// importPhase is what the Import window's browser shows.
+type importPhase uint8
+
+const (
+	importNoSource importPhase = iota // nothing chosen: how to choose
+	importReading                     // reading the source, with its progress
+	importReady                       // the source's days and tiles
+	importFailed                      // the source can't be read
+	importGone                        // the source's volume was unmounted
+)
+
+// importWindow is the open Import window's state. It lives with the
+// window's scope, and the viewer holds it while the window is open.
+type importWindow struct {
+	v   *viewer
+	cx  *core.Scope
+	src *sources // the browser's thumbnails, apart from the viewer's
+
+	folders    *core.Persisted[[]string] // import.sources: chosen folders, newest first
+	subfolders *core.Persisted[bool]     // import.subfolders
+	tileSize   *core.Persisted[float64]  // import.tileSize
+
+	// source is the folder or card root read; "" while none is chosen.
+	source *core.Signal[string]
+	// sourceVolume is the mount point under /Volumes the source is on,
+	// or "" for a folder on the system's disk.
+	sourceVolume string
+	// existing are the remembered folders found on disk, checked off the
+	// main thread as the window opens; checked says they were.
+	existing *core.Signal[[]string]
+	checked  *core.Signal[bool]
+	resolved bool
+
+	phase    *core.Signal[importPhase]
+	progress *core.Signal[importer.ScanProgress]
+	items    *core.Signal[[]importer.Item] // listed order: day, then time, then name
+
+	gen    int // the read in progress, so a late result of an earlier one is dropped
+	cancel context.CancelFunc
+}
+
+// openImport opens the Import window, or brings it forward. A card's root
+// in source makes the card the source; with none, an open window keeps
+// its source and a new one takes the card that is in, else the folder
+// chosen last.
+func (v *viewer) openImport(source string) {
+	v.closeMenus()
+	v.startVolumeWatch()
+	if w := v.imp; w != nil {
+		if source != "" {
+			w.choose(source)
+		}
+		if v.importModal.GetUntracked() {
+			return
+		}
+	}
+	v.importStart = source
+	win := desktop.OpenWindow(v.cx, desktop.WindowOptions{
+		Key:    importWindowKey,
+		Title:  locales.ImportTitle(v.cx),
+		Width:  1010,
+		Height: 680,
+		Parent: desktop.CurrentWindow(v.cx),
+		Constraints: desktop.WindowConstraints{
+			MinWidth:  720,
+			MinHeight: 460,
+		},
+	}, v.importWindowView)
+	if win == nil {
+		v.importModal.Set(true)
+	}
+}
+
+// newImportWindow builds the window's state in cx, the window's scope, and
+// starts on start or the source the window finds itself.
+func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
+	w := &importWindow{
+		v:          v,
+		cx:         cx,
+		src:        newSources(cx),
+		folders:    core.NewPersisted[[]string](cx, "import.sources", nil, core.PersistOptions{}),
+		subfolders: core.NewPersisted(cx, "import.subfolders", true, core.PersistOptions{}),
+		tileSize:   core.NewPersisted(cx, "import.tileSize", importTileDefault, core.PersistOptions{}),
+		source:     core.NewSignal(cx, ""),
+		existing:   core.NewSignalFunc(cx, []string(nil), slices.Equal[[]string]),
+		checked:    core.NewSignal(cx, false),
+		phase:      core.NewSignal(cx, importNoSource),
+		progress:   core.NewSignal(cx, importer.ScanProgress{}),
+		items:      core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
+	}
+	v.imp = w
+	cx.Cleanup(func() {
+		w.stop()
+		if v.imp == w {
+			v.imp = nil
+		}
+	})
+	w.checkFolders()
+	if start != "" {
+		w.choose(start)
+	} else {
+		// The card that is in, else the folder chosen last: once the
+		// volumes are listed and the remembered folders checked.
+		cx.Effect(func() {
+			if w.resolved || !v.volumesListed.Get() || !w.checked.Get() {
+				return
+			}
+			w.resolved = true
+			core.Untracked(cx, func() struct{} {
+				if cards := v.cards(); len(cards) > 0 {
+					w.choose(cards[0].Path)
+				} else if existing := w.existing.Get(); len(existing) > 0 {
+					w.choose(existing[0])
+				}
+				return struct{}{}
+			})
+		})
+	}
+	// A card going out stops its read and says so; coming back, it is
+	// read again.
+	cx.Effect(func() {
+		vols := v.volumes.Get()
+		core.Untracked(cx, func() struct{} {
+			w.followVolumes(vols)
+			return struct{}{}
+		})
+	})
+	return w
+}
+
+// checkFolders finds which remembered folders are still there, off the
+// main thread, since a folder on a share that went away can keep a stat
+// waiting.
+func (w *importWindow) checkFolders() {
+	folders := slices.Clone(w.folders.GetUntracked())
+	go func() {
+		var existing []string
+		for _, f := range folders {
+			if st, err := os.Stat(f); err == nil && st.IsDir() {
+				existing = append(existing, f)
+			}
+		}
+		w.cx.Post(func() {
+			w.cx.Batch(func() {
+				w.existing.Set(existing)
+				w.checked.Set(true)
+			})
+		})
+	}()
+}
+
+// choose makes path the source and reads it. A folder other than a card's
+// root goes first among the remembered ones.
+func (w *importWindow) choose(path string) {
+	path = filepath.Clean(path)
+	w.resolved = true
+	if !w.isCardRoot(path) {
+		next := append([]string{path}, slices.DeleteFunc(slices.Clone(w.folders.GetUntracked()), func(f string) bool { return f == path })...)
+		if len(next) > maxImportFolders {
+			next = next[:maxImportFolders]
+		}
+		_ = w.folders.Set(next)
+		existing := append([]string{path}, slices.DeleteFunc(slices.Clone(w.existing.GetUntracked()), func(f string) bool { return f == path })...)
+		if len(existing) > maxImportFolders {
+			existing = existing[:maxImportFolders]
+		}
+		w.existing.Set(existing)
+	}
+	w.sourceVolume = ""
+	for _, vol := range w.v.volumes.GetUntracked() {
+		if vol.On(path) {
+			w.sourceVolume = vol.Path
+		}
+	}
+	w.source.Set(path)
+	w.read()
+}
+
+// isCardRoot reports whether path is the root of a card that is in.
+func (w *importWindow) isCardRoot(path string) bool {
+	return slices.ContainsFunc(w.v.volumes.GetUntracked(), func(vol cardwatch.Volume) bool {
+		return vol.Card && vol.Path == path
+	})
+}
+
+// setSubfolders switches reading below the source's own folder, and reads
+// it again.
+func (w *importWindow) setSubfolders(on bool) {
+	if w.subfolders.GetUntracked() == on {
+		return
+	}
+	_ = w.subfolders.Set(on)
+	w.read()
+}
+
+// pickFolder asks for any folder to read, on a card or anywhere.
+func (w *importWindow) pickFolder() {
+	w.cx.PickDirectories(core.PickDirectoriesOptions{
+		Title: locales.ImportChooseFolderTitle(w.cx),
+	}, func(dirs []core.Directory, err error) {
+		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
+			w.choose(dirs[0].Path)
+		}
+	})
+}
+
+// followVolumes takes the volumes mounted now: the source's going away
+// stops its read and says so, and its coming back reads it again.
+func (w *importWindow) followVolumes(vols []cardwatch.Volume) {
+	if w.sourceVolume == "" {
+		return
+	}
+	switch in := mounted(vols, w.sourceVolume); {
+	case !in && w.phase.GetUntracked() != importGone:
+		w.stop()
+		w.gen++
+		w.cx.Batch(func() {
+			w.setItems(nil)
+			w.phase.Set(importGone)
+		})
+	case in && w.phase.GetUntracked() == importGone:
+		w.read()
+	}
+}
+
+// read reads the source again from the start, dropping what an earlier
+// read found or is still finding. Progress comes at most once a frame.
+func (w *importWindow) read() {
+	w.stop()
+	w.gen++
+	gen := w.gen
+	root := w.source.GetUntracked()
+	if root == "" {
+		w.cx.Batch(func() {
+			w.setItems(nil)
+			w.phase.Set(importNoSource)
+		})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w.cancel = cancel
+	opts := importer.ScanOptions{Subfolders: w.subfolders.GetUntracked()}
+	w.cx.Batch(func() {
+		w.setItems(nil)
+		w.progress.Set(importer.ScanProgress{})
+		w.phase.Set(importReading)
+	})
+	var (
+		mu      sync.Mutex
+		latest  importer.ScanProgress
+		pending atomic.Bool
+	)
+	progress := func(p importer.ScanProgress) {
+		mu.Lock()
+		latest = p
+		mu.Unlock()
+		if pending.Swap(true) {
+			return
+		}
+		w.cx.Post(func() {
+			pending.Store(false)
+			mu.Lock()
+			p := latest
+			mu.Unlock()
+			if gen == w.gen {
+				w.progress.Set(p)
+			}
+		})
+	}
+	go func() {
+		items, err := importScan(ctx, root, opts, progress)
+		if err == nil {
+			sortImportItems(items)
+		}
+		w.cx.Post(func() {
+			if gen != w.gen {
+				return
+			}
+			w.cancel = nil
+			cancel()
+			if err != nil {
+				if !errors.Is(err, context.Canceled) {
+					log.Printf("cannot read %s for import: %v", root, err)
+				}
+				w.phase.Set(importFailed)
+				return
+			}
+			w.cx.Batch(func() {
+				w.setItems(items)
+				w.phase.Set(importReady)
+			})
+		})
+	}()
+}
+
+// setItems lists items.
+func (w *importWindow) setItems(items []importer.Item) {
+	w.items.Set(items)
+}
+
+// stop cancels the read in progress.
+func (w *importWindow) stop() {
+	if w.cancel != nil {
+		w.cancel()
+		w.cancel = nil
+	}
+}
+
+// sortImportItems puts items in the order the browser lists them: by day
+// shot, oldest first, then by time, then by name.
+func sortImportItems(items []importer.Item) {
+	slices.SortStableFunc(items, func(a, b importer.Item) int {
+		if c := a.Day.Compare(b.Day); c != 0 {
+			return c
+		}
+		if c := a.Taken.Compare(b.Taken); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Main().Path, b.Main().Path)
+	})
+}
+
+// importSourceName is how the window names its source: a card's volume
+// name, or a folder's own name.
+func (w *importWindow) sourceName(path string) string {
+	for _, vol := range w.v.volumes.Get() {
+		if vol.Path == path {
+			return validUTF8(vol.Name)
+		}
+	}
+	return validUTF8(filepath.Base(path))
+}
+
+// importPlace says where a folder is, as its parent's path: under the home
+// folder from "~", on a volume from the volume's name, else from "/".
+func importPlace(path, sep string) string {
+	parent := filepath.Dir(filepath.Clean(path))
+	var parts []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" && (parent == home || strings.HasPrefix(parent, home+string(filepath.Separator))) {
+		rel, _ := filepath.Rel(home, parent)
+		parts = append([]string{"~"}, splitPath(rel)...)
+	} else if rel, ok := strings.CutPrefix(parent, "/Volumes/"); ok {
+		parts = splitPath(rel)
+	} else {
+		parts = splitPath(strings.TrimPrefix(parent, "/"))
+		if len(parts) == 0 {
+			return "/"
+		}
+		parts[0] = "/" + parts[0]
+	}
+	return validUTF8(strings.Join(parts, sep))
+}
+
+func splitPath(rel string) []string {
+	if rel == "" || rel == "." {
+		return nil
+	}
+	return strings.Split(rel, string(filepath.Separator))
+}
+
+// importDialog is the Import window's content in a dialog over the main
+// window, where the platform opens no windows of the app's.
+func (v *viewer) importDialog(cx *core.Scope) core.Node {
+	return ui.Dialog{
+		TestID:       "import-dialog",
+		Open:         v.importModal.Get,
+		OnOpenChange: func(open bool, _ base.Reason) { v.importModal.Set(open) },
+		TitleFunc:    func() string { return locales.ImportTitle(cx) },
+		Style:        core.Style{Width: core.Pct(92), Height: core.Pct(88)},
+		Children: []core.Node{core.Show{
+			When: v.importModal.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(360)}, Children: []core.Node{v.importContent(cx)}}
+			},
+		}},
+	}
+}

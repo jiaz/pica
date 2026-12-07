@@ -21,4 +21,7 @@ var (
 	onListRef          func(kind sourceKind, ref *core.Ref)
 	onGridScroll       func(offset core.Points)
 	onGridListMount    func(cols int)
+	// onImportListed reports the Import window's browser first showing
+	// rows of items, after each read.
+	onImportListed func(items int)
 )
