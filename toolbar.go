@@ -1171,8 +1171,8 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 	}
 }
 
-// copyFeedback renders a subtle, non-interactive floating glass confirmation
-// pill briefly after copying a file or folder path.
+// copyFeedback renders a subtle, non-interactive floating glass pill briefly
+// after copying a file or folder path, or when a card wasn't ejected.
 func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	pill := core.View{
@@ -1187,12 +1187,27 @@ func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
 			return s
 		},
 		Children: []core.Node{
-			ui.Icon(icons.Check, 13, colors.Accent),
+			ui.IconOf(func() *core.SVG {
+				if v.copyNoticeKind.Get().failed() {
+					return icons.Eject()
+				}
+				return icons.Check()
+			}, 13, func() core.Color {
+				if v.copyNoticeKind.Get().failed() {
+					return colors.Muted()
+				}
+				return colors.Accent()
+			}),
 			core.Text{
 				TestID: "copy-toast-text",
 				ContentFunc: func() string {
-					if v.copyNoticeKind.Get() == copyNoticeFolderPath {
+					switch v.copyNoticeKind.Get() {
+					case copyNoticeFolderPath:
 						return locales.ToastFolderPathCopied(cx)
+					case copyNoticeEjectBusy:
+						return locales.ToastEjectBusy(cx, validUTF8(v.copyNoticeName.Get()))
+					case copyNoticeEjectFailed:
+						return locales.ToastEjectFailed(cx, validUTF8(v.copyNoticeName.Get()))
 					}
 					return locales.ToastPathCopied(cx)
 				},

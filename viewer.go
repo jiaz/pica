@@ -16,6 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
 
+	"github.com/jiaz/pica/internal/cardwatch"
 	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/histogram"
 	"github.com/jiaz/pica/internal/icons"
@@ -58,13 +59,22 @@ const (
 	noticeNoPictures
 )
 
+// copyNoticeKind is what the brief notice pill at the bottom of the stage
+// says: a path was copied, or a card wasn't ejected.
 type copyNoticeKind uint8
 
 const (
 	copyNoticeNone copyNoticeKind = iota
 	copyNoticeFilePath
 	copyNoticeFolderPath
+	copyNoticeEjectBusy
+	copyNoticeEjectFailed
 )
+
+// failed reports whether the notice says something didn't happen.
+func (k copyNoticeKind) failed() bool {
+	return k == copyNoticeEjectBusy || k == copyNoticeEjectFailed
+}
 
 // viewer shows one photo of a folder at a time, fitted to the window or
 // zoomed, with its neighbors decoded ahead under it, fitted.
@@ -243,7 +253,15 @@ type viewer struct {
 	toolbarHideStop   func() bool
 	copyNoticeVisible *core.Signal[bool]
 	copyNoticeKind    *core.Signal[copyNoticeKind]
+	copyNoticeName    *core.Signal[string] // the card a notice names
 	copyNoticeStop    func() bool
+
+	// Mounted volumes and the camera cards among them (devices.go).
+	volumes            *core.Signal[[]cardwatch.Volume]
+	volumeStop         func()
+	volumeWatchStarted bool
+	volumeWatchTimer   func() bool
+	ejecting           map[string]bool // mount points being ejected
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -301,11 +319,13 @@ func newViewer(cx *core.Scope) *viewer {
 		navFocused:        core.NewSignal(cx, false),
 		copyNoticeVisible: core.NewSignal(cx, false),
 		copyNoticeKind:    core.NewSignal(cx, copyNoticeNone),
+		copyNoticeName:    core.NewSignal(cx, ""),
 	}
 	v.initRaw()
 	v.initProfileBrowser()
 	v.initInspector()
 	v.initHistogram()
+	v.initDevices()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelCopyNotice)
 	cx.Cleanup(v.cancelScrubSettle)
@@ -1211,6 +1231,7 @@ func (v *viewer) photo(cx *core.Scope, item func() string, _ func() int) core.No
 			if v.current() == path {
 				v.logFirstPhoto()
 				v.warmupRaw()
+				v.startVolumeWatch()
 			}
 			if !v.hasRawFrame(path) {
 				v.sizes[path] = viewport.Size{W: float64(px.Width), H: float64(px.Height)}
