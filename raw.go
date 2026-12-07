@@ -50,6 +50,17 @@ const (
 	rawHoldMax = 250 * time.Millisecond
 )
 
+var (
+	// rawReadyAfterSwitch is how long the current RAW photo stays ready to
+	// develop again at once (holdRawReady) after its profile or lens
+	// correction changed, its Profile menu closed, or the pointer came over
+	// that menu: long enough to try another profile, short enough that its
+	// neighbours, which wait meanwhile, soon follow the change.
+	rawReadyAfterSwitch = 4 * time.Second
+	// rawReadyMenuOpen is how long it stays ready under an open Profile menu.
+	rawReadyMenuOpen = 30 * time.Second
+)
+
 // onRawFrame, when set (tests), hears each developed frame as it is installed.
 var onRawFrame func(path string)
 
@@ -65,6 +76,22 @@ type rawMasters interface {
 	Masters() bool
 	Probe(path, profile string, lensCorrection bool, lensAlignment rawengine.LensAlignment) bool
 	InvalidateEnv()
+}
+
+// rawReadier is an engine that can hold a photo ready to develop again at
+// once, whatever its profile or lens correction (rawmaster.Engine).
+type rawReadier interface {
+	Holds() bool
+	Prime(ctx context.Context, req rawengine.Request, keep time.Duration) error
+	Keep(path string, d time.Duration)
+}
+
+// rawReadyEngine returns v's engine when it can hold a photo ready.
+func (v *viewer) rawReadyEngine() rawReadier {
+	if r, ok := v.raw.(rawReadier); ok && r.Holds() {
+		return r
+	}
+	return nil
 }
 
 // rawMasterEngine returns v's engine when it serves frames from masters.
@@ -206,6 +233,7 @@ func (v *viewer) closeRaw() {
 	v.cancelLensfunDownload()
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.endRawReady()
 	v.stopRawHold()
 	clear(v.rawFrames)
 	v.rawOrder = nil
@@ -220,6 +248,7 @@ func (v *viewer) closeRaw() {
 func (v *viewer) clearRaw() {
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.endRawReady()
 	v.releaseRawHold("")
 	v.rawHeroBusy.Set(false)
 	clear(v.rawFrames)
@@ -682,6 +711,129 @@ func (v *viewer) bumpRawHold() {
 	}
 }
 
+// holdRawReady keeps path, the current RAW photo, ready to develop again at
+// once for d: the engine holds its full-size decode and the renderer's work
+// on it, so a change of its profile or lens correction shows in 45–85 ms
+// instead of half a second. With prime it is made ready when it is not (its
+// frame came from a cached master, or the engine developed a neighbour
+// since), which takes that half second: for a change that may follow, as
+// when its Profile menu opens. Neighbours are not developed meanwhile, which
+// would take the engine from it; they follow when the hold ends. It does
+// nothing for a photo with no developed frame, or where the engine cannot
+// hold one.
+func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
+	r := v.rawReadyEngine()
+	if r == nil || path == "" || d <= 0 || path != v.currentUntracked() {
+		return
+	}
+	if _, has := v.rawFrames[path]; !has || v.rawFailed[path] {
+		return
+	}
+	if v.rawReady != path {
+		v.endRawReady()
+	}
+	v.rawReady = path
+	v.stopRawReadyTimer()
+	gen := v.rawReadyGen
+	timer := time.AfterFunc(d, func() {
+		v.cx.Post(func() {
+			if gen != v.rawReadyGen {
+				return
+			}
+			v.endRawReady()
+			v.rawSync.Update(func(n uint64) uint64 { return n + 1 }) // its neighbours follow
+		})
+	})
+	v.rawReadyStop = timer.Stop
+	if v.rawInFlightPrefetch {
+		v.cancelRawJob()
+	}
+	if !prime || v.rawPriming == path {
+		r.Keep(path, d)
+		return
+	}
+	v.cancelRawPrime()
+	ctx, cancel := context.WithCancel(context.Background())
+	v.rawPrimeCancel = cancel
+	v.rawPriming = path
+	pgen := v.rawPrimeGen
+	wantLens := v.rawLensCorrection == nil || core.Untracked(v.cx, v.rawLensCorrection.Get)
+	req := rawengine.Request{
+		Path:           path,
+		Profile:        v.desiredRawProfile(path),
+		LensCorrection: wantLens,
+		LensAlignment:  v.rawLensAlignmentUntracked(),
+	}
+	go func() {
+		err := r.Prime(ctx, req, d)
+		v.cx.Post(func() {
+			if pgen != v.rawPrimeGen {
+				return
+			}
+			v.rawPriming = ""
+			v.rawPrimeCancel = nil
+			if err != nil && !errors.Is(err, context.Canceled) {
+				log.Printf("rawengine: readying %s: %v", filepath.Base(path), err)
+			}
+		})
+	}()
+}
+
+// rawReadyFor is how long a photo stays ready from now: longer under its
+// open Profile menu.
+func (v *viewer) rawReadyFor() time.Duration {
+	if v.rawStyleMenuOpen != nil && v.rawStyleMenuOpen.GetUntracked() {
+		return rawReadyMenuOpen
+	}
+	return rawReadyAfterSwitch
+}
+
+// endRawReady lets the engine give up what holdRawReady kept.
+func (v *viewer) endRawReady() {
+	v.cancelRawPrime()
+	v.stopRawReadyTimer()
+	if v.rawReady == "" {
+		return
+	}
+	v.rawReady = ""
+	if r := v.rawReadyEngine(); r != nil {
+		r.Keep("", 0)
+	}
+}
+
+func (v *viewer) stopRawReadyTimer() {
+	v.rawReadyGen++
+	if v.rawReadyStop != nil {
+		v.rawReadyStop()
+		v.rawReadyStop = nil
+	}
+}
+
+func (v *viewer) cancelRawPrime() {
+	v.rawPrimeGen++
+	v.rawPriming = ""
+	if v.rawPrimeCancel != nil {
+		v.rawPrimeCancel()
+		v.rawPrimeCancel = nil
+	}
+}
+
+// syncRawReady is a reactive effect that readies the current RAW photo while
+// its Profile menu is open, so the profile picked there shows at once, and
+// keeps it ready a little longer once the menu closes.
+func (v *viewer) syncRawReady() {
+	open := v.rawStyleMenuOpen.Get()
+	path := v.current()
+	was := v.rawMenuWasOpen
+	v.rawMenuWasOpen = open
+	switch {
+	case open && v.hasRawFrame(path):
+		v.holdRawReady(path, rawReadyMenuOpen, true)
+	case !open && was && v.rawReady == path:
+		v.holdRawReady(path, rawReadyAfterSwitch, false)
+	}
+}
+
 func (v *viewer) cancelRawTimer() {
 	v.rawTimerGen++
 	v.rawTimerKey = rawJobKey{}
@@ -897,6 +1049,9 @@ func (v *viewer) syncRawUpgrade() {
 		v.releaseRawHold("")
 		v.rawHeld = ""
 	}
+	if v.rawReady != "" && (v.rawReady != path || grid || scrub) {
+		v.endRawReady()
+	}
 	if path == "" || grid || scrub {
 		v.releaseRawHold("")
 		v.rawHeroBusy.Set(false)
@@ -1009,6 +1164,11 @@ func (v *viewer) syncRawUpgrade() {
 
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	if instantSwitch {
+		// Whatever is tried next develops from what this one leaves in the
+		// engine.
+		v.holdRawReady(path, v.rawReadyFor(), false)
+	}
 
 	start := func() {
 		v.rawStop = nil
@@ -1040,6 +1200,14 @@ func (v *viewer) syncRawUpgrade() {
 }
 
 func (v *viewer) maybeStartRawPrefetch(cur string, stage viewport.Size, ratio float64) {
+	if cur != "" && v.rawReady == cur {
+		// The engine holds cur ready for another profile, and developing a
+		// neighbour would take that from it.
+		if v.rawInFlightPrefetch {
+			v.cancelRawJob()
+		}
+		return
+	}
 	pfPath := v.nextRawPrefetch(cur)
 	if pfPath == "" {
 		if v.rawInFlightPrefetch {
@@ -1113,6 +1281,11 @@ func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 				return
 			}
 			v.applyRawFrame(key.path, frame, key.lensfunGen, isCurrent)
+			if isCurrent && v.rawReady == key.path {
+				// A frame that came from a cached master left the engine as
+				// it was: ready it for the next change.
+				v.holdRawReady(key.path, v.rawReadyFor(), true)
+			}
 		})
 	}()
 }

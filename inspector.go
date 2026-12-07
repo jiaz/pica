@@ -669,6 +669,11 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 				Trigger:   ui.Button{Style: core.Style{Width: core.Pct(100), CornerRadius: sidebarRowRadius(cx)}},
 				Face: core.View{
 					Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+					// The pointer coming over the menu readies the photo, a
+					// moment before the menu opens.
+					OnMouseEnter: func(core.MouseEvent) {
+						v.holdRawReady(v.currentUntracked(), v.rawReadyFor(), true)
+					},
 					Style: core.Style{
 						Width:        core.Pct(100),
 						Direction:    core.Row,

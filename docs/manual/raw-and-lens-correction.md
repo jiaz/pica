@@ -20,7 +20,7 @@ Opening and browsing high-resolution RAW shoots stays fluid because Pica separat
 
 - **Instant revisit**: A RAW file you have developed before loads from its disk-cached master in **~41–44 ms** (down from ~430–517 ms to re-develop), without flashing the camera's embedded JPEG first.
 - **Move- and rename-safe keys**: Each master is keyed by the file's size plus its first and last 64 KiB, combined with the active camera profile, lens correction state, distortion alignment mode, and installed profile set. Renaming or moving a RAW file keeps its cache hit intact.
-- **Directional prefetch & flat memory**: Pica quietly prefetches the next 1–2 RAWs in your stepping direction, pauses background thumbnail workers while the hero RAW develops so NAS/SMB bandwidth stays uncontended, and releases the GPU renderer once idle (~1 s) so memory stays flat (~0.6–1.0 GB).
+- **Directional prefetch & flat memory**: Pica quietly prefetches the next 1–2 RAWs in your stepping direction, pauses background thumbnail workers while the hero RAW develops so NAS/SMB bandwidth stays uncontended, and releases the GPU renderer once idle (~1 s, or a few seconds after you change a photo's profile) so memory stays flat (~0.6–1.0 GB).
 
 ![Animated demo of Pica Inspector, live Histogram clipping, RAW/JPEG pair toggle, and instant GPU Lens Correction](./images/demo-raw-inspector.webp)
 
@@ -37,6 +37,10 @@ Open the **Inspector** (`I`) or press `P` to jump directly to **Basic Adjustment
   ```
 
 > **Tip:** Switching profiles re-renders on GPU in place without re-decoding the sensor. Each profile gets its own disk master cache entry, and Pica remembers your preferred profile per camera model across sessions.
+
+### Instant Profile Switching
+
+Opening the **Profile** dropdown (or moving the pointer over it) readies the photo on the GPU while you read the list, so the profile you pick shows in **about 70–85 ms** instead of the ~530 ms a fresh RAW develop takes; a profile you have used on that photo before shows from its cached master in about 60 ms. The photo stays ready for 4 seconds after each pick, so trying one profile after another stays instant, and toggling **Lens Correction** right after is just as fast. While it is ready Pica keeps the photo's GPU renderer in memory (about 1.3 GB more for a 33-megapixel RAW) and releases it once you stop; neighboring photos pick up the new profile right after.
 
 ## Automatic Lens Correction
 

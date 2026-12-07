@@ -88,7 +88,9 @@ they keep compiling.
   `internal/rawmaster`: the `rawengine.Engine` the viewer uses, serving frames from masters
   (developing and storing them on a miss) and `Probe`, which says whether a photo's master is cached.
   `TestRawMasterSpeedOnRAWs` (`raw_speed_darwin_test.go`) times the viewer on real RAWs when
-  `PICA_RAW_PERF` lists some; `TestRawMasterEvidenceOnMac` records before/after evidence from RAWs in
+  `PICA_RAW_PERF` lists some, and `TestProfileSwitchSpeedOnRAWs` times changing a photo's profile
+  and lens correction, held ready and as before that, when `PICA_RAW_SWITCH` lists some;
+  `TestRawMasterEvidenceOnMac` records before/after evidence from RAWs in
   `.nsgo/raw-samples` (`./scripts/pr-evidence.sh capture --run TestRawMasterEvidenceOnMac`).
 - `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
   file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
