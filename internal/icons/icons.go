@@ -84,6 +84,14 @@ func Desktop() *core.SVG {
 
 var cacheDesktop lazyIcon
 
+// Eject returns a Pierre-matched 16px eject (1.25px stroke) icon: a
+// triangle over a bar, as Finder's sidebar shows beside a removable disk.
+func Eject() *core.SVG {
+	return cacheEject.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M7.52 2.95C7.77 2.65 8.23 2.65 8.48 2.95L12.6 7.93C12.94 8.34 12.65 8.95 12.12 8.95H3.88C3.35 8.95 3.06 8.34 3.4 7.93L7.52 2.95Z\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linejoin=\"round\"/><path d=\"M3.5 12.5H12.5\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheEject lazyIcon
+
 // Ellipsis returns the Pierre 16px optical-weight horizontal ellipsis icon.
 func Ellipsis() *core.SVG {
 	return cacheEllipsis.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><circle cx=\"2.75\" cy=\"8\" r=\"1.35\" fill=\"currentColor\"/><circle cx=\"8\" cy=\"8\" r=\"1.35\" fill=\"currentColor\"/><circle cx=\"13.25\" cy=\"8\" r=\"1.35\" fill=\"currentColor\"/></svg>")
@@ -286,6 +294,14 @@ func RotateCw() *core.SVG {
 }
 
 var cacheRotateCw lazyIcon
+
+// SDCard returns a Pierre-matched 16px memory card (1.25px stroke) icon: a
+// card with a clipped corner and three contacts.
+func SDCard() *core.SVG {
+	return cacheSDCard.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M5.88 1.63H11.25C12.22 1.63 13 2.41 13 3.38V12.63C13 13.59 12.22 14.38 11.25 14.38H4.75C3.78 14.38 3 13.59 3 12.63V4.5L5.88 1.63Z\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linejoin=\"round\"/><path d=\"M6.75 4.5V6.25M8.75 4.5V6.25M10.75 4.5V6.25\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheSDCard lazyIcon
 
 // ScrollText returns the Pierre v2 Beta IconLogs (outline-16px) icon.
 func ScrollText() *core.SVG {

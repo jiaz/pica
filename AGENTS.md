@@ -65,7 +65,13 @@ they keep compiling.
   Trash, reveal, copy), `info.go` (the info panel), `thumbs.go` (filmstrip and grid), `folders.go`
   (folder sidebar and parent/sibling/subfolder navigation), `titlebar.go` (Windows 11 title bar and
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
-  HUD pills and menus), `window.go` (the window's frame between runs).
+  HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
+  in the sidebar's Devices section: watching volumes, opening and ejecting a card).
+- `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
+  `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
+  root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
+  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` (`devices_darwin_test.go`) mounts one
+  in a real window, opens it from the sidebar and ejects it.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
   fingerprints, EXIF wall-clock days, and MP4/MOV lengths), plans dated non-overwriting targets,
@@ -145,6 +151,8 @@ go tool nsgo test                                    # headless tests, every pac
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
+./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse
+./scripts/fake-card.sh detach card.dmg               # unmount it and detach the image
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 

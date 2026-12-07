@@ -48,6 +48,8 @@ menuCopyPath: Copy File Path
 menuCopyFolderPath: Copy Path
 toastPathCopied: Copied File Path
 toastFolderPathCopied: Copied Folder Path
+toastEjectBusy: "“{name}” is in use and wasn't ejected"
+toastEjectFailed: "“{name}” wasn't ejected"
 pairFormatRaw: RAW
 pairFormatJpeg: JPEG
 pairFormatHeic: HEIC
@@ -157,6 +159,9 @@ windowClose: Close
 sidebarTitle: Folders
 sidebarParent: Parent Folder
 sidebarParentName: "Up to {name}"
+sidebarDevices: DEVICES
+sidebarEject: Eject
+sidebarEjectName: "Eject “{name}”"
 sidebarPlaces: PLACES
 sidebarNavigation: NAVIGATION
 sidebarSiblings: Sibling Folders

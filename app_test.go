@@ -12,10 +12,22 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/cardwatch"
 )
 
 // TestMain gives the platform the main thread under nsgo test -target.
-func TestMain(m *testing.M) { nsgotest.Main(m) }
+// Headless, the viewer sees no volumes unless a test hands it some
+// (useFakeVolumes), whatever this computer has mounted.
+func TestMain(m *testing.M) {
+	if nsgotest.Target() == "" {
+		watchVolumes = func(report func([]cardwatch.Volume)) (func(), error) {
+			report(nil)
+			return func() {}, nil
+		}
+	}
+	nsgotest.Main(m)
+}
 
 // photos writes PNGs of the given sizes into a new folder, named a.png,
 // b.png and so on, and returns the folder. Headless, app's platform reads

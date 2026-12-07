@@ -278,6 +278,23 @@ only as they scroll into view.
 - Neighbor directories are read lazily off the main thread only when browsing UI is open, keeping
   cold double-click launch latency unaffected.
 
+### Importing
+
+- A camera card (a local exFAT or FAT volume under `/Volumes` with a `DCIM` folder at its root)
+  shows in a **Devices** section at the top of the Folders sidebar, above **Places**, while it is
+  mounted: one row per card with its volume name, a card icon and an Eject button (tooltip
+  **Eject**). The section is absent while no card is mounted.
+- Pica notices cards from the kernel's mount and unmount events, with no timer and no polling. It
+  first lists the volumes off the main thread once the first photo shows (or 1.5 s after the window
+  opens without one), so launch is unchanged.
+- Clicking a card's row opens the first folder in its `DCIM` (in Finder's natural order) that holds
+  photos, or `DCIM` itself when none does. The row shows selected while the open folder is on the
+  card.
+- Eject (the row's button, or **Eject** in its context menu, which also offers **Show in Finder**)
+  leaves the card's folder first, then ejects the card off the main thread. When the card is in use
+  and isn't ejected, a brief notice says so; its row stays.
+- Pulling a card without ejecting it leaves its folder if it was open, and its row goes away.
+
 ### Settings
 
 - Command+`,` (or Pica > Settings…, or Settings… in the navigation and context menus) opens a
