@@ -371,6 +371,7 @@ const (
 	textImportUntickAll
 	textImportAlreadyImported
 	textImportNothingNew
+	textImportNothingListed
 	textImportShowAll
 	textImportNothingToImport
 	numTexts
@@ -598,6 +599,7 @@ var keyOfText = [numTexts]string{
 	"importUntickAll",
 	"importAlreadyImported",
 	"importNothingNew",
+	"importNothingListed",
 	"importShowAll",
 	"importNothingToImport",
 }
@@ -823,6 +825,7 @@ var textsEn = i18n.NewTexts(""+
 	"Untick All"+
 	"Imported"+
 	"Everything here is already imported"+
+	"Nothing here matches these filters"+
 	"Show All"+
 	"Nothing to import",
 	[]uint16{
@@ -1045,6 +1048,7 @@ var textsEn = i18n.NewTexts(""+
 		10,
 		8,
 		35,
+		34,
 		8,
 		17,
 	})
@@ -3878,6 +3882,13 @@ func ImportNothingNew(cx *core.Scope) string { return For(cx).ImportNothingNew()
 
 // ImportNothingNew is the package's ImportNothingNew in the language of msgs.
 func (msgs Messages) ImportNothingNew() string { return msgs.text(textImportNothingNew) }
+
+// ImportNothingListed says "Nothing here matches these filters"
+// in the language the app shows under cx.
+func ImportNothingListed(cx *core.Scope) string { return For(cx).ImportNothingListed() }
+
+// ImportNothingListed is the package's ImportNothingListed in the language of msgs.
+func (msgs Messages) ImportNothingListed() string { return msgs.text(textImportNothingListed) }
 
 // ImportShowAll says "Show All"
 // in the language the app shows under cx.

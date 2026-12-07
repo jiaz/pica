@@ -40,6 +40,34 @@ func importedBefore(t *testing.T, card cardwatch.Volume, names ...string) {
 	}
 }
 
+// alreadyThere copies the card's items named into photos, where the By year
+// and date layout puts them, as an import of them before would.
+func alreadyThere(t *testing.T, card cardwatch.Volume, photos string, names ...string) {
+	t.Helper()
+	items, err := importer.Scan(context.Background(), card.Path, importer.ScanOptions{Subfolders: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if !slices.Contains(names, it.Name) {
+			continue
+		}
+		dir := filepath.Join(photos, importer.Layout{Kind: importer.LayoutYearDate}.Subdir(it.Day))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range it.Files {
+			data, err := os.ReadFile(f.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, f.Name), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // openPicking opens the Import window on the card importCard builds, with
 // the files named in imported imported before, and waits for its first
 // plan to land. The card holds DSC00001 and 2 on December 1st, DSC00003,
@@ -47,10 +75,17 @@ func importedBefore(t *testing.T, card cardwatch.Volume, names ...string) {
 // 4th.
 func openPicking(t *testing.T, storage map[string]string, imported ...string) (*nsgotest.App, *nsgotest.Surface, *planLog) {
 	t.Helper()
+	return openPickingWith(t, storage, func(card cardwatch.Volume) { importedBefore(t, card, imported...) })
+}
+
+// openPickingWith is openPicking with the card prepared by prepare before
+// it is inserted.
+func openPickingWith(t *testing.T, storage map[string]string, prepare func(card cardwatch.Volume)) (*nsgotest.App, *nsgotest.Surface, *planLog) {
+	t.Helper()
 	plans := recordPlans(t)
 	app, f := startImport(t, storage)
 	card := importCard(t, app)
-	importedBefore(t, card, imported...)
+	prepare(card)
 	insertCard(t, app, f, card)
 	app.ChooseMenu("File", "Import…")
 	imp := importWindowOf(t, app)
@@ -76,18 +111,29 @@ func filterCounts(s *nsgotest.Surface) string {
 }
 
 // tickedTiles are the listed tiles whose box is ticked, and the greyed
-// ones, whose box doesn't respond, in reading order.
+// ones, imported before, in reading order.
 func tickedTiles(s *nsgotest.Surface) (ticked, greyed []string) {
+	ticked, greyed, _ = tileBoxes(s)
+	return ticked, greyed
+}
+
+// tileBoxes are the listed tiles whose box is ticked, the greyed ones,
+// imported before, and those whose box doesn't respond, wholly at their
+// targets, in reading order.
+func tileBoxes(s *nsgotest.Surface) (ticked, greyed, dead []string) {
 	for _, v := range inReadingOrder(s, "id:import-tile") {
 		box := s.Find("label:Import " + v.Props.Label)
 		if box.Props.Checked {
 			ticked = append(ticked, v.Props.Label)
 		}
-		if box.Props.Disabled {
+		if within(v, "import-tile-imported") != nil {
 			greyed = append(greyed, v.Props.Label)
 		}
+		if box.Props.Disabled {
+			dead = append(dead, v.Props.Label)
+		}
 	}
-	return ticked, greyed
+	return ticked, greyed, dead
 }
 
 // within is the view in v with the test id id, or nil.
@@ -156,14 +202,15 @@ func TestImportFilterBarCountsAndLists(t *testing.T) {
 	check("JPEG off", "New 1* | All 2 | RAW 1* | JPEG 4 | Video 0*",
 		[]string{"DSC00005.ARW"}, "1 photo · ")
 
-	// All lists what was imported before, greyed and unticked.
+	// All lists what was imported before, greyed and unticked, its boxes
+	// live: with no Photos folder, nothing is known to be there.
 	imp.Press("id:import-kind:jpeg")
 	imp.Press("id:import-status:all")
 	check("All", "New 4 | All 6* | RAW 1* | JPEG 5* | Video 1*",
 		[]string{"DSC00001.png", "DSC00002.png", "DSC00003.png", "DSC00004.png", "DSC00005.ARW", "C0001.MP4"}, "4 photos · ")
-	ticked, greyed := tickedTiles(imp)
-	if !slices.Equal(greyed, []string{"DSC00001.png", "C0001.MP4"}) || slices.Contains(ticked, "DSC00001.png") || slices.Contains(ticked, "C0001.MP4") {
-		t.Fatalf("All: ticked %q, greyed %q; want DSC00001.png and C0001.MP4 greyed and unticked", ticked, greyed)
+	ticked, greyed, dead := tileBoxes(imp)
+	if !slices.Equal(greyed, []string{"DSC00001.png", "C0001.MP4"}) || slices.Contains(ticked, "DSC00001.png") || slices.Contains(ticked, "C0001.MP4") || len(dead) != 0 {
+		t.Fatalf("All: ticked %q, greyed %q, dead %q; want DSC00001.png and C0001.MP4 greyed and unticked, every box live", ticked, greyed, dead)
 	}
 	if n := len(imp.Query("id:import-tile-imported")); n != 2 {
 		t.Fatalf("All: %d tiles say they are imported, want 2", n)
@@ -174,26 +221,89 @@ func TestImportFilterBarCountsAndLists(t *testing.T) {
 	imp.Press("id:import-kind:jpeg")
 	check("Video alone", "New 0 | All 1* | RAW 1 | JPEG 5 | Video 1*",
 		[]string{"C0001.MP4"}, "Nothing to import")
+
+	// With no kind chosen, nothing is listed, and the browser says so.
+	imp.Press("id:import-kind:video")
+	check("no kind", "New 0 | All 0* | RAW 1 | JPEG 5 | Video 1",
+		nil, "Nothing to import")
+	if got := allText(imp.Find("id:import-nothing-listed")); got != "Nothing here matches these filters" {
+		t.Fatalf("no kind: the browser says %q", got)
+	}
+	imp.Press("id:import-kind:video")
+	imp.WaitForGone("id:import-nothing-listed", time.Second)
 }
 
-func TestImportGreyedItemsCantBeTicked(t *testing.T) {
-	_, imp, _ := openPicking(t, nil, "C0001.MP4")
+func TestImportGreyedItems(t *testing.T) {
+	photos := newDir(t, "Photos")
+	storage := map[string]string{"import.photoDestinations": persistedJSON(t, []string{photos})}
+	// DSC00001.png was imported and is gone from the Photos folder since;
+	// the clip was imported and is still there.
+	_, imp, plans := openPickingWith(t, storage, func(card cardwatch.Volume) {
+		importedBefore(t, card, "DSC00001.png", "C0001.MP4")
+		alreadyThere(t, card, photos, "C0001.MP4")
+	})
+	summary := func(step, want string) {
+		t.Helper()
+		imp.Settle()
+		if got := imp.Find("id:import-summary").Text; !strings.HasPrefix(got, want) {
+			t.Fatalf("%s: bottom bar says %q, want %q…", step, got, want)
+		}
+	}
+	boxes := func(step string, wantTicked []string) {
+		t.Helper()
+		imp.Settle()
+		ticked, greyed, dead := tileBoxes(imp)
+		if !slices.Equal(ticked, wantTicked) || !slices.Equal(greyed, []string{"DSC00001.png", "C0001.MP4"}) || !slices.Equal(dead, []string{"C0001.MP4"}) {
+			t.Fatalf("%s: ticked %q, greyed %q, dead %q; want %q ticked, DSC00001.png and the clip greyed, the clip's box dead", step, ticked, greyed, dead, wantTicked)
+		}
+	}
+	newOnes := []string{"DSC00002.png", "DSC00003.png", "DSC00004.png", "DSC00005.ARW"}
 	imp.Press("id:import-status:all")
-	imp.Settle()
+	boxes("under All", newOnes)
+	summary("under All", "4 photos · ")
+	if got := dayBox(imp, 2); got != "off 1 video" {
+		t.Fatalf("the clip's day box: %q, want off", got)
+	}
 
-	// Its box doesn't respond, and Tick All and its day leave it be.
+	// The photo imported before ticks, to be copied again.
+	imp.Press("label:Import DSC00001.png")
+	boxes("its box", append([]string{"DSC00001.png"}, newOnes...))
+	summary("its box", "5 photos · ")
+	if got := dayBox(imp, 0); got != "all 2 photos" {
+		t.Fatalf("its day box: %q", got)
+	}
+
+	// Under New it isn't listed, and isn't copied.
+	imp.Press("id:import-status:new")
+	summary("under New", "4 photos · ")
+	imp.Press("id:import-status:all")
+	summary("under All again", "5 photos · ")
+
+	// Space and Tick All leave the clip be; Space unticks the photo.
 	imp.Press("label:C0001.MP4")
 	imp.Key("space")
 	imp.Press("id:import-tick-all")
+	boxes("Space and Tick All on the clip", append([]string{"DSC00001.png"}, newOnes...))
+	imp.Press("label:DSC00001.png")
+	imp.Key("space")
+	boxes("Space on the photo", newOnes)
+	imp.Press("id:import-tick-all")
+	boxes("Tick All", append([]string{"DSC00001.png"}, newOnes...))
+
+	// A new plan keeps the tick; under By date the clip is no longer at its
+	// target, and its box responds.
+	n := plans.count()
+	imp.Press("id:import-layout")
+	imp.WaitFor("id:import-layout:date", time.Second)
+	imp.Press("id:import-layout:date")
+	imp.WaitUntil(time.Second, func() bool { return plans.count() > n && plans.last().layout.Kind == importer.LayoutDate })
 	imp.Settle()
-	if ticked, greyed := tickedTiles(imp); slices.Contains(ticked, "C0001.MP4") || !slices.Equal(greyed, []string{"C0001.MP4"}) {
-		t.Fatalf("ticked %q, greyed %q; want the clip greyed and unticked", ticked, greyed)
+	ticked, greyed, dead := tileBoxes(imp)
+	if want := append([]string{"DSC00001.png"}, newOnes...); !slices.Equal(ticked, want) || !slices.Equal(greyed, []string{"DSC00001.png", "C0001.MP4"}) || len(dead) != 0 {
+		t.Fatalf("By date: ticked %q, greyed %q, dead %q; want %q ticked, every box live", ticked, greyed, dead, want)
 	}
-	if box := imp.Find("label:Import C0001.MP4"); !box.Props.Disabled {
-		t.Fatal("the clip's box responds")
-	}
-	if got := dayBox(imp, 2); got != "off 1 video" {
-		t.Fatalf("the clip's day box: %q, want off", got)
+	if got := dayBox(imp, 2); got != "none 0 of 1 video" {
+		t.Fatalf("By date, the clip's day box: %q", got)
 	}
 }
 
@@ -332,13 +442,13 @@ func TestImportNothingNew(t *testing.T) {
 		t.Fatalf("the bottom bar ends at %v, the pane at %v, the message at %v", barEnd, paneEnd, onScreen(msg).Y+msg.Frame.Size.Height)
 	}
 
-	// Show All lists it all, greyed.
+	// Show All lists it all, greyed and unticked, each box live.
 	imp.Press("id:import-show-all")
 	imp.WaitForGone("id:import-nothing-new", time.Second)
 	imp.Settle()
-	ticked, greyed := tickedTiles(imp)
-	if len(ticked) != 0 || len(greyed) != 6 {
-		t.Fatalf("ticked %q, greyed %q; want all six greyed", ticked, greyed)
+	ticked, greyed, dead := tileBoxes(imp)
+	if len(ticked) != 0 || len(greyed) != 6 || len(dead) != 0 {
+		t.Fatalf("ticked %q, greyed %q, dead %q; want all six greyed and unticked, each box live", ticked, greyed, dead)
 	}
 	if !imp.Find("id:import-status:all").Props.Checked {
 		t.Fatal("Show All didn't choose All")
@@ -376,15 +486,16 @@ func TestImportTicksSurviveAPlanAndResetWithARead(t *testing.T) {
 	imp.WaitUntil(time.Second, func() bool { return plans.count() > n && plans.last().layout.Kind == importer.LayoutDate })
 	imp.Settle()
 
-	// It lost its tick; DSC00002.png kept being unticked.
+	// It lost its tick, wholly at its target; DSC00002.png kept being
+	// unticked.
 	if got := tileNames(imp); slices.Contains(got, "DSC00001.png") {
 		t.Fatalf("New lists %q, with DSC00001.png that is already there", got)
 	}
 	imp.Press("id:import-status:all")
 	imp.Settle()
-	ticked, greyed := tickedTiles(imp)
-	if want := []string{"DSC00003.png", "DSC00004.png", "DSC00005.ARW", "C0001.MP4"}; !slices.Equal(ticked, want) || !slices.Equal(greyed, []string{"DSC00001.png"}) {
-		t.Fatalf("after the plan: ticked %q, greyed %q; want %q ticked and DSC00001.png greyed", ticked, greyed, want)
+	ticked, greyed, dead := tileBoxes(imp)
+	if want := []string{"DSC00003.png", "DSC00004.png", "DSC00005.ARW", "C0001.MP4"}; !slices.Equal(ticked, want) || !slices.Equal(greyed, []string{"DSC00001.png"}) || !slices.Equal(dead, []string{"DSC00001.png"}) {
+		t.Fatalf("after the plan: ticked %q, greyed %q, dead %q; want %q ticked and DSC00001.png greyed, its box dead", ticked, greyed, dead, want)
 	}
 
 	// Reading the card again ticks everything new again.

@@ -313,8 +313,11 @@ only as they scroll into view.
   photos and videos use the same layout. Under the section, the room left on the destination, read
   off the main thread: one line per volume when photos and videos go to different ones.
 - After each read, and again whenever a destination or the layout changes, every file is judged
-  off the main thread: already imported when its fingerprint is in the import history (a file in
-  the app's data folder), already there when its target holds the same content, and new otherwise.
+  off the main thread: already there when its target holds the same content, already imported
+  when its fingerprint is in the import history (a file in the app's data folder) and its target
+  doesn't hold it, and new otherwise. A file in the history counts as there when its target folder
+  holds its name, or its name with a `-N` an earlier import gave it, at its size, so no target of
+  it is opened. A file already imported can be copied again: its target is free, as a new file's.
   A newer judgement cancels one in flight, and while one runs the list stays as it is. With no
   Photos folder chosen, or one that can't be read, files are judged by the history alone. Once a
   Photos folder is chosen, each day's header says where the day lands (`→ 2026/2026-12-05`).
@@ -338,19 +341,25 @@ only as they scroll into view.
   while either of its kinds is. **Tick All** and **Untick All** take what is listed. The filter lasts
   while the window is open, and changing it never changes a tick; the highlight keeps only the
   tiles still listed.
-- What is imported is what is ticked and listed, with the sidecars of what is: with JPEG off, a pair
-  is its RAW alone. A read's first judgement ticks everything with a new file. Ticks stay through
-  filter changes and later judgements, but an item found to have nothing new loses its tick; reading
-  the source again (another source, Include subfolders, a card put back) ticks everything new again.
-  Ticks are kept by file content, so files the same to the byte share one. Unticked tiles are dim.
-  Under All, an item with nothing new is dim too, says **Imported**, and its box doesn't respond.
+- What is imported is what is ticked and listed and not already there, with the sidecars of what
+  is: with JPEG off, a pair is its RAW alone. Under New only new files are listed, so a file
+  imported before is copied again only when it is ticked under All; that brings back a copy deleted
+  by mistake, or imports a card to a second destination. A read's first judgement ticks everything
+  with a new file. Ticks stay through filter changes and later judgements, but an item found wholly
+  at its target loses its tick; reading the source again (another source, Include subfolders, a
+  card put back) ticks everything new again. Ticks are kept by file content, so files the same to
+  the byte share one. Unticked tiles are dim. Under All, an item with nothing new is dim too and
+  says **Imported**; its box ticks it, to be copied again, unless the item is wholly at its target,
+  where its box doesn't respond. **Tick All** under All ticks everything that can be ticked.
 - A tile's box ticks or unticks it; on a highlighted tile it sets every highlighted tile to the
   opposite of that tile's state, and Space does the same from the tile the highlight moved to last.
   A day's box shows all, some or none of what is listed of the day ticked, and ticks it all from
   none or some and unticks it from all; the day's counts then say how many of each kind are ticked
-  (`3 of 8 photos, 1 video`). With nothing new in the day the box doesn't respond.
+  (`3 of 8 photos, 1 video`), counting what can be ticked. With the whole day at its targets the
+  box doesn't respond.
 - Listing New with nothing new in the source, the browser says **Everything here is already
-  imported** and offers **Show All**, which lists All.
+  imported** and offers **Show All**, which lists All. When the kinds chosen list nothing, it says
+  **Nothing here matches these filters**.
 - Tiles are highlighted as in Finder: a click highlights one, Shift-click a range from the last one
   clicked, Command-click adds or removes one; the arrow keys move the highlight (up and down keep
   the column across days) and keep it in view, Shift-arrows extend it, Command-A highlights all and

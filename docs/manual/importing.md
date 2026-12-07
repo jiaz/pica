@@ -65,12 +65,12 @@ Everything new is ticked when the window opens. What gets imported is what is **
 
 The filter bar over the tiles decides what is listed, without changing any tick:
 
-- **New** lists only what you haven't imported yet; **All** adds what you have. Under **All**, those are dim, marked **Imported**, and can't be ticked.
+- **New** lists only what you haven't imported yet; **All** adds what you have. Under **All**, those are dim and marked **Imported**, and start unticked. Tick one to copy it again: to bring back a copy you deleted by mistake, or to import a card to a second place. A photo whose copy is still in its folder can't be ticked: there is nothing to copy.
 - **RAW**, **JPEG** and **Video** list each kind; **JPEG** stands for every processed photo, HEIF and PNG too. Turn one off to leave that kind out: with **JPEG** off, a RAW + JPEG pair is imported as its RAW alone.
 
-Each filter shows how many items it would list. If there's nothing new on the source at all, the window says **Everything here is already imported**; click **Show All** to see it all anyway.
+Each filter shows how many items it would list. If there's nothing new on the source at all, the window says **Everything here is already imported**; click **Show All** to see it all anyway. If the kinds you chose list nothing, it says **Nothing here matches these filters**.
 
-Your ticks stay as you switch filters or change where imports go, except that a photo found to be already there loses its tick. Reading the source again (choosing another source, switching **Include subfolders**, or putting the card back in) starts over with everything new ticked.
+Your ticks stay as you switch filters or change where imports go, except that a photo found to be already in its folder loses its tick. Reading the source again (choosing another source, switching **Include subfolders**, or putting the card back in) starts over with everything new ticked.
 
 ![Picking in the Import window under All: photos already in the Photos folder dim and marked Imported, one new photo unticked, the first day's box showing some of it ticked, and what will be imported in the bottom bar](./images/importing-pick.webp)
 

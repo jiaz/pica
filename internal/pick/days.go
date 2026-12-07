@@ -57,8 +57,9 @@ func (d DayGroup) SetTicked(marks *Marks, ticked bool) {
 
 // GroupByDay groups items listed by filter into oldest-first DayGroups, with
 // photo/video counts and tick state computed against marks. Ticked counts and
-// State consider only items with at least one new file, so a day containing
-// only already-imported items reports TickNone. It never mutates marks or filter.
+// State consider only items that can be copied (see
+// importer.PlannedItem.CanCopy), so a day whose items are all at their targets
+// reports TickNone. It never mutates marks or filter.
 func GroupByDay(items []importer.PlannedItem, marks Marks, filter *Filter) []DayGroup {
 	if len(items) == 0 {
 		return nil
@@ -79,11 +80,11 @@ func GroupByDay(items []importer.PlannedItem, marks Marks, filter *Filter) []Day
 		}
 		g := &groups[idx]
 		g.Items = append(g.Items, it)
-		hasNew := it.HasNew()
-		if hasNew {
+		canCopy := it.CanCopy()
+		if canCopy {
 			tickable[idx]++
 		}
-		ticked := hasNew && marks.IsTicked(it.Fingerprint())
+		ticked := canCopy && marks.IsTicked(it.Fingerprint())
 		if it.Item.Kind == importer.KindVideo {
 			g.Videos++
 			if ticked {

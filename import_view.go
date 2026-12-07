@@ -320,7 +320,7 @@ func (w *importWindow) pane(cx *core.Scope) core.Node {
 					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 					Children: []core.Node{
 						w.filterBar(cx),
-						core.Show{When: w.showsNothingNew, Then: w.nothingNew, Else: w.browser},
+						w.listing(cx),
 						w.bottomBar(cx),
 					},
 				}

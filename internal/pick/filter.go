@@ -369,9 +369,12 @@ func (f *Filter) matchItemWithOverride(item importer.PlannedItem, target Facet, 
 }
 
 // ImportSet is the single pure function deciding which planned files will be
-// copied: every new file passing filter inside a ticked item, plus each such
-// item's new sidecar files whenever at least one of its new main files passes.
-// Files already imported or already at the destination are never returned.
+// copied: every file passing filter inside a ticked item that is not already at
+// its target (new, or imported before and missing from its target now), plus
+// the item's sidecars not already at their targets whenever at least one of
+// its main files is returned. Files already at their targets are never
+// returned. Under the New status only new files pass the filter, so a file
+// imported before is returned only when All is chosen and its item is ticked.
 func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []importer.PlannedFile {
 	var out []importer.PlannedFile
 	for _, it := range items {
@@ -380,7 +383,7 @@ func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []impo
 		}
 		matchedMain := false
 		for _, file := range it.Files {
-			if file.Status == importer.StatusNew && filter.MatchFile(it, file) {
+			if file.Status != importer.StatusAlreadyThere && filter.MatchFile(it, file) {
 				matchedMain = true
 				break
 			}
@@ -389,7 +392,7 @@ func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []impo
 			continue
 		}
 		for _, file := range it.Files {
-			if file.Status != importer.StatusNew {
+			if file.Status == importer.StatusAlreadyThere {
 				continue
 			}
 			if file.File.Role.IsSidecar() || filter.MatchFile(it, file) {

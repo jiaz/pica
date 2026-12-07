@@ -84,23 +84,24 @@ func (m *Marks) SetTicked(id importer.Fingerprint, ticked bool) {
 	m.Update(id, func(mk *Mark) { mk.Ticked = ticked })
 }
 
-// SetTickedItems updates Ticked for every item in items. Items with no new
-// files cannot be ticked through this helper.
+// SetTickedItems updates Ticked for every item in items. Items wholly at
+// their targets (see importer.PlannedItem.CanCopy) cannot be ticked through
+// this helper.
 func (m *Marks) SetTickedItems(items []importer.PlannedItem, ticked bool) {
 	for _, it := range items {
-		if ticked && !it.HasNew() {
+		if ticked && !it.CanCopy() {
 			continue
 		}
 		m.SetTicked(it.Fingerprint(), ticked)
 	}
 }
 
-// TickAll ticks every item in items with at least one new file that is
-// currently listed by filter, without changing marks on unlisted or
-// already-imported items.
+// TickAll ticks every item in items that can be copied and is currently
+// listed by filter, without changing marks on unlisted items or items wholly
+// at their targets.
 func (m *Marks) TickAll(items []importer.PlannedItem, filter *Filter) {
 	for _, it := range items {
-		if it.HasNew() && filter.MatchItem(it) {
+		if it.CanCopy() && filter.MatchItem(it) {
 			m.SetTicked(it.Fingerprint(), true)
 		}
 	}
@@ -117,12 +118,12 @@ func (m *Marks) UntickAll(items []importer.PlannedItem, filter *Filter) {
 }
 
 // TickDay sets Ticked on every item in items on day that is currently listed
-// by filter, leaving other days and unlisted items unchanged. Items with no
-// new files cannot be ticked.
+// by filter, leaving other days and unlisted items unchanged. Items wholly at
+// their targets cannot be ticked.
 func (m *Marks) TickDay(items []importer.PlannedItem, filter *Filter, day importer.Day, ticked bool) {
 	for _, it := range items {
 		if it.Item.Day == day && filter.MatchItem(it) {
-			if ticked && !it.HasNew() {
+			if ticked && !it.CanCopy() {
 				continue
 			}
 			m.SetTicked(it.Fingerprint(), ticked)
