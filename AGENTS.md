@@ -103,7 +103,10 @@ they keep compiling.
   `.nsgo/raw-samples` (`./scripts/pr-evidence.sh capture --run TestRawMasterEvidenceOnMac`).
 - `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
   file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
-  builds ICC profiles.
+  builds ICC profiles; `internal/memtest` reads macOS `ri_phys_footprint` in process via
+  `proc_pid_rusage` (`purego`, no cgo) so test suites never shell out to `footprint -p` (which
+  takes a Mach corpse, marking dirty anonymous mappings `SM=COW` and stopping XNU from honoring
+  subsequent `madvise(MADV_FREE_REUSABLE)` calls).
 - `assets/AppIcon.icns`: the app icon, a pixel-art magpie (Pica pica), which NSGo packs into the
   macOS app as is. `assets/Icon.png` is its 1024-pixel image, which the other targets take; replace
   the two together (`iconutil -c iconset` extracts the PNG from the `.icns`).

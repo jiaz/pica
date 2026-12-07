@@ -9,9 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/jiaz/pica/internal/memtest"
 )
 
 // memModeEnv names the development a child process of TestEngineMemoryOnRAWs
@@ -122,27 +123,9 @@ func measureEngineMemory(t *testing.T, mode string, files []string, out string) 
 	row("closed", "", 0)
 }
 
-// physFootprint returns the process's physical footprint in MB.
+// physFootprint returns the process's physical footprint in MiB, read in process
+// via proc_pid_rusage (ri_phys_footprint) without spawning footprint(1).
 func physFootprint(t *testing.T) float64 {
-	out, err := exec.Command("footprint", "-p", strconv.Itoa(os.Getpid())).CombinedOutput()
-	if err != nil {
-		t.Fatalf("footprint: %v\n%s", err, out)
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if _, rest, ok := strings.Cut(line, "phys_footprint:"); ok {
-			f := strings.Fields(rest)
-			if len(f) >= 2 {
-				v, _ := strconv.ParseFloat(f[0], 64)
-				switch f[1] {
-				case "KB":
-					return v / 1024
-				case "GB":
-					return v * 1024
-				}
-				return v
-			}
-		}
-	}
-	t.Fatalf("footprint said no phys_footprint:\n%s", out)
-	return 0
+	t.Helper()
+	return memtest.FootprintMB(t)
 }
