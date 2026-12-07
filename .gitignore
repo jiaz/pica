@@ -9,3 +9,6 @@
 .env
 .env.*
 *.test
+
+# Agent tools' per-checkout files: links to the skills in .agents/skills and local settings.
+/.claude/
