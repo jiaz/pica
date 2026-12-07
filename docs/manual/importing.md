@@ -1,14 +1,14 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, highlight a range, and check shots with Quick Look.
+description: Open the Import window from a camera card or a folder, choose where photos and videos go, browse them by day, pick what to import with ticks and filters, and check shots with Quick Look.
 order: 6
 ---
 
 # Importing from Cards & Folders
 
-The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot before it leaves the card.
+The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot and pick what to import before it leaves the card.
 
-![The Import window browsing a camera card: the From and To sections on the left, and tiles grouped under day headers that say where each day lands](./images/importing-window.webp)
+![The Import window browsing a camera card: the From and To sections on the left, the filter bar over ticked tiles grouped under day headers that say where each day lands, and what would be imported in the bottom bar](./images/importing-window.webp)
 
 ## Opening the Import Window
 
@@ -46,14 +46,33 @@ Pica checks every file against the folders you chose and against its import hist
 
 ## Browsing by Day
 
-Photos and videos are grouped by the day they were taken, oldest first. Each day's header shows its date and how many photos and videos it holds, and stays pinned at the top while you scroll through that day.
+Photos and videos are grouped by the day they were taken, oldest first. Each day's header shows its box, its date and how many photos and videos it lists, and stays pinned at the top while you scroll through that day.
 
-- **Tiles** show each item's thumbnail and file name. A RAW + JPEG pair shows as one tile with a **RAW+J** badge.
+- **Tiles** show each item's thumbnail, its box and its file name. A RAW + JPEG pair shows as one tile with a **RAW+J** badge.
 - **Videos** show a play mark and their length (or their file size when the clip doesn't record one).
 - **Tile size**: Drag the slider at the left of the bottom bar. The columns follow the window's width, and Pica remembers the size.
-- **What's there**: The bottom bar sums up the source, such as `412 photos, 6 videos · 18.3 GB`, and how many tiles are highlighted.
 
 Thumbnails load only for the rows on screen and just around them, so even a full card scrolls smoothly.
+
+## Picking What to Import
+
+Everything new is ticked when the window opens. What gets imported is what is **ticked and listed**, and the bottom bar always sums it up, such as `412 photos, 6 videos · 18.3 GB`.
+
+- **A tile's box** ticks or unticks it. Unticked tiles turn dim.
+- **Several at once**: Highlight tiles (see below), then click the box of any one of them, or press `Space`: every highlighted tile follows, ticked if that tile was unticked and unticked if it was ticked.
+- **A whole day**: Click the box in the day's header. It shows whether all, some or none of the day is ticked, and the header counts what's ticked, such as `3 of 8 photos`.
+- **Everything listed**: **Tick All** and **Untick All** at the right of the filter bar.
+
+The filter bar over the tiles decides what is listed, without changing any tick:
+
+- **New** lists only what you haven't imported yet; **All** adds what you have. Under **All**, those are dim, marked **Imported**, and can't be ticked.
+- **RAW**, **JPEG** and **Video** list each kind; **JPEG** stands for every processed photo, HEIF and PNG too. Turn one off to leave that kind out: with **JPEG** off, a RAW + JPEG pair is imported as its RAW alone.
+
+Each filter shows how many items it would list. If there's nothing new on the source at all, the window says **Everything here is already imported**; click **Show All** to see it all anyway.
+
+Your ticks stay as you switch filters or change where imports go, except that a photo found to be already there loses its tick. Reading the source again (choosing another source, switching **Include subfolders**, or putting the card back in) starts over with everything new ticked.
+
+![Picking in the Import window under All: photos already in the Photos folder dim and marked Imported, one new photo unticked, the first day's box showing some of it ticked, and what will be imported in the bottom bar](./images/importing-pick.webp)
 
 ## Highlighting & Quick Look
 
@@ -67,10 +86,13 @@ Highlight tiles the way you would in Finder:
 | Move the highlight | `←` `→` `↑` `↓` (up and down keep the column across days) |
 | Extend the highlight | `⇧` + arrow keys |
 | Highlight everything | `⌘A` |
+| Tick or untick the highlighted tiles | `Space`, or a highlighted tile's box |
 | Clear the highlight | `Esc` |
 | Quick Look | Double-click a tile, or `⌘Y` |
 
 The browser scrolls to keep the highlight in view as the arrow keys move it. Quick Look opens on the highlighted tile (or the first one), with the rest of the source beside it in the panel. For a RAW + JPEG pair it shows the RAW.
+
+Changing the filters keeps only the highlighted tiles that are still listed.
 
 ![A range of tiles highlighted in the Import window, with the count in the bottom bar](./images/importing-highlight.webp)
 
