@@ -85,6 +85,7 @@ var Parameters = map[string][]string{
 	"ImportVideos":                   {"count"},
 	"ImportCountsBoth":               {"photos", "videos"},
 	"ImportHolds":                    {"counts", "size"},
+	"ImportHighlighted":              {"count"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -134,6 +135,7 @@ type Translation struct {
 	ImportVideos                   func(count int) string
 	ImportCountsBoth               func(photos string, videos string) string
 	ImportHolds                    func(counts string, size string) string
+	ImportHighlighted              func(count int) string
 }
 
 var supplied = map[string]Translation{}
@@ -1119,6 +1121,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportHolds != nil {
 		s.ImportHolds = t.ImportHolds
+	}
+	if t.ImportHighlighted != nil {
+		s.ImportHighlighted = t.ImportHighlighted
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -3445,6 +3450,35 @@ func ImportTileSize(cx *core.Scope) string { return For(cx).ImportTileSize() }
 
 // ImportTileSize is the package's ImportTileSize in the language of msgs.
 func (msgs Messages) ImportTileSize() string { return msgs.text(textImportTileSize) }
+
+// ImportHighlighted says "{count, plural, one {# highlighted} other {# highlighted}}"
+// in the language the app shows under cx.
+func ImportHighlighted(cx *core.Scope, count int) string { return For(cx).ImportHighlighted(count) }
+
+// ImportHighlighted is the package's ImportHighlighted in the language of msgs.
+func (msgs Messages) ImportHighlighted(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportHighlighted(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportHighlighted; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" highlighted")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" highlighted")
+			}
+			return b.String()
+		}
+	}
+}
 
 // ImportPairBadge says "RAW+J"
 // in the language the app shows under cx.

@@ -243,4 +243,5 @@ importVideos: "{count, plural, one {# video} other {# videos}}"
 importCountsBoth: "{photos}, {videos}"
 importHolds: "{counts} · {size}"
 importTileSize: Tile size
+importHighlighted: "{count, plural, one {# highlighted} other {# highlighted}}"
 importPairBadge: RAW+J

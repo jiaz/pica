@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/jiaz/pica/internal/cardwatch"
 	"github.com/jiaz/pica/internal/importer"
+	"github.com/jiaz/pica/internal/pick"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -37,6 +39,10 @@ const maxImportFolders = 5
 // importScan reads a source into items; tests replace it to hold a read
 // open or fail it.
 var importScan = importer.Scan
+
+// quickLook shows the system's preview panel on files; tests replace it,
+// since a headless window has none.
+var quickLook = desktop.QuickLook
 
 // importPhase is what the Import window's browser shows.
 type importPhase uint8
@@ -60,6 +66,10 @@ type importWindow struct {
 	subfolders *core.Persisted[bool]     // import.subfolders
 	tileSize   *core.Persisted[float64]  // import.tileSize
 
+	// sourceMenuOpen is the source popup's state, for Escape to close it
+	// before the browser's binding of the key clears the highlight.
+	sourceMenuOpen *core.Signal[bool]
+
 	// source is the folder or card root read; "" while none is chosen.
 	source *core.Signal[string]
 	// sourceVolume is the mount point under /Volumes the source is on,
@@ -74,6 +84,12 @@ type importWindow struct {
 	phase    *core.Signal[importPhase]
 	progress *core.Signal[importer.ScanProgress]
 	items    *core.Signal[[]importer.Item] // listed order: day, then time, then name
+	ids      []string                      // the items' main files, in listed order
+
+	// hl is the highlighted tiles, by their main file; hlRev counts its
+	// changes, for what shows it to follow.
+	hl    pick.Highlight[string]
+	hlRev *core.Signal[uint64]
 
 	gen    int // the read in progress, so a late result of an earlier one is dropped
 	cancel context.CancelFunc
@@ -126,7 +142,10 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		checked:    core.NewSignal(cx, false),
 		phase:      core.NewSignal(cx, importNoSource),
 		progress:   core.NewSignal(cx, importer.ScanProgress{}),
-		items:      core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
+
+		sourceMenuOpen: core.NewSignal(cx, false),
+		items:          core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
+		hlRev:          core.NewSignal(cx, uint64(0)),
 	}
 	v.imp = w
 	cx.Cleanup(func() {
@@ -333,9 +352,75 @@ func (w *importWindow) read() {
 	}()
 }
 
-// setItems lists items.
+// setItems lists items, highlighting none of them.
 func (w *importWindow) setItems(items []importer.Item) {
+	w.ids = make([]string, len(items))
+	for i, it := range items {
+		w.ids[i] = it.Main().Path
+	}
 	w.items.Set(items)
+	w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
+}
+
+// highlight changes the highlight.
+func (w *importWindow) highlight(change func(h *pick.Highlight[string])) {
+	change(&w.hl)
+	w.hlRev.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// highlighted reports whether the item whose main file is id is
+// highlighted, following the highlight.
+func (w *importWindow) highlighted(id string) bool {
+	w.hlRev.Get()
+	return w.hl.Has(id)
+}
+
+// highlightedCount is how many items are highlighted, following them.
+func (w *importWindow) highlightedCount() int {
+	w.hlRev.Get()
+	return w.hl.Len()
+}
+
+// focused is the listed index of the item the highlight last moved to,
+// or -1.
+func (w *importWindow) focused() int {
+	if id, ok := w.hl.Focus(); ok {
+		return slices.Index(w.ids, id)
+	}
+	return -1
+}
+
+// press highlights the item at index as a click with mods does: alone,
+// as the end of a range from the anchor with Shift, or in or out of the
+// highlight with Command (Control off macOS).
+func (w *importWindow) press(index int, mods core.Modifiers) {
+	if index < 0 || index >= len(w.ids) {
+		return
+	}
+	id := w.ids[index]
+	toggle := mods.Platform
+	if runtime.GOOS != "darwin" {
+		toggle = mods.Control
+	}
+	w.highlight(func(h *pick.Highlight[string]) {
+		switch {
+		case mods.Shift:
+			h.ShiftClick(w.ids, id)
+		case toggle:
+			h.CommandClick(w.ids, id)
+		default:
+			h.Click(w.ids, id)
+		}
+	})
+}
+
+// preview opens Quick Look on the listed items' main files, at the one
+// highlighted last, or the first.
+func (w *importWindow) preview() {
+	if len(w.ids) == 0 {
+		return
+	}
+	quickLook(w.cx, slices.Clone(w.ids), max(w.focused(), 0))
 }
 
 // stop cancels the read in progress.

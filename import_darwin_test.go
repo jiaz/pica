@@ -124,11 +124,13 @@ func padPNG(t *testing.T, frame []byte, w, h int) []byte {
 
 // TestImportWindowOnMac opens the Import window in a real window from a
 // fake card's row: three days of photos, two of them RAW+JPEG pairs, and a
-// clip with the thumbnail its camera wrote. It sees the thumbnails show
-// and the first day's header stay pinned as its day scrolls under it. It
-// skips where this Mac can't attach disk images. With PICA_EVIDENCE_DIR
-// set it saves the ready window (import-ready.png), the source popup open
-// (import-popup.png), the read in progress (import-reading.png) and a
+// clip with the thumbnail its camera wrote. It sees the thumbnails show,
+// the first day's header stay pinned as its day scrolls under it, the
+// highlight follow command-A in a real window, and Quick Look asked to
+// open. It skips where this Mac can't attach disk images. With
+// PICA_EVIDENCE_DIR set it saves the ready window (import-ready.png), the
+// source popup open (import-popup.png), the read in progress
+// (import-reading.png), highlighted tiles (import-highlighted.png) and a
 // recording of it all (import.mp4).
 func TestImportWindowOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
@@ -179,6 +181,23 @@ func TestImportWindowOnMac(t *testing.T) {
 			return items, err
 		}
 		t.Cleanup(func() { importScan = prev })
+	}
+
+	var looks []bool
+	var lookMu sync.Mutex
+	prevLook := quickLook
+	quickLook = func(cx *core.Scope, paths []string, index int) bool {
+		ok := prevLook(cx, paths, index)
+		lookMu.Lock()
+		looks = append(looks, ok)
+		lookMu.Unlock()
+		return ok
+	}
+	t.Cleanup(func() { quickLook = prevLook })
+	asked := func() []bool {
+		lookMu.Lock()
+		defer lookMu.Unlock()
+		return append([]bool(nil), looks...)
 	}
 
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
@@ -263,6 +282,48 @@ func TestImportWindowOnMac(t *testing.T) {
 		}
 		imp.Scroll("id:import-list", -2000)
 		rec.frame(800 * time.Millisecond)
+	}
+
+	// Highlighting, in a real window: a click, a range, and command-A
+	// past the Edit menu's Select All.
+	imp.Press("label:DSC00003.JPG")
+	imp.PressWith("label:DSC00007.JPG", core.Modifiers{Shift: true})
+	imp.WaitUntil(2*time.Second, func() bool { return imp.Find("id:import-highlighted").Text == "5 highlighted" })
+	if rec != nil {
+		imp.Settle()
+		rec.frame(1500 * time.Millisecond)
+		writePreviewPNG(t, out, "import-highlighted.png", imp.CapturePNG())
+	}
+	imp.Key("mod+a")
+	imp.WaitUntil(2*time.Second, func() bool { return imp.Find("id:import-highlighted").Text == "25 highlighted" })
+	if rec != nil {
+		rec.frame(1200 * time.Millisecond)
+	}
+	imp.Key("escape")
+	imp.WaitForGone("id:import-highlighted", 2*time.Second)
+
+	// Quick Look opens on the highlighted tile.
+	imp.Press("label:DSC00003.JPG")
+	imp.Key("mod+y")
+	imp.WaitUntil(2*time.Second, func() bool { return len(asked()) == 1 })
+	if !asked()[0] {
+		t.Fatal("Quick Look did not open from command-Y")
+	}
+	if rec != nil {
+		rec.frame(1500 * time.Millisecond)
+		// The panel is a window of the system's, outside the window's
+		// capture: the screen's, where this Mac lets the test take it.
+		if err := exec.Command("screencapture", "-x", filepath.Join(out, "import-quicklook.png")).Run(); err != nil {
+			t.Logf("no screen capture of Quick Look: %v", err)
+		}
+	}
+	imp.DoublePress("label:DSC00004.JPG")
+	imp.WaitUntil(2*time.Second, func() bool { return len(asked()) == 2 })
+	if !asked()[1] {
+		t.Fatal("Quick Look did not open from a double-click")
+	}
+	if rec != nil {
+		rec.frame(1500 * time.Millisecond)
 		rec.encodeMP4(filepath.Join(out, "import.mp4"))
 	}
 }

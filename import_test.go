@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -600,6 +601,173 @@ func TestImportPlace(t *testing.T) {
 	}
 }
 
+// highlightedTiles are the names of the highlighted tiles, in reading
+// order.
+func highlightedTiles(s *nsgotest.Surface) []string {
+	var out []string
+	for _, v := range inReadingOrder(s, "id:import-tile") {
+		if v.Props.Selected {
+			out = append(out, v.Props.Label)
+		}
+	}
+	return out
+}
+
+func TestImportHighlighting(t *testing.T) {
+	app, f := startImport(t, nil)
+	insertCard(t, app, f, importCard(t, app))
+	app.Press("id:sidebar-import:UNTITLED")
+	imp := importWindowOf(t, app)
+	imp.WaitFor("id:import-day >> nth=0", time.Second)
+	// Five tiles fit across: Dec 1 holds 1 and 2, Dec 3 holds 3 to 5, and
+	// Dec 4 the clip.
+	want := func(step string, names ...string) {
+		t.Helper()
+		imp.Settle()
+		if got := highlightedTiles(imp); !slices.Equal(got, names) {
+			t.Fatalf("%s: highlighted %q, want %q", step, got, names)
+		}
+		count := ""
+		if len(names) > 0 {
+			count = fmt.Sprintf("%d highlighted", len(names))
+		}
+		got := ""
+		if imp.Exists("id:import-highlighted") {
+			got = imp.Find("id:import-highlighted").Text
+		}
+		if got != count {
+			t.Fatalf("%s: bottom bar says %q, want %q", step, got, count)
+		}
+	}
+	want("at first")
+
+	imp.Press("label:DSC00001.png")
+	want("click", "DSC00001.png")
+	imp.PressWith("label:DSC00004.png", core.Modifiers{Shift: true})
+	want("shift-click", "DSC00001.png", "DSC00002.png", "DSC00003.png", "DSC00004.png")
+	imp.PressWith("label:DSC00002.png", core.Modifiers{Platform: true})
+	want("command-click off", "DSC00001.png", "DSC00003.png", "DSC00004.png")
+	imp.PressWith("label:C0001.MP4", core.Modifiers{Platform: true})
+	want("command-click on", "DSC00001.png", "DSC00003.png", "DSC00004.png", "C0001.MP4")
+	imp.Key("escape")
+	want("escape")
+
+	// Arrows start at the first tile, move in a day's rows and across
+	// its header to the same column, and stay at the ends.
+	imp.Key("right")
+	want("right from nothing", "DSC00001.png")
+	imp.Key("left")
+	want("left at the first", "DSC00001.png")
+	imp.Key("right")
+	want("right", "DSC00002.png")
+	imp.Key("down")
+	want("down across a header", "DSC00004.png")
+	imp.Key("right")
+	imp.Key("down")
+	want("down to a shorter row", "C0001.MP4")
+	imp.Key("down")
+	want("down at the last row", "C0001.MP4")
+	imp.Key("up")
+	want("up", "DSC00003.png")
+
+	// Shift-arrows grow and shrink the range from where it started.
+	imp.Key("right")
+	imp.Key("shift+right")
+	want("shift-right", "DSC00004.png", "DSC00005.ARW")
+	imp.Key("shift+up")
+	want("shift-up across a header", "DSC00002.png", "DSC00003.png", "DSC00004.png")
+	imp.Key("shift+down")
+	want("shift-down back to where it started", "DSC00004.png")
+
+	imp.Key("mod+a")
+	want("command-A", "DSC00001.png", "DSC00002.png", "DSC00003.png", "DSC00004.png", "DSC00005.ARW", "C0001.MP4")
+
+	// Letters and digits do nothing.
+	imp.Key("escape")
+	for _, k := range []string{"a", "x", "1", "space"} {
+		imp.Key(k)
+	}
+	want("letters and digits")
+}
+
+func TestImportEscapeClosesTheSourcePopupFirst(t *testing.T) {
+	app, f := startImport(t, nil)
+	insertCard(t, app, f, importCard(t, app))
+	app.Press("id:sidebar-import:UNTITLED")
+	imp := importWindowOf(t, app)
+	imp.WaitFor("id:import-day >> nth=0", time.Second)
+	imp.Press("label:DSC00001.png")
+	imp.Press("id:import-source")
+	imp.WaitFor("id:import-source-choose", time.Second)
+
+	imp.Key("escape")
+	imp.WaitForGone("id:import-source-choose", time.Second)
+	if got := highlightedTiles(imp); !slices.Equal(got, []string{"DSC00001.png"}) {
+		t.Fatalf("Escape on the popup changed the highlight to %q", got)
+	}
+	imp.Key("escape")
+	imp.Settle()
+	if got := highlightedTiles(imp); len(got) != 0 {
+		t.Fatalf("Escape after the popup closed left %q highlighted", got)
+	}
+}
+
+// useQuickLook records what the browser shows in Quick Look.
+func useQuickLook(t *testing.T) *[][]any {
+	t.Helper()
+	var calls [][]any
+	prev := quickLook
+	quickLook = func(_ *core.Scope, paths []string, index int) bool {
+		calls = append(calls, []any{slices.Clone(paths), index})
+		return true
+	}
+	t.Cleanup(func() { quickLook = prev })
+	return &calls
+}
+
+func TestImportQuickLook(t *testing.T) {
+	calls := useQuickLook(t)
+	app, f := startImport(t, nil)
+	card := importCard(t, app)
+	insertCard(t, app, f, card)
+	app.Press("id:sidebar-import:UNTITLED")
+	imp := importWindowOf(t, app)
+	imp.WaitFor("id:import-day >> nth=0", time.Second)
+
+	dir := filepath.Join(card.Path, "DCIM", "100MSDCF")
+	files := []string{
+		filepath.Join(dir, "DSC00001.png"), filepath.Join(dir, "DSC00002.png"),
+		filepath.Join(dir, "DSC00003.png"), filepath.Join(dir, "DSC00004.png"),
+		filepath.Join(dir, "DSC00005.ARW"),
+		filepath.Join(card.Path, "PRIVATE", "M4ROOT", "CLIP", "C0001.MP4"),
+	}
+	check := func(step string, index int) {
+		t.Helper()
+		if len(*calls) != 1 {
+			t.Fatalf("%s: Quick Look asked %d times, want once", step, len(*calls))
+		}
+		got := (*calls)[0]
+		*calls = nil
+		if !slices.Equal(got[0].([]string), files) || got[1].(int) != index {
+			t.Fatalf("%s: Quick Look on %q at %v, want %q at %d", step, got[0], got[1], files, index)
+		}
+	}
+
+	imp.DoublePress("label:DSC00004.png")
+	check("double-click", 3)
+	if got := highlightedTiles(imp); !slices.Equal(got, []string{"DSC00004.png"}) {
+		t.Fatalf("double-click highlighted %q", got)
+	}
+
+	imp.Press("label:C0001.MP4")
+	imp.Key("mod+y")
+	check("command-Y", 5)
+
+	imp.Key("escape")
+	imp.Key("mod+y")
+	check("command-Y with nothing highlighted", 0)
+}
+
 // stickyShift is how far the list moves the row holding v, a day's
 // header, from where it lies, to keep it at the top.
 func stickyShift(list, v *nsgotest.View) core.Points {
@@ -633,5 +801,45 @@ func TestImportDayHeadersPin(t *testing.T) {
 	first := inReadingOrder(imp, "id:import-day")[0]
 	if shift := stickyShift(list, first); shift < 150 {
 		t.Fatalf("the first day's header moved %v with the list scrolled 200, want it pinned at the top", shift)
+	}
+}
+
+func TestImportArrowsKeepTheHighlightInView(t *testing.T) {
+	app, _ := startImport(t, nil)
+	dir := importFolder(t, app, "Trips", 20)
+	stamp(t, writeTestPhoto(t, app, dir, "Trips21.png", image.Pt(400, 300)), importDay(3, 0))
+	app.PickDirectories = func(nsgotest.DirectoryPick) []core.Directory { return []core.Directory{{Path: dir}} }
+	app.ChooseMenu("File", "Import…")
+	imp := importWindowOf(t, app)
+	imp.Press("id:import-empty-choose")
+	imp.WaitFor("id:import-day >> nth=0", time.Second)
+
+	// visible reports whether the tile named name lies inside the list,
+	// below the header pinned at its top.
+	visible := func(name string) bool {
+		imp.Settle()
+		list := imp.Find("id:import-list")
+		tile := imp.Find("label:" + name)
+		top, at := onScreen(list).Y+list.Offset.Y, onScreen(tile).Y // the list's own offset scrolls only what it holds
+		return at >= top+importHeaderH-1 && at+tile.Frame.Size.Height <= top+list.Frame.Size.Height+1
+	}
+	imp.Press("label:Trips1.png")
+	if visible("Trips21.png") {
+		t.Fatal("the window shows every row: the test needs one below the fold")
+	}
+	for range 5 {
+		imp.Key("down")
+	}
+	if got := highlightedTiles(imp); !slices.Equal(got, []string{"Trips21.png"}) {
+		t.Fatalf("down to the last row highlighted %q", got)
+	}
+	if !visible("Trips21.png") {
+		t.Fatal("the highlight moved below the list's bottom")
+	}
+	for range 5 {
+		imp.Key("up")
+	}
+	if !visible("Trips1.png") {
+		t.Fatal("the highlight moved above the list's top, or under its header")
 	}
 }

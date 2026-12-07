@@ -1,6 +1,6 @@
 ---
 title: Importing from Cards & Folders
-description: Open the Import window from a camera card or a folder, and browse its photos and videos by day.
+description: Open the Import window from a camera card or a folder, browse its photos and videos by day, highlight a range, and check shots with Quick Look.
 order: 6
 ---
 
@@ -33,9 +33,28 @@ Photos and videos are grouped by the day they were taken, oldest first. Each day
 - **Tiles** show each item's thumbnail and file name. A RAW + JPEG pair shows as one tile with a **RAW+J** badge.
 - **Videos** show a play mark and their length (or their file size when the clip doesn't record one).
 - **Tile size**: Drag the slider at the left of the bottom bar. The columns follow the window's width, and Pica remembers the size.
-- **What's there**: The bottom bar sums up the source, such as `412 photos, 6 videos · 18.3 GB`.
+- **What's there**: The bottom bar sums up the source, such as `412 photos, 6 videos · 18.3 GB`, and how many tiles are highlighted.
 
 Thumbnails load only for the rows on screen and just around them, so even a full card scrolls smoothly.
+
+## Highlighting & Quick Look
+
+Highlight tiles the way you would in Finder:
+
+| Action | How |
+| --- | --- |
+| Highlight one tile | Click it |
+| Highlight a range | Click the first, then `⇧`-click the last |
+| Add or remove a tile | `⌘`-click it |
+| Move the highlight | `←` `→` `↑` `↓` (up and down keep the column across days) |
+| Extend the highlight | `⇧` + arrow keys |
+| Highlight everything | `⌘A` |
+| Clear the highlight | `Esc` |
+| Quick Look | Double-click a tile, or `⌘Y` |
+
+The browser scrolls to keep the highlight in view as the arrow keys move it. Quick Look opens on the highlighted tile (or the first one), with the rest of the source beside it in the panel. For a RAW + JPEG pair it shows the RAW.
+
+![A range of tiles highlighted in the Import window, with the count in the bottom bar](./images/importing-highlight.webp)
 
 ## Speed
 
