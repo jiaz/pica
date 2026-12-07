@@ -274,3 +274,44 @@ importNothingNew: Everything here is already imported
 importNothingListed: Nothing here matches these filters
 importShowAll: Show All
 importNothingToImport: Nothing to import
+importOptions: OPTIONS
+importVerify: Verify copies
+importEject: Eject card when done
+importCancel: Cancel
+importStart: "{count, plural, one {Import # Item} other {Import # Items}}"
+importStartNothing: Import
+importStop: Stop
+importStopping: Stopping…
+importKeepAwake: Importing photos
+importRunCount: "{done} of {total} · {doneSize} of {totalSize}"
+importRate: "{size}/s"
+importRateLeft: "{rate} · {left}"
+importLeftSoon: less than a minute left
+importLeftMinutes: "about {count} min left"
+importLeftHours: "about {count, plural, one {# hour} other {# hours}} left"
+importMarkWaiting: Waiting
+importMarkCopying: Copying
+importMarkDone: Copied
+importMarkFailed: Failed
+importDayCopying: "{name} · {pos} of {total}"
+importDayCopied: "{counts} · copied"
+importDayVerified: "{counts} · copied and verified"
+importDaySomeCopied: "{counts} · {done} of {total} copied"
+importDayFailed: "{counts} · {failed} failed"
+importCountsAnd: "{photos} and {videos}"
+importResultImported: "{what} imported"
+importResultSize: " · {size} in {time}"
+importResultVerified: " · every copy verified"
+importResultEjected: " · card ejected"
+importResultSome: "{done} of {total}"
+importResultStopped: "Stopped · "
+importResultGone: "“{name}” was disconnected · "
+importResultFull: "“{name}” is full · "
+importResultFailedRun: "The import stopped · "
+importResultFailedOnCard: " · {count} failed, still on the card"
+importResultFailedIn: " · {count} failed, still in “{name}”"
+importSeconds: "{s} s"
+importMinutes: "{m} min {s} s"
+importHours: "{h} h {m} min"
+importDone: Done
+importShowPhotos: Show Photos

@@ -145,8 +145,15 @@ func (v *viewer) openCard(root string) {
 // ejectCard ejects a card off the engine, leaving its folder first when its
 // photos show. The row goes once it is ejected; when it can't be, a notice
 // says so.
-func (v *viewer) ejectCard(vol cardwatch.Volume) {
+func (v *viewer) ejectCard(vol cardwatch.Volume) { v.ejectCardThen(vol, nil) }
+
+// ejectCardThen is ejectCard, telling done, when it isn't nil, whether
+// the card was ejected.
+func (v *viewer) ejectCardThen(vol cardwatch.Volume, done func(ejected bool)) {
 	if vol.Path == "" || v.ejecting[vol.Path] {
+		if done != nil {
+			done(false)
+		}
 		return
 	}
 	v.ejecting[vol.Path] = true
@@ -169,6 +176,9 @@ func (v *viewer) ejectCard(vol cardwatch.Volume) {
 			default:
 				log.Printf("%s not ejected: %v", path, err)
 				v.showNotice(copyNoticeEjectFailed, name)
+			}
+			if done != nil {
+				done(err == nil || errors.Is(err, cardwatch.ErrGone))
 			}
 		})
 	}()
