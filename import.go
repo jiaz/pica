@@ -111,6 +111,10 @@ type importWindow struct {
 	history    func() *importer.History // loaded once, off the main thread
 	free       *core.Signal[[]importFree]
 	freeGen    int
+	// set is what would be imported: the files ticked and listed, and not
+	// already there; banner is what keeps it from being imported.
+	set    *core.Memo[[]importer.PlannedFile]
+	banner *core.Memo[importBanner]
 
 	// listed is what the browser lists: the planned items the filter
 	// lets through, in the items' order; ids are their main files.

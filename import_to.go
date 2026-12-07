@@ -57,8 +57,13 @@ var importHistoryPath = func(cx *core.Scope) string {
 // importToday is the day the Organize popup's examples show; tests fix it.
 var importToday = func() importer.Day { return importer.DayOf(time.Now()) }
 
+// importFreeBytes reads the room left on the volume a folder is on; tests
+// replace it.
+var importFreeBytes = importer.FreeBytes
+
 // importFree is the room left on one volume a destination is on.
 type importFree struct {
+	mount  string // its mount point, "/" for the startup disk
 	volume string // its name; "" when it can't be told
 	bytes  int64
 }
@@ -208,12 +213,12 @@ func (w *importWindow) measureFree(dest importer.Destinations, vols []cardwatch.
 			if slices.Contains(seen, mount) {
 				continue
 			}
-			n, err := importer.FreeBytes(root)
+			n, err := importFreeBytes(root)
 			if err != nil {
 				continue
 			}
 			seen = append(seen, mount)
-			lines = append(lines, importFree{volume: name, bytes: n})
+			lines = append(lines, importFree{mount: mount, volume: name, bytes: n})
 		}
 		w.cx.Post(func() {
 			if gen == w.freeGen {
@@ -356,6 +361,7 @@ func (w *importWindow) toSection(cx *core.Scope) []core.Node {
 	colors := ui.ColorsOf(cx)
 	return []core.Node{
 		importSectionLabel(cx, "import-to-label", func() string { return locales.ImportTo(cx) }),
+		w.bannerView(cx),
 		importGroup(cx,
 			importField(cx, func() string { return locales.ImportPhotosFolder(cx) }, w.photosPopup(cx)),
 			core.Show{When: w.hasVideos, Then: func(cx *core.Scope) core.Node {

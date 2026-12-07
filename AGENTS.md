@@ -79,19 +79,25 @@ they keep compiling.
   `import_to.go` (the sidebar's To section: the Photos and Videos folders, the layout and the room
   left; the import history, loaded once off the main thread; and `importer.Plan` run off the main
   thread after each read and each change of destination or layout, a newer plan cancelling one in
-  flight; the hooks `importPlan`, `importHistoryPath` and `importToday`), `import_pick.go` (the
-  filter bar, the tiles' boxes, the nothing-new state and the bottom bar's summary of
-  `pick.ImportSet`), `import_run.go` (the Options section; Import and Cancel; the run:
+  flight; the hooks `importPlan`, `importHistoryPath`, `importToday` and `importFreeBytes`),
+  `import_banner.go` (the banner at the top of To: a destination's volume not mounted, or less room
+  on a volume than the import set needs; Import off while it stands; a plan again when a volume comes
+  back), `import_pick.go` (the filter bar, the Failed chip, the tiles' boxes, the nothing-new state
+  and the bottom bar's summary of `pick.ImportSet`), `import_run.go` (the Options section; Import and
+  Cancel; the run:
   `importer.Run` off the main thread on the import set, its progress events taken on the main thread
   a post at a time into `runProg`, the tiles' marks and the days' texts, `KeepAwake` while it runs,
   Stop; `runPhase` idle, running, stopping or ended; the result in `outcome`, Show Photos, the
-  eject; the hook `importRun`) and `import_browser.go` (the browser: day-header and tile rows in a
+  eject; the failed items as a `pick.Filter` facet and Try Again on just their files; the hook
+  `importRun`) and `import_browser.go` (the browser: day-header and tile rows in a
   `core.List` with sticky headers, the day and tile boxes, the tiles, their thumbnails and keys).
-  `import_test.go`, `import_to_test.go`, `import_pick_test.go` and `import_run_test.go` (an import
-  held by the test: its marks, progress, Stop, endings, result, eject, closing and opening during
-  it) test it headless on fake volumes; `import_run_darwin_test.go` has `TestImportFromCardOnMac` (a
-  fake card's mount to verified copies on disk, the eject and Show Photos; with `PICA_EVIDENCE_DIR`
-  it slows the import to record it); `import_darwin_test.go` has `TestImportWindowOnMac` (a fake
+  `import_test.go`, `import_to_test.go`, `import_pick_test.go`, `import_banner_test.go` and
+  `import_run_test.go` (an import held by the test: its marks, progress, Stop, endings, result,
+  eject, failures and Try Again, closing and opening during it) test it headless on fake volumes;
+  `import_run_darwin_test.go` has `TestImportFromCardOnMac` (a fake card's mount to verified copies
+  on disk, the eject and Show Photos; with `PICA_EVIDENCE_DIR` it slows the import to record it);
+  `import_banner_darwin_test.go` has `TestImportFailuresOnMac` (both banners, two photos failing,
+  the Failed chip and Try Again, then the eject; with `PICA_EVIDENCE_DIR` it records them); `import_darwin_test.go` has `TestImportWindowOnMac` (a fake
   card in a real window: thumbnails, a pinned header, highlighting, Quick Look, where days land;
   with `PICA_EVIDENCE_DIR` it records the PR evidence), `TestImportPickingOnMac` (ticking by a day's
   box, a highlighted range's box and Space, a kind turned off, All and nothing new; with

@@ -115,6 +115,8 @@ var Parameters = map[string][]string{
 	"ImportSeconds":                  {"s_"},
 	"ImportMinutes":                  {"m", "s_"},
 	"ImportHours":                    {"h", "m"},
+	"ImportDestGone":                 {"name"},
+	"ImportNoRoom":                   {"needed", "free"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -194,6 +196,8 @@ type Translation struct {
 	ImportSeconds                  func(s_ string) string
 	ImportMinutes                  func(m string, s_ string) string
 	ImportHours                    func(h string, m string) string
+	ImportDestGone                 func(name string) string
+	ImportNoRoom                   func(needed string, free string) string
 }
 
 var supplied = map[string]Translation{}
@@ -442,6 +446,10 @@ const (
 	textImportResultFailedRun
 	textImportDone
 	textImportShowPhotos
+	textImportTryAgain
+	textImportFailed
+	textImportDestGoneHint
+	textImportNoRoomHint
 	numTexts
 )
 
@@ -690,6 +698,10 @@ var keyOfText = [numTexts]string{
 	"importResultFailedRun",
 	"importDone",
 	"importShowPhotos",
+	"importTryAgain",
+	"importFailed",
+	"importDestGoneHint",
+	"importNoRoomHint",
 }
 
 // textsEn are the messages without arguments in en.
@@ -935,7 +947,11 @@ var textsEn = i18n.NewTexts(""+
 	"Stopped · "+
 	"The import stopped · "+
 	"Done"+
-	"Show Photos",
+	"Show Photos"+
+	"Try Again"+
+	"Failed"+
+	"Connect it in Finder or choose another folder."+
+	"Untick some or choose another folder.",
 	[]uint16{
 		4,
 		12,
@@ -1179,6 +1195,10 @@ var textsEn = i18n.NewTexts(""+
 		22,
 		4,
 		11,
+		9,
+		6,
+		46,
+		37,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1445,6 +1465,12 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportHours != nil {
 		s.ImportHours = t.ImportHours
+	}
+	if t.ImportDestGone != nil {
+		s.ImportDestGone = t.ImportDestGone
+	}
+	if t.ImportNoRoom != nil {
+		s.ImportNoRoom = t.ImportNoRoom
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -4771,3 +4797,73 @@ func ImportShowPhotos(cx *core.Scope) string { return For(cx).ImportShowPhotos()
 
 // ImportShowPhotos is the package's ImportShowPhotos in the language of msgs.
 func (msgs Messages) ImportShowPhotos() string { return msgs.text(textImportShowPhotos) }
+
+// ImportTryAgain says "Try Again"
+// in the language the app shows under cx.
+func ImportTryAgain(cx *core.Scope) string { return For(cx).ImportTryAgain() }
+
+// ImportTryAgain is the package's ImportTryAgain in the language of msgs.
+func (msgs Messages) ImportTryAgain() string { return msgs.text(textImportTryAgain) }
+
+// ImportFailed says "Failed"
+// in the language the app shows under cx.
+func ImportFailed(cx *core.Scope) string { return For(cx).ImportFailed() }
+
+// ImportFailed is the package's ImportFailed in the language of msgs.
+func (msgs Messages) ImportFailed() string { return msgs.text(textImportFailed) }
+
+// ImportDestGone says "“{name}” is not connected"
+// in the language the app shows under cx.
+func ImportDestGone(cx *core.Scope, name string) string { return For(cx).ImportDestGone(name) }
+
+// ImportDestGone is the package's ImportDestGone in the language of msgs.
+func (msgs Messages) ImportDestGone(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDestGone(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDestGone; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” is not connected"
+		}
+	}
+}
+
+// ImportDestGoneHint says "Connect it in Finder or choose another folder."
+// in the language the app shows under cx.
+func ImportDestGoneHint(cx *core.Scope) string { return For(cx).ImportDestGoneHint() }
+
+// ImportDestGoneHint is the package's ImportDestGoneHint in the language of msgs.
+func (msgs Messages) ImportDestGoneHint() string { return msgs.text(textImportDestGoneHint) }
+
+// ImportNoRoom says "{needed} ticked, {free} free"
+// in the language the app shows under cx.
+func ImportNoRoom(cx *core.Scope, needed string, free string) string {
+	return For(cx).ImportNoRoom(needed, free)
+}
+
+// ImportNoRoom is the package's ImportNoRoom in the language of msgs.
+func (msgs Messages) ImportNoRoom(needed string, free string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportNoRoom(needed, free))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportNoRoom; f != nil {
+			return f(needed, free)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(needed) + " ticked, " + msgs.arg(free) + " free"
+		}
+	}
+}
+
+// ImportNoRoomHint says "Untick some or choose another folder."
+// in the language the app shows under cx.
+func ImportNoRoomHint(cx *core.Scope) string { return For(cx).ImportNoRoomHint() }
+
+// ImportNoRoomHint is the package's ImportNoRoomHint in the language of msgs.
+func (msgs Messages) ImportNoRoomHint() string { return msgs.text(textImportNoRoomHint) }
