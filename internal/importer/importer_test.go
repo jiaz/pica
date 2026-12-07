@@ -1104,22 +1104,132 @@ func TestEdgeCasesPartialPairDotRootAndSonyClipFlat(t *testing.T) {
 		t.Errorf("JPG = (%v, renamed=%v, %s), want new false DSC00010.JPG", pfJpg.Status, pfJpg.Renamed, pfJpg.Target)
 	}
 
-	// Rename-time collision on a pair keeps both files on the same -2 suffix.
+	// Passing the half-imported pair to Run skips DSC00010.ARW (already there)
+	// and copies only DSC00010.JPG (renamed to -2 because of the late file).
 	writeTestFile(t, filepath.Join(destDay, "DSC00010.JPG"), []byte("late-jpg"), dayTime)
 	res, err := Run(context.Background(), planned[0].Files, DefaultRunOptions(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(res.Copied[0].Target) != "DSC00010-2.ARW" || filepath.Base(res.Copied[1].Target) != "DSC00010-2.JPG" {
-		t.Fatalf("pair rename targets = %s, %s; want -2 for both", res.Copied[0].Target, res.Copied[1].Target)
+	if len(res.Copied) != 1 || filepath.Base(res.Copied[0].Target) != "DSC00010-2.JPG" {
+		t.Fatalf("half-imported pair Run copied = %+v, want only DSC00010-2.JPG", res.Copied)
+	}
+	if _, err := os.Stat(filepath.Join(destDay, "DSC00010-2.ARW")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already-there RAW should not have been copied to -2: %v", err)
 	}
 	assertNoPartFiles(t, dst)
+
+	// Rename-time collision on a fully new pair keeps both files on the same -2 suffix.
+	srcNew := t.TempDir()
+	dstNew := t.TempDir()
+	writeTestFile(t, filepath.Join(srcNew, "DSC00011.ARW"), []byte("new-raw"), dayTime)
+	writeTestFile(t, filepath.Join(srcNew, "DSC00011.JPG"), []byte("new-jpg"), dayTime)
+	newPairItems, err := Scan(context.Background(), srcNew, ScanOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPlanned, err := Plan(context.Background(), newPairItems, Destinations{Photos: dstNew}, Layout{Kind: LayoutDate}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dstNewDay := filepath.Join(dstNew, "2026-12-06")
+	writeTestFile(t, filepath.Join(dstNewDay, "DSC00011.ARW"), []byte("late-raw"), dayTime)
+	writeTestFile(t, filepath.Join(dstNewDay, "DSC00011.JPG"), []byte("late-jpg"), dayTime)
+	resNew, err := Run(context.Background(), newPlanned[0].Files, DefaultRunOptions(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resNew.Copied) != 2 || filepath.Base(resNew.Copied[0].Target) != "DSC00011-2.ARW" || filepath.Base(resNew.Copied[1].Target) != "DSC00011-2.JPG" {
+		t.Fatalf("pair rename targets = %+v; want -2 for both", resNew.Copied)
+	}
+	assertNoPartFiles(t, dstNew)
 
 	// Cancelled Scan returns context.Canceled immediately.
 	cctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := Scan(cctx, src, ScanOptions{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Scan err = %v, want context.Canceled", err)
+	}
+}
+
+func TestRunSkipsNonNewFilesAndExcludesFromTotals(t *testing.T) {
+	src := t.TempDir()
+	dst := t.TempDir()
+	dayTime := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
+	destDay := filepath.Join(dst, "2026-12-06")
+
+	oldHist := []byte("already-in-history-bytes")
+	oldThere := []byte("already-on-disk-bytes-12345")
+	brandNew := []byte("fresh-photo")
+	writeTestFile(t, filepath.Join(src, "DSC00001.JPG"), oldHist, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00002.JPG"), oldThere, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00003.JPG"), brandNew, dayTime)
+	writeTestFile(t, filepath.Join(destDay, "DSC00002.JPG"), oldThere, dayTime)
+
+	items, err := Scan(context.Background(), src, ScanOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err := LoadHistory(filepath.Join(t.TempDir(), "history.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hist.Add(items[0].Fingerprint()); err != nil {
+		t.Fatal(err)
+	}
+	planned, err := Plan(context.Background(), items, Destinations{Photos: dst}, Layout{Kind: LayoutDate}, hist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixed := []PlannedFile{planned[0].Files[0], planned[1].Files[0], planned[2].Files[0]}
+	if mixed[0].Status != StatusAlreadyImported || mixed[1].Status != StatusAlreadyThere || mixed[2].Status != StatusNew {
+		t.Fatalf("unexpected statuses: %v, %v, %v", mixed[0].Status, mixed[1].Status, mixed[2].Status)
+	}
+
+	var events []RunProgress
+	opts := DefaultRunOptions()
+	opts.History = hist
+	opts.SourceRoot = src
+	opts.DestRoots = []string{dst}
+	res, err := Run(context.Background(), mixed, opts, func(p RunProgress) {
+		events = append(events, p)
+	})
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+	if len(res.Copied) != 1 || res.Copied[0].File.File.Name != "DSC00003.JPG" || len(res.Failed) != 0 {
+		t.Fatalf("unexpected result: copied=%+v failed=%+v", res.Copied, res.Failed)
+	}
+	if res.BytesDone != int64(len(brandNew)) {
+		t.Fatalf("BytesDone = %d, want %d", res.BytesDone, len(brandNew))
+	}
+	for _, ev := range events {
+		if ev.FilesTotal != 1 || ev.BytesTotal != int64(len(brandNew)) {
+			t.Fatalf("event totals = %d files / %d bytes, want 1 / %d", ev.FilesTotal, ev.BytesTotal, len(brandNew))
+		}
+	}
+	if _, err := os.Stat(filepath.Join(destDay, "DSC00001.JPG")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already-imported file should not be copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(destDay, "DSC00002-2.JPG")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already-there file should not create -2 duplicate: %v", err)
+	}
+	if hist.Has(items[1].Fingerprint()) || !hist.Has(items[2].Fingerprint()) {
+		t.Fatal("history should gain only the newly copied file")
+	}
+
+	// A list with zero new files does nothing, emits no events, and creates no directories.
+	unusedDst := filepath.Join(t.TempDir(), "unused")
+	onlyOld := []PlannedFile{mixed[0], mixed[1]}
+	onlyOld[0].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00001.JPG")
+	onlyOld[1].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00002.JPG")
+	called := false
+	resOld, err := Run(context.Background(), onlyOld, DefaultRunOptions(), func(RunProgress) { called = true })
+	if err != nil || called || len(resOld.Copied) != 0 || len(resOld.Failed) != 0 || resOld.BytesDone != 0 {
+		t.Fatalf("all-old Run = %+v, %v, called=%v", resOld, err, called)
+	}
+	if _, err := os.Stat(unusedDst); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("all-old Run created target folder: %v", err)
 	}
 }
 

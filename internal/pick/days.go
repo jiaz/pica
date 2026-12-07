@@ -56,14 +56,16 @@ func (d DayGroup) SetTicked(marks *Marks, ticked bool) {
 }
 
 // GroupByDay groups items listed by filter into oldest-first DayGroups, with
-// photo/video counts and tick state computed against marks. It never mutates
-// marks or filter.
+// photo/video counts and tick state computed against marks. Ticked counts and
+// State consider only items with at least one new file, so a day containing
+// only already-imported items reports TickNone. It never mutates marks or filter.
 func GroupByDay(items []importer.PlannedItem, marks Marks, filter *Filter) []DayGroup {
 	if len(items) == 0 {
 		return nil
 	}
 	byDay := make(map[importer.Day]int)
 	var groups []DayGroup
+	var tickable []int
 	for _, it := range items {
 		if !filter.MatchItem(it) {
 			continue
@@ -73,10 +75,15 @@ func GroupByDay(items []importer.PlannedItem, marks Marks, filter *Filter) []Day
 			idx = len(groups)
 			byDay[it.Item.Day] = idx
 			groups = append(groups, DayGroup{Day: it.Item.Day})
+			tickable = append(tickable, 0)
 		}
 		g := &groups[idx]
 		g.Items = append(g.Items, it)
-		ticked := marks.IsTicked(it.Fingerprint())
+		hasNew := it.HasNew()
+		if hasNew {
+			tickable[idx]++
+		}
+		ticked := hasNew && marks.IsTicked(it.Fingerprint())
 		if it.Item.Kind == importer.KindVideo {
 			g.Videos++
 			if ticked {
@@ -97,7 +104,7 @@ func GroupByDay(items []importer.PlannedItem, marks Marks, filter *Filter) []Day
 		switch {
 		case g.Ticked == 0:
 			g.State = TickNone
-		case g.Ticked == len(g.Items):
+		case g.Ticked == tickable[i]:
 			g.State = TickAll
 		default:
 			g.State = TickSome
