@@ -560,6 +560,118 @@ func TestSaveFromBytesPersistsGridCacheAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestCarryGivesACopyTheOriginalsThumbnails(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, size int, mod time.Time) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	shot := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	from := write("card/DSC00001.ARW", 4096, shot)
+	to := write("photos/2026-12-03/DSC00001.ARW", 4096, shot)
+	c := New(filepath.Join(dir, "cache"), DefaultMaxBytes)
+	cache := func(tag, path string, data []byte) {
+		t.Helper()
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.writeDisk(cacheKey(tag, filepath.Clean(path), st.Size(), st.ModTime().UnixNano()), data)
+	}
+	cached := func(tag, path string) string {
+		t.Helper()
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := c.readDisk(cacheKey(tag, filepath.Clean(path), st.Size(), st.ModTime().UnixNano()))
+		return string(data)
+	}
+
+	// Nothing cached for the original: nothing carried.
+	if c.Carry(from, to) {
+		t.Fatal("Carry with nothing cached = true")
+	}
+	if _, ok := c.ReadCached(to, TierStrip); ok {
+		t.Fatal("the copy has a thumbnail from nowhere")
+	}
+
+	// Its grid thumbnail and filmstrip thumbnail go to the copy as they are,
+	// and the grid takes the copy's from the cache.
+	cache("g", from, []byte("grid thumbnail"))
+	cache(stripTag, from, []byte("strip thumbnail"))
+	if !c.Carry(from, to) {
+		t.Fatal("Carry = false")
+	}
+	if got := cached("g", to); got != "grid thumbnail" {
+		t.Fatalf("the copy's grid thumbnail is %q", got)
+	}
+	if got := cached(stripTag, to); got != "strip thumbnail" {
+		t.Fatalf("the copy's filmstrip thumbnail is %q", got)
+	}
+	if res, err := c.GetFast(to, TierGrid); err != nil || string(res.Data) != "grid thumbnail" || res.PreviewOnly {
+		t.Fatalf("GetFast(copy) = %q, %v, %v", res.Data, res.PreviewOnly, err)
+	}
+
+	// A thumbnail the copy already has stays.
+	again := write("photos/2026-12-03/DSC00001-1.ARW", 4096, shot)
+	cache("g", again, []byte("its own"))
+	if !c.Carry(from, again) {
+		t.Fatal("Carry onto a copy with a thumbnail = false")
+	}
+	if got := cached("g", again); got != "its own" {
+		t.Fatalf("the copy's own thumbnail became %q", got)
+	}
+
+	// A file of another size isn't a copy.
+	other := write("photos/2026-12-03/DSC00002.ARW", 2048, shot)
+	if c.Carry(from, other) {
+		t.Fatal("Carry onto a file of another size = true")
+	}
+	if _, ok := c.ReadCached(other, TierStrip); ok {
+		t.Fatal("a file of another size took the thumbnail")
+	}
+
+	// A cache that can't be written carries nothing, and says so.
+	locked := write("photos/2026-12-03/DSC00003.ARW", 4096, shot)
+	var dirs []string
+	_ = filepath.WalkDir(c.dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	for _, d := range dirs {
+		if err := os.Chmod(d, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, d := range dirs {
+			_ = os.Chmod(d, 0o755)
+		}
+	})
+	if c.Carry(from, locked) {
+		t.Fatal("Carry into a read-only cache = true")
+	}
+
+	// Nothing is carried without a cache, or without both files.
+	var none *Cache
+	if none.Carry(from, to) || New("", 0).Carry(from, to) || c.Carry(from, filepath.Join(dir, "missing.ARW")) {
+		t.Fatal("Carry without a cache or a copy = true")
+	}
+}
+
 func TestGridThumbFromFullImageIsUprightReadAsBytesOrFromPath(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ImageIO thumbnailer runs on darwin")

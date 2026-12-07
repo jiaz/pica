@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"maps"
 	"math"
@@ -21,6 +22,7 @@ import (
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/importer"
 	"github.com/jiaz/pica/internal/pick"
+	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -67,7 +69,8 @@ type importRunItem struct {
 	files, done, failed int
 	bytes, doneBytes    int64
 	mark                importMark
-	err                 error // the first of its files' failures
+	err                 error  // the first of its files' failures
+	errPath             string // the source of the file err is about
 }
 
 // importProgress is what the bottom bar shows of an import.
@@ -133,8 +136,10 @@ type importRunState struct {
 	failedItems map[int]bool
 	runGen      int
 	runCancel   context.CancelFunc
-	runStart    time.Time
-	awake       func()
+	// runDone is closed once the import running last has returned.
+	runDone  chan struct{}
+	runStart time.Time
+	awake    func()
 }
 
 // startOptions builds the options and the import's state.
@@ -310,6 +315,8 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	w.runCancel = cancel
+	runDone := make(chan struct{})
+	w.runDone = runDone
 	w.runStart = w.cx.Now()
 	// The hold is the state's, not the button's that pressed Import, so
 	// it lasts while the window is closed.
@@ -321,6 +328,7 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		w.runProg.Set(importProgress{items: len(items), bytes: bytes, current: -1})
 		w.runPhase.Set(importRunning)
 		w.runRev.Update(func(n uint64) uint64 { return n + 1 })
+		w.v.followRun(w)
 	})
 
 	var (
@@ -329,7 +337,20 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		latest  importer.RunProgress
 		fresh   bool
 		pending atomic.Bool
+		ended   bool // the run returned, and carry is closed
 	)
+	// Each photo copied takes the thumbnails Pica holds for its original,
+	// a file at a time on a goroutine of its own, so the copy never waits
+	// for them and the grid of where it went needn't make them again. A
+	// carry that falls behind skips files rather than hold the copy.
+	carry := make(chan importer.RunProgress, importCarryQueue)
+	carried := make(chan struct{})
+	go func(thumbs *thumbcache.Cache) {
+		defer close(carried)
+		for p := range carry {
+			importCarryThumbs(thumbs, p.Source, p.Target)
+		}
+	}(w.src.thumbs)
 	take := func() {
 		mu.Lock()
 		evs, p, ok := events, latest, fresh
@@ -343,6 +364,12 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		mu.Lock()
 		if p.Event != importer.EventFileProgress {
 			events = append(events, p)
+		}
+		if p.Event == importer.EventFileFinished && !ended && hasThumbnail(p.File.File.Role) {
+			select {
+			case carry <- p:
+			default:
+			}
 		}
 		latest, fresh = p, true
 		mu.Unlock()
@@ -359,6 +386,14 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		opts.History = history()
 		res, err := importRun(ctx, files, opts, progress)
 		cancel()
+		// The result waits for the thumbnails being carried, so Show
+		// Photos finds them.
+		mu.Lock()
+		ended = true
+		close(carry)
+		mu.Unlock()
+		<-carried
+		close(runDone)
 		w.cx.Post(func() {
 			take()
 			if gen == w.runGen {
@@ -366,6 +401,23 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 			}
 		})
 	}()
+}
+
+// importCarryQueue is how many copied photos may wait for their
+// thumbnails to be carried before more are skipped.
+const importCarryQueue = 512
+
+// importCarryThumbs gives the copy at to the thumbnails cached for its
+// original at from (a hook, so tests can make it fail or count it). A
+// failure carries nothing, and the import goes on as it would.
+var importCarryThumbs = func(thumbs *thumbcache.Cache, from, to string) {
+	thumbs.Carry(from, to)
+}
+
+// hasThumbnail says whether a file of role shows in the grid, with a
+// thumbnail: a RAW or a processed photo, not a clip or a sidecar.
+func hasThumbnail(role importer.FileRole) bool {
+	return role == importer.RoleRAW || role == importer.RoleProcessed
 }
 
 // takeRunProgress takes what an import reported since it was last taken:
@@ -393,7 +445,7 @@ func (w *importWindow) takeRunProgress(evs []importer.RunProgress, p importer.Ru
 		case importer.EventFileFailed:
 			it.failed++
 			if it.err == nil {
-				it.err = e.Err
+				it.err, it.errPath = e.Err, e.File.File.Path
 			}
 		}
 		if it.done+it.failed == it.files {
@@ -419,6 +471,7 @@ func (w *importWindow) takeRunProgress(evs []importer.RunProgress, p importer.Ru
 		w.runProg.Set(prog)
 		if marked {
 			w.runRev.Update(func(n uint64) uint64 { return n + 1 })
+			w.v.followRun(w)
 		}
 	})
 }
@@ -510,6 +563,7 @@ func (w *importWindow) endRun(res importer.RunResult, err error) {
 		w.runPhase.Set(importEnded)
 		w.runRev.Update(func(n uint64) uint64 { return n + 1 })
 	})
+	w.v.importEnded(w)
 	if err == nil && out.failed > 0 {
 		failed := make(map[int]bool, out.failed)
 		for i, it := range w.runItems {
@@ -660,11 +714,73 @@ func (w *importWindow) runMark(it importer.PlannedItem) importMark {
 	return importMarkNone
 }
 
+// failReason says why a tile's item failed in the import, following it,
+// or "" when it didn't.
+func (w *importWindow) failReason(cx *core.Scope, it importer.PlannedItem) string {
+	if w.runMark(it) != importMarkFailed {
+		return ""
+	}
+	if r := w.runItems[it.Main().ItemIndex]; r != nil {
+		return importFailReason(cx, r.err, r.errPath)
+	}
+	return importFailReason(cx, nil, "")
+}
+
+// importFailReason says in a sentence why a file failed: err, which is
+// about the file read from source when it names that path.
+func importFailReason(cx *core.Scope, err error, source string) string {
+	var pe *fs.PathError
+	switch {
+	case errors.Is(err, importer.ErrVerifyMismatch):
+		return locales.ImportFailVerify(cx)
+	case errors.Is(err, importer.ErrNoSpace):
+		return locales.ImportFailNoRoom(cx)
+	case errors.Is(err, importer.ErrSourceGone):
+		return locales.ImportFailSourceGone(cx)
+	case errors.Is(err, importer.ErrDestGone):
+		return locales.ImportFailDestGone(cx)
+	case errors.As(err, &pe) && source != "" && pe.Path == source:
+		switch {
+		case errors.Is(err, fs.ErrPermission):
+			return locales.ImportFailReadDenied(cx)
+		case errors.Is(err, fs.ErrNotExist):
+			return locales.ImportFailMissing(cx)
+		}
+		return locales.ImportFailRead(cx)
+	case errors.As(err, &pe):
+		if errors.Is(err, fs.ErrPermission) {
+			return locales.ImportFailWriteDenied(cx)
+		}
+		return locales.ImportFailWrite(cx)
+	}
+	return locales.ImportFailCopy(cx)
+}
+
 // runMarkView is a tile's mark in the import, over its top left corner,
 // where its box is otherwise: a ring while waiting, filling as its files
 // are copied, a tick once copied and an exclamation mark when a file of
 // it failed.
 func (w *importWindow) runMarkView(cx *core.Scope, item func() importer.PlannedItem) core.Node {
+	// A failed tile's mark says why on hover, and to the keyboard's focus.
+	at := core.Style{Position: core.Absolute, Top: core.Pt(5), Left: core.Pt(5)}
+	return core.Show{
+		When: func() bool { return w.runMark(item()) == importMarkFailed },
+		Then: func(cx *core.Scope) core.Node {
+			return ui.Tooltip{
+				TestID:   "import-run-why",
+				Style:    at,
+				TextFunc: func() string { return w.failReason(cx, item()) },
+				Trigger:  w.runMarkDot(cx, item),
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.View{Style: at, Children: []core.Node{w.runMarkDot(cx, item)}}
+		},
+	}
+}
+
+// runMarkDot is runMarkView's mark itself.
+func (w *importWindow) runMarkDot(cx *core.Scope, item func() importer.PlannedItem) core.Node {
 	colors := ui.ColorsOf(cx)
 	mark := func() importMark { return w.runMark(item()) }
 	is := func(m importMark) func() bool { return func() bool { return mark() == m } }
@@ -699,9 +815,6 @@ func (w *importWindow) runMarkView(cx *core.Scope, item func() importer.PlannedI
 		},
 		StyleFunc: func() core.Style {
 			s := core.Style{
-				Position:       core.Absolute,
-				Top:            core.Pt(5),
-				Left:           core.Pt(5),
 				Width:          core.Pt(18),
 				Height:         core.Pt(18),
 				CornerRadius:   9,
@@ -939,7 +1052,23 @@ func (w *importWindow) resultBar(cx *core.Scope) core.Node {
 // long, verified, and the card ejected; or how much of it was imported
 // and what went wrong.
 func (w *importWindow) resultSpans(cx *core.Scope, colors ui.Colors) []core.Span {
-	o := w.outcome.Get()
+	return importResultSpans(cx, colors, w.outcome.Get(), w.sourceName(w.source.Get()))
+}
+
+// importCounts says how many photos and videos: "5 photos and 1 video".
+func importCounts(cx *core.Scope, photos, videos int) string {
+	switch {
+	case photos > 0 && videos > 0:
+		return locales.ImportCountsAnd(cx, locales.ImportPhotos(cx, photos), locales.ImportVideos(cx, videos))
+	case videos > 0:
+		return locales.ImportVideos(cx, videos)
+	}
+	return locales.ImportPhotos(cx, photos)
+}
+
+// importResultSpans say how the import o ended, from the card or folder
+// named source.
+func importResultSpans(cx *core.Scope, colors ui.Colors, o importOutcome, source string) []core.Span {
 	lang := i18n.Language(cx)
 	strong := core.Style{Color: colors.Text(), FontWeight: core.FontWeightSemibold}
 	muted := core.Style{Color: colors.Muted()}
@@ -955,7 +1084,7 @@ func (w *importWindow) resultSpans(cx *core.Scope, colors ui.Colors) []core.Span
 	case o.err != nil:
 		return []core.Span{{Content: locales.ImportResultFailedRun(cx), Style: strong}, {Content: someImported, Style: muted}}
 	case o.failed > 0:
-		failed := locales.ImportResultFailedIn(cx, i18n.FormatInteger(lang, float64(o.failed)), w.sourceName(w.source.Get()))
+		failed := locales.ImportResultFailedIn(cx, i18n.FormatInteger(lang, float64(o.failed)), source)
 		if o.card {
 			failed = locales.ImportResultFailedOnCard(cx, i18n.FormatInteger(lang, float64(o.failed)))
 		}
@@ -964,17 +1093,8 @@ func (w *importWindow) resultSpans(cx *core.Scope, colors ui.Colors) []core.Span
 			{Content: failed, Style: muted},
 		}
 	}
-	var counts string
-	switch {
-	case o.photos > 0 && o.videos > 0:
-		counts = locales.ImportCountsAnd(cx, locales.ImportPhotos(cx, o.photos), locales.ImportVideos(cx, o.videos))
-	case o.videos > 0:
-		counts = locales.ImportVideos(cx, o.videos)
-	default:
-		counts = locales.ImportPhotos(cx, o.photos)
-	}
 	spans := []core.Span{
-		{Content: locales.ImportResultImported(cx, counts), Style: strong},
+		{Content: locales.ImportResultImported(cx, importCounts(cx, o.photos, o.videos)), Style: strong},
 		{Content: locales.ImportResultSize(cx, importSize(o.bytes), importDuration(cx, o.took)), Style: muted},
 	}
 	if o.verified {

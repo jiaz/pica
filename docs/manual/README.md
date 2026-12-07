@@ -47,7 +47,7 @@ Repeat once for each file extension you want Pica to open by default (for exampl
 3. [Inspector, Live Histogram & Clipping](./inspector-and-histogram.md) — Extensible right sidebar, additive 7-color RGB histogram, five tonal zones, live RGB pixel probe, shadow/highlight clipping overlays (`J`), and EXIF / ICC metadata.
 4. [Performance, Caching & NAS Workflows](./performance-and-nas.md) — How Pica keeps local and SMB/NAS photo libraries responsive at 60 fps, tuning thumbnail & RAW master caches, and measured benchmarks.
 5. [Settings, Updates & Keyboard Shortcuts](./settings-and-shortcuts.md) — Startup preferences, cache management, Sparkle updates, side-by-side **Pica Preview** builds, privacy guarantees, and the full shortcut table.
-6. [Importing from Cards & Folders](./importing.md) — The Import window: choosing a card or folder and where its photos and videos go, browsing them by day, picking what to import with ticks and filters, highlighting, and Quick Look.
+6. [Importing from Cards & Folders](./importing.md) — The Import window: choosing a card or folder and where its photos and videos go, browsing them by day, picking what to import with ticks and filters, highlighting, Quick Look, importing with verified copies, what failed and trying again, following an import from the main window, and quitting during one.
 
 ## Supported Formats & Color Management
 

@@ -324,3 +324,25 @@ importDestGone: "“{name}” is not connected"
 importDestGoneHint: Connect it in Finder or choose another folder.
 importNoRoom: "{needed} ticked, {free} free"
 importNoRoomHint: Untick some or choose another folder.
+importFailVerify: The copy didn't match the original when it was checked.
+importFailRead: Pica couldn't read it.
+importFailMissing: It's no longer where it was read.
+importFailReadDenied: Pica isn't allowed to read it.
+importFailWrite: Pica couldn't write it to its folder.
+importFailWriteDenied: Pica isn't allowed to write to its folder.
+importFailNoRoom: There was no room left for it.
+importFailSourceGone: Its card or folder was disconnected.
+importFailDestGone: Its folder was disconnected.
+importFailCopy: Pica couldn't copy it.
+importRowCount: "{done} / {total}"
+importRowLabel: "Importing {done} of {total}"
+importPillImported: "Imported {what}"
+importPillShow: Show
+importPillShowLabel: Show the imported photos
+importPillOpen: Open Import
+importPillOpenLabel: Open the Import window
+importQuitTitle: An import is running
+importQuitCard: "{done} of {total, plural, one {# item is} other {# items are}} copied. Stopping keeps them; the rest stay on the card."
+importQuitFolder: "{done} of {total, plural, one {# item is} other {# items are}} copied. Stopping keeps them; the rest stay in “{name}”."
+importKeepImporting: Keep Importing
+importStopAndQuit: Stop and Quit

@@ -119,6 +119,11 @@ var Parameters = map[string][]string{
 	"ImportHours":                    {"h", "m"},
 	"ImportDestGone":                 {"name"},
 	"ImportNoRoom":                   {"needed", "free"},
+	"ImportRowCount":                 {"done", "total"},
+	"ImportRowLabel":                 {"done", "total"},
+	"ImportPillImported":             {"what"},
+	"ImportQuitCard":                 {"done", "total"},
+	"ImportQuitFolder":               {"done", "total", "name"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -200,6 +205,11 @@ type Translation struct {
 	ImportHours                    func(h string, m string) string
 	ImportDestGone                 func(name string) string
 	ImportNoRoom                   func(needed string, free string) string
+	ImportRowCount                 func(done string, total string) string
+	ImportRowLabel                 func(done string, total string) string
+	ImportPillImported             func(what string) string
+	ImportQuitCard                 func(done string, total int) string
+	ImportQuitFolder               func(done string, total int, name string) string
 }
 
 var supplied = map[string]Translation{}
@@ -452,6 +462,23 @@ const (
 	textImportFailed
 	textImportDestGoneHint
 	textImportNoRoomHint
+	textImportFailVerify
+	textImportFailRead
+	textImportFailMissing
+	textImportFailReadDenied
+	textImportFailWrite
+	textImportFailWriteDenied
+	textImportFailNoRoom
+	textImportFailSourceGone
+	textImportFailDestGone
+	textImportFailCopy
+	textImportPillShow
+	textImportPillShowLabel
+	textImportPillOpen
+	textImportPillOpenLabel
+	textImportQuitTitle
+	textImportKeepImporting
+	textImportStopAndQuit
 	numTexts
 )
 
@@ -704,10 +731,27 @@ var keyOfText = [numTexts]string{
 	"importFailed",
 	"importDestGoneHint",
 	"importNoRoomHint",
+	"importFailVerify",
+	"importFailRead",
+	"importFailMissing",
+	"importFailReadDenied",
+	"importFailWrite",
+	"importFailWriteDenied",
+	"importFailNoRoom",
+	"importFailSourceGone",
+	"importFailDestGone",
+	"importFailCopy",
+	"importPillShow",
+	"importPillShowLabel",
+	"importPillOpen",
+	"importPillOpenLabel",
+	"importQuitTitle",
+	"importKeepImporting",
+	"importStopAndQuit",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.",
+var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.The copy didn't match the original when it was checked.Pica couldn't read it.It's no longer where it was read.Pica isn't allowed to read it.Pica couldn't write it to its folder.Pica isn't allowed to write to its folder.There was no room left for it.Its card or folder was disconnected.Its folder was disconnected.Pica couldn't copy it.ShowShow the imported photosOpen ImportOpen the Import windowAn import is runningKeep ImportingStop and Quit",
 	[]uint16{
 		4, 12, 30, 7, 14, 14, 25, 2, 4, 7, 14, 9, 4, 4, 11, 11,
 		7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10, 9,
@@ -724,7 +768,8 @@ var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open�
 		16, 30, 18, 22, 34, 9, 5, 2, 6, 6, 8, 37, 37, 15, 16, 7,
 		13, 11, 11, 3, 3, 3, 4, 5, 8, 10, 8, 35, 34, 8, 17, 7,
 		13, 20, 6, 6, 4, 11, 16, 23, 7, 7, 6, 6, 23, 16, 11, 22,
-		4, 11, 9, 6, 46, 37,
+		4, 11, 9, 6, 46, 37, 55, 22, 33, 30, 37, 42, 30, 36, 28, 22,
+		4, 24, 11, 22, 20, 14, 13,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1007,6 +1052,21 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportNoRoom != nil {
 		s.ImportNoRoom = t.ImportNoRoom
+	}
+	if t.ImportRowCount != nil {
+		s.ImportRowCount = t.ImportRowCount
+	}
+	if t.ImportRowLabel != nil {
+		s.ImportRowLabel = t.ImportRowLabel
+	}
+	if t.ImportPillImported != nil {
+		s.ImportPillImported = t.ImportPillImported
+	}
+	if t.ImportQuitCard != nil {
+		s.ImportQuitCard = t.ImportQuitCard
+	}
+	if t.ImportQuitFolder != nil {
+		s.ImportQuitFolder = t.ImportQuitFolder
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -4437,3 +4497,256 @@ func ImportNoRoomHint(cx *core.Scope) string { return textFor(cx, textImportNoRo
 
 // ImportNoRoomHint is the package's ImportNoRoomHint in the language of msgs.
 func (msgs Messages) ImportNoRoomHint() string { return msgs.text(textImportNoRoomHint) }
+
+// ImportFailVerify says "The copy didn't match the original when it was checked."
+// in the language the app shows under cx.
+func ImportFailVerify(cx *core.Scope) string { return textFor(cx, textImportFailVerify) }
+
+// ImportFailVerify is the package's ImportFailVerify in the language of msgs.
+func (msgs Messages) ImportFailVerify() string { return msgs.text(textImportFailVerify) }
+
+// ImportFailRead says "Pica couldn't read it."
+// in the language the app shows under cx.
+func ImportFailRead(cx *core.Scope) string { return textFor(cx, textImportFailRead) }
+
+// ImportFailRead is the package's ImportFailRead in the language of msgs.
+func (msgs Messages) ImportFailRead() string { return msgs.text(textImportFailRead) }
+
+// ImportFailMissing says "It's no longer where it was read."
+// in the language the app shows under cx.
+func ImportFailMissing(cx *core.Scope) string { return textFor(cx, textImportFailMissing) }
+
+// ImportFailMissing is the package's ImportFailMissing in the language of msgs.
+func (msgs Messages) ImportFailMissing() string { return msgs.text(textImportFailMissing) }
+
+// ImportFailReadDenied says "Pica isn't allowed to read it."
+// in the language the app shows under cx.
+func ImportFailReadDenied(cx *core.Scope) string { return textFor(cx, textImportFailReadDenied) }
+
+// ImportFailReadDenied is the package's ImportFailReadDenied in the language of msgs.
+func (msgs Messages) ImportFailReadDenied() string { return msgs.text(textImportFailReadDenied) }
+
+// ImportFailWrite says "Pica couldn't write it to its folder."
+// in the language the app shows under cx.
+func ImportFailWrite(cx *core.Scope) string { return textFor(cx, textImportFailWrite) }
+
+// ImportFailWrite is the package's ImportFailWrite in the language of msgs.
+func (msgs Messages) ImportFailWrite() string { return msgs.text(textImportFailWrite) }
+
+// ImportFailWriteDenied says "Pica isn't allowed to write to its folder."
+// in the language the app shows under cx.
+func ImportFailWriteDenied(cx *core.Scope) string { return textFor(cx, textImportFailWriteDenied) }
+
+// ImportFailWriteDenied is the package's ImportFailWriteDenied in the language of msgs.
+func (msgs Messages) ImportFailWriteDenied() string { return msgs.text(textImportFailWriteDenied) }
+
+// ImportFailNoRoom says "There was no room left for it."
+// in the language the app shows under cx.
+func ImportFailNoRoom(cx *core.Scope) string { return textFor(cx, textImportFailNoRoom) }
+
+// ImportFailNoRoom is the package's ImportFailNoRoom in the language of msgs.
+func (msgs Messages) ImportFailNoRoom() string { return msgs.text(textImportFailNoRoom) }
+
+// ImportFailSourceGone says "Its card or folder was disconnected."
+// in the language the app shows under cx.
+func ImportFailSourceGone(cx *core.Scope) string { return textFor(cx, textImportFailSourceGone) }
+
+// ImportFailSourceGone is the package's ImportFailSourceGone in the language of msgs.
+func (msgs Messages) ImportFailSourceGone() string { return msgs.text(textImportFailSourceGone) }
+
+// ImportFailDestGone says "Its folder was disconnected."
+// in the language the app shows under cx.
+func ImportFailDestGone(cx *core.Scope) string { return textFor(cx, textImportFailDestGone) }
+
+// ImportFailDestGone is the package's ImportFailDestGone in the language of msgs.
+func (msgs Messages) ImportFailDestGone() string { return msgs.text(textImportFailDestGone) }
+
+// ImportFailCopy says "Pica couldn't copy it."
+// in the language the app shows under cx.
+func ImportFailCopy(cx *core.Scope) string { return textFor(cx, textImportFailCopy) }
+
+// ImportFailCopy is the package's ImportFailCopy in the language of msgs.
+func (msgs Messages) ImportFailCopy() string { return msgs.text(textImportFailCopy) }
+
+// ImportRowCount says "{done} / {total}"
+// in the language the app shows under cx.
+func ImportRowCount(cx *core.Scope, done string, total string) string {
+	return For(cx).ImportRowCount(done, total)
+}
+
+// ImportRowCount is the package's ImportRowCount in the language of msgs.
+func (msgs Messages) ImportRowCount(done string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRowCount(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRowCount; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(done) + " / " + msgs.arg(total)
+		}
+	}
+}
+
+// ImportRowLabel says "Importing {done} of {total}"
+// in the language the app shows under cx.
+func ImportRowLabel(cx *core.Scope, done string, total string) string {
+	return For(cx).ImportRowLabel(done, total)
+}
+
+// ImportRowLabel is the package's ImportRowLabel in the language of msgs.
+func (msgs Messages) ImportRowLabel(done string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRowLabel(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRowLabel; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return "Importing " + msgs.arg(done) + " of " + msgs.arg(total)
+		}
+	}
+}
+
+// ImportPillImported says "Imported {what}"
+// in the language the app shows under cx.
+func ImportPillImported(cx *core.Scope, what string) string { return For(cx).ImportPillImported(what) }
+
+// ImportPillImported is the package's ImportPillImported in the language of msgs.
+func (msgs Messages) ImportPillImported(what string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportPillImported(what))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportPillImported; f != nil {
+			return f(what)
+		}
+		switch lang {
+		case "", "en":
+			return "Imported " + msgs.arg(what)
+		}
+	}
+}
+
+// ImportPillShow says "Show"
+// in the language the app shows under cx.
+func ImportPillShow(cx *core.Scope) string { return textFor(cx, textImportPillShow) }
+
+// ImportPillShow is the package's ImportPillShow in the language of msgs.
+func (msgs Messages) ImportPillShow() string { return msgs.text(textImportPillShow) }
+
+// ImportPillShowLabel says "Show the imported photos"
+// in the language the app shows under cx.
+func ImportPillShowLabel(cx *core.Scope) string { return textFor(cx, textImportPillShowLabel) }
+
+// ImportPillShowLabel is the package's ImportPillShowLabel in the language of msgs.
+func (msgs Messages) ImportPillShowLabel() string { return msgs.text(textImportPillShowLabel) }
+
+// ImportPillOpen says "Open Import"
+// in the language the app shows under cx.
+func ImportPillOpen(cx *core.Scope) string { return textFor(cx, textImportPillOpen) }
+
+// ImportPillOpen is the package's ImportPillOpen in the language of msgs.
+func (msgs Messages) ImportPillOpen() string { return msgs.text(textImportPillOpen) }
+
+// ImportPillOpenLabel says "Open the Import window"
+// in the language the app shows under cx.
+func ImportPillOpenLabel(cx *core.Scope) string { return textFor(cx, textImportPillOpenLabel) }
+
+// ImportPillOpenLabel is the package's ImportPillOpenLabel in the language of msgs.
+func (msgs Messages) ImportPillOpenLabel() string { return msgs.text(textImportPillOpenLabel) }
+
+// ImportQuitTitle says "An import is running"
+// in the language the app shows under cx.
+func ImportQuitTitle(cx *core.Scope) string { return textFor(cx, textImportQuitTitle) }
+
+// ImportQuitTitle is the package's ImportQuitTitle in the language of msgs.
+func (msgs Messages) ImportQuitTitle() string { return msgs.text(textImportQuitTitle) }
+
+// ImportQuitCard says "{done} of {total, plural, one {# item is} other {# items are}} copied. Stopping keeps them; the rest stay on the card."
+// in the language the app shows under cx.
+func ImportQuitCard(cx *core.Scope, done string, total int) string {
+	return For(cx).ImportQuitCard(done, total)
+}
+
+// ImportQuitCard is the package's ImportQuitCard in the language of msgs.
+func (msgs Messages) ImportQuitCard(done string, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportQuitCard(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportQuitCard; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(done))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(total)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" item is")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" items are")
+			}
+			b.WriteString(" copied. Stopping keeps them; the rest stay on the card.")
+			return b.String()
+		}
+	}
+}
+
+// ImportQuitFolder says "{done} of {total, plural, one {# item is} other {# items are}} copied. Stopping keeps them; the rest stay in “{name}”."
+// in the language the app shows under cx.
+func ImportQuitFolder(cx *core.Scope, done string, total int, name string) string {
+	return For(cx).ImportQuitFolder(done, total, name)
+}
+
+// ImportQuitFolder is the package's ImportQuitFolder in the language of msgs.
+func (msgs Messages) ImportQuitFolder(done string, total int, name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportQuitFolder(done, total, name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportQuitFolder; f != nil {
+			return f(done, total, name)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(done))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(total)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" item is")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" items are")
+			}
+			b.WriteString(" copied. Stopping keeps them; the rest stay in “")
+			b.WriteString(msgs.arg(name))
+			b.WriteString("”.")
+			return b.String()
+		}
+	}
+}
+
+// ImportKeepImporting says "Keep Importing"
+// in the language the app shows under cx.
+func ImportKeepImporting(cx *core.Scope) string { return textFor(cx, textImportKeepImporting) }
+
+// ImportKeepImporting is the package's ImportKeepImporting in the language of msgs.
+func (msgs Messages) ImportKeepImporting() string { return msgs.text(textImportKeepImporting) }
+
+// ImportStopAndQuit says "Stop and Quit"
+// in the language the app shows under cx.
+func ImportStopAndQuit(cx *core.Scope) string { return textFor(cx, textImportStopAndQuit) }
+
+// ImportStopAndQuit is the package's ImportStopAndQuit in the language of msgs.
+func (msgs Messages) ImportStopAndQuit() string { return msgs.text(textImportStopAndQuit) }

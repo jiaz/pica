@@ -148,6 +148,7 @@ type importWindow struct {
 // chosen last.
 func (v *viewer) openImport(source string) {
 	v.closeMenus()
+	v.dismissCardPill()
 	v.startVolumeWatch()
 	if w := v.imp; w != nil {
 		if source != "" {

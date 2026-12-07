@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"image/png"
 	"io/fs"
 	"os"
@@ -148,6 +149,10 @@ func TestImportFailuresOnMac(t *testing.T) {
 		res, err := prevRun(ctx, files, opts, func(p importer.RunProgress) {
 			if f, ok := moved[p.File.File.Path]; ok {
 				p.File, p.Source = f, f.File.Path
+				var pe *fs.PathError
+				if errors.As(p.Err, &pe) && pe.Path == f.File.Path+".gone" {
+					p.Err = &fs.PathError{Op: pe.Op, Path: f.File.Path, Err: pe.Err}
+				}
 			}
 			progress(p)
 			if out != "" && p.Event == importer.EventFileFinished {
@@ -263,6 +268,13 @@ func TestImportFailuresOnMac(t *testing.T) {
 		t.Fatal("the card was ejected with files failed")
 	}
 	picture("import-failed.png")
+
+	// Hovering a failed tile's mark says why it failed.
+	imp.Hover("id:import-run-why >> nth=0")
+	app.Advance(600 * time.Millisecond)
+	imp.WaitFor("text:It's no longer where it was read.", 5*time.Second)
+	picture("import-failed-why.png")
+	imp.Hover("id:import-filter-bar")
 
 	// Try Again copies just those two, and the card is ejected.
 	imp.Press("id:import-try-again")
