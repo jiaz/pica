@@ -220,13 +220,23 @@ go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance ta
 ./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse
 ./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)
 ./scripts/fake-card.sh detach card.dmg               # unmount it and detach the image
+./scripts/push-ci.sh                                 # dual-push current branch to origin + gitlab (triggers gitlab-ci/macos)
+./scripts/push-ci.sh --sync-main                     # fast-forward gitlab/main from origin/main (ci.skip)
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 
 Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
 run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
-write back to `.nsgo/test/screenshots/` via VirtioFS. CI runs `go tool nsgo test -target macos -run 'OnMac' -- -short`
-directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
+write back to `.nsgo/test/screenshots/` via VirtioFS. GitHub hosted `macos-latest` CI runs
+`go tool nsgo test -target macos -run 'OnMac' -- -short` directly without Tart (skipping
+`TestPerformanceOnMac`) for external PRs, RAW FFI updates, `gh-ci`-labeled PRs, and manual
+`workflow_dispatch` runs. For `jiaz`'s own same-repo PRs (without `native/pica-raw-ffi` changes or
+the `gh-ci` label), `.github/workflows/ci.yml` skips `Check & Test (macOS)` to avoid hosted
+`macos-latest` acquisition timeouts; `.gitlab-ci.yml` runs `gofmt`, `nsgo check`, and headless
+`go tool nsgo test` on the private `macos` runner (`forge-macos`) and posts commit status
+`gitlab-ci/macos` back to GitHub (`GITHUB_STATUS_TOKEN`), while `OnMac` GUI tests run locally via
+`./scripts/test-vm.sh -run 'OnMac' -- -short` until `forge`'s `ci` user can run Tart VMs
+(`jiajizhou/homelab-infra#23`).
 
 ## Git workflow
 
@@ -242,7 +252,13 @@ directly on `macos-latest` without Tart (skipping `TestPerformanceOnMac`).
   matching before/after artifacts via `./scripts/pr-evidence.sh capture` (using the headless Tart
   VM when available; crop/convert with `crop` and `gif`) and publish durable inline links to the
   orphan `pr-evidence` branch via `./scripts/pr-evidence.sh upload`.
+- For `jiaz`'s same-repo PRs, push with `./scripts/push-ci.sh` (pushes `origin` then `gitlab`) so
+  GitLab runs `.gitlab-ci.yml` and posts `gitlab-ci/macos` back to the GitHub commit; do not treat
+  GitHub's skipped `Check & Test (macOS)` job alone as green—wait for `gitlab-ci/macos` to pass on
+  the head commit (and run `./scripts/test-vm.sh -run 'OnMac' -- -short` locally when macOS GUI
+  behavior is affected). Add the `gh-ci` label or run `CI` via `workflow_dispatch` whenever hosted
+  `macos-latest` verification is wanted.
 - Merge once CI checks pass on the head commit; merge `origin/main` into the branch first if it
   moved. Releases and tags only when asked: a `v<version>` tag publishes a GitHub release
-  ([docs/releasing.md](docs/releasing.md)).
+  ([docs/releasing.md](docs/releasing.md)). `Preview Release` and `v*` releases stay on GitHub Actions.
 - Work left for later goes into a GitHub issue with enough context to pick it up.

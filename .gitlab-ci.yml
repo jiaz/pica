@@ -1,0 +1,90 @@
+# Private homelab macOS CI for jiaz/pica's own branches (runs on forge-macos /
+# anvil-macos shell runners, tag `macos`). Reports `gitlab-ci/macos` back to
+# github.com/jiaz/pica via scripts/gitlab-gh-status.sh when GITHUB_STATUS_TOKEN
+# is configured in GitLab CI/CD Variables (fine-grained PAT: Commit statuses R/W).
+#
+# Scope:
+#   - gofmt check
+#   - go tool nsgo check -target macos_arm64,windows_x64,linux_x64
+#   - go tool nsgo test (headless Go + darwin unit tests)
+#
+# Native GUI window tests (`-target macos -run 'OnMac' -- -short`) stay on local
+# Tart VM (`./scripts/test-vm.sh`) until `ci` on forge can run macOS VMs
+# (jiajizhou/homelab-infra#23). RAW FFI builds (`native/pica-raw-ffi` changes),
+# Preview Release, external fork PRs, and `v*` tag releases stay on GitHub Actions.
+
+stages: [test]
+
+default:
+  interruptible: true
+
+workflow:
+  rules:
+    # Releases run exclusively on GitHub Actions (.github/workflows/release.yml).
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    # Avoid duplicate branch pipelines when an MR is open for the same branch.
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+
+macos-test:
+  stage: test
+  tags: [macos]
+  timeout: 15m
+  variables:
+    GIT_DEPTH: "20"
+    # Isolated checkout per concurrent runner slot; GOCACHE/GOMODCACHE stay on
+    # the runner user's default paths so forge's 48h trim LaunchDaemon manages them.
+    GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_PROJECT_PATH/warm/$CI_CONCURRENT_PROJECT_ID/$CI_JOB_NAME"
+    GITHUB_STATUS_REPO: "jiaz/pica"
+    GITHUB_STATUS_CONTEXT: "gitlab-ci/macos"
+  script:
+    - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    - rm -f "/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
+    - go version
+    - |
+      source_hash="$(./scripts/raw-ffi.sh source-hash)"
+      manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
+      if [ "$source_hash" != "$manifest_hash" ]; then
+        echo "native/pica-raw-ffi changed (${source_hash} != ${manifest_hash:-<none>}); deferred to GitHub Actions RAW FFI build & test."
+        touch "/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
+        exit 0
+      fi
+    - ./scripts/gitlab-gh-status.sh pending "Running gofmt, nsgo check, and headless tests on GitLab macOS runner"
+    - |
+      unformatted="$(gofmt -l $(git ls-files '*.go'))"
+      if [ -n "$unformatted" ]; then
+        echo "Unformatted Go files:"
+        echo "$unformatted"
+        exit 1
+      fi
+    - go tool nsgo check -target macos_arm64,windows_x64,linux_x64
+    - go tool nsgo test -junit junit-headless.xml
+  after_script:
+    - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    - |
+      marker="/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
+      if [ -f "$marker" ]; then
+        rm -f "$marker"
+        exit 0
+      fi
+      case "${CI_JOB_STATUS:-failed}" in
+        success)
+          ./scripts/gitlab-gh-status.sh success "gofmt, nsgo check (all targets), and headless tests passed (run OnMac via test-vm.sh)"
+          ;;
+        canceled)
+          ./scripts/gitlab-gh-status.sh error "GitLab macOS pipeline canceled"
+          ;;
+        *)
+          ./scripts/gitlab-gh-status.sh failure "GitLab macOS checks failed — see GitLab job log"
+          ;;
+      esac
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      junit: junit-headless.xml

@@ -10,6 +10,7 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,6 +31,7 @@ jobs:
       need_update: ${{ steps.check.outputs.need_update }}
       release_exists: ${{ steps.check.outputs.release_exists }}
       need_build: ${{ steps.check.outputs.need_build }}
+      skip_hosted_macos: ${{ steps.check.outputs.skip_hosted_macos }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -38,6 +40,9 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HAS_GH_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'gh-ci') }}
         run: |
           source_hash="$(./scripts/raw-ffi.sh source-hash)"
           manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
@@ -64,6 +69,29 @@ jobs:
             fi
           fi
 
+          # Hosted macos-latest runners frequently fail acquisition at 15 min under
+          # capacity constraints. Skip check-and-test for jiaz's same-repo PRs (tested
+          # on private GitLab forge-macos as `gitlab-ci/macos`, plus local Tart VM for
+          # OnMac GUI tests) and for main pushes without RAW FFI changes (leaving
+          # hosted macOS capacity for Preview Release and v* releases). External PRs,
+          # PRs labeled `gh-ci`, RAW FFI updates, and manual workflow_dispatch still run
+          # hosted macos-latest.
+          skip_hosted_macos=false
+          skip_reason=""
+          if [ "$need_update" = "false" ]; then
+            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] \
+              && [ "${PR_HEAD_REPO}" = "${GITHUB_REPOSITORY}" ] \
+              && [ "${PR_AUTHOR}" = "jiaz" ] \
+              && [ "${GITHUB_ACTOR}" = "jiaz" ] \
+              && [ "${HAS_GH_CI_LABEL}" != "true" ]; then
+              skip_hosted_macos=true
+              skip_reason="Skipped \`Check & Test (macOS)\` for \`jiaz\`'s same-repo PR (no RAW FFI changes). Verified via GitLab \`gitlab-ci/macos\` and local Tart VM (\`./scripts/test-vm.sh\`); add the \`gh-ci\` label or trigger \`CI\` via \`workflow_dispatch\` to run hosted \`macos-latest\`."
+            elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+              skip_hosted_macos=true
+              skip_reason="Skipped \`Check & Test (macOS)\` on push to \`main\` (no RAW FFI changes) to keep hosted \`macos-latest\` capacity free for Preview Release and \`v*\` releases. Use \`workflow_dispatch\` to run hosted checks on demand."
+            fi
+          fi
+
           {
             echo "source_hash=$source_hash"
             echo "manifest_hash=$manifest_hash"
@@ -71,9 +99,14 @@ jobs:
             echo "need_update=$need_update"
             echo "release_exists=$release_exists"
             echo "need_build=$need_build"
+            echo "skip_hosted_macos=$skip_hosted_macos"
           } >> "$GITHUB_OUTPUT"
 
-          echo "source_hash=$source_hash manifest_hash=${manifest_hash:-<none>} tag=$tag need_update=$need_update release_exists=$release_exists need_build=$need_build"
+          if [ -n "$skip_reason" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '%s\n' "$skip_reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          echo "source_hash=$source_hash manifest_hash=${manifest_hash:-<none>} tag=$tag need_update=$need_update release_exists=$release_exists need_build=$need_build skip_hosted_macos=$skip_hosted_macos"
 
   build-ffi:
     name: Build RAW FFI
@@ -84,7 +117,7 @@ jobs:
   check-and-test:
     name: Check & Test (macOS)
     needs: [detect-ffi, build-ffi]
-    if: ${{ !failure() && !cancelled() && needs.detect-ffi.result == 'success' && (needs.build-ffi.result == 'success' || needs.build-ffi.result == 'skipped') }}
+    if: ${{ !failure() && !cancelled() && needs.detect-ffi.result == 'success' && needs.detect-ffi.outputs.skip_hosted_macos != 'true' && (needs.build-ffi.result == 'success' || needs.build-ffi.result == 'skipped') }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
