@@ -84,8 +84,10 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
-	// Places sits above Navigation in the sidebar.
+	// Places sits above Navigation in the sidebar; wait for loadStandardPlaces
+	// so nsgotest's lazy user directories are created before TempDir cleanup.
 	placesY := app.WaitFor("id:sidebar-places", time.Second).Frame.Origin.Y
+	app.WaitFor("id:sidebar-place-pictures", time.Second)
 	navHeaderY := app.Find("id:sidebar-navigation").Frame.Origin.Y
 	if placesY >= navHeaderY {
 		t.Fatalf("sidebar-places (y=%v) should sit above sidebar-navigation (y=%v)", placesY, navHeaderY)
@@ -187,6 +189,9 @@ func TestSidebarToggleMovesBetweenHeaderAndWindowControls(t *testing.T) {
 	if app.Exists("id:sidebar-toggle-bar") {
 		t.Fatal("closed sidebar toggle bar should not mount while sidebar is open")
 	}
+	// Wait for loadStandardPlaces to finish creating nsgotest's lazy user
+	// directories before TempDir cleanup runs RemoveAll.
+	app.WaitFor("id:sidebar-place-pictures", time.Second)
 }
 
 func TestFolderShortcutsAndNavMenuSwitchParentAndSiblings(t *testing.T) {
@@ -449,6 +454,7 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	if macRightHeader.Frame.Size.Height != titleBarHeight {
 		t.Fatalf("macOS right-sidebar-header height=%v, want %v", macRightHeader.Frame.Size.Height, titleBarHeight)
 	}
+	mac.WaitFor("id:sidebar-place-pictures", time.Second)
 }
 
 func TestSidebarSelectionKeepsLayoutAndFontStable(t *testing.T) {
@@ -459,6 +465,7 @@ func TestSidebarSelectionKeepsLayoutAndFontStable(t *testing.T) {
 	shown(t, app, "k1.png")
 
 	app.Key("b")
+	app.WaitFor("id:sidebar-place-pictures", time.Second)
 	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 
@@ -531,6 +538,7 @@ func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
 	shown(t, app, "k1.png")
 
 	app.Key("b")
+	app.WaitFor("id:sidebar-place-pictures", time.Second)
 	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
@@ -615,6 +623,7 @@ func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
 	restarted.WaitFor("id:sidebar-pinned:Day1", time.Second)
 	restarted.WaitFor("id:sidebar-pinned:2026", time.Second)
 	restarted.WaitFor("id:sidebar-pinned:Hokkaido", time.Second)
+	restarted.WaitFor("id:sidebar-place-pictures", time.Second)
 }
 
 func TestSidebarDragFolderToPlacesAndReorder(t *testing.T) {

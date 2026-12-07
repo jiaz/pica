@@ -430,7 +430,9 @@ func TestImportShowsItsReading(t *testing.T) {
 	imp.Press("id:import-empty-choose")
 
 	imp.WaitFor("id:import-reading", time.Second)
-	imp.WaitUntil(time.Second, func() bool { return imp.Find("id:import-reading-count").Text == "3 of 10 files" })
+	imp.WaitUntil(time.Second, func() bool {
+		return imp.Exists("id:import-reading-count") && imp.Find("id:import-reading-count").Text == "3 of 10 files"
+	})
 	if !imp.Exists("text:Reading Trips…") {
 		t.Fatal("the reading doesn't name its source")
 	}
@@ -465,9 +467,13 @@ func TestImportClosingStopsTheRead(t *testing.T) {
 	imp := importWindowOf(t, app)
 	imp.Press("id:import-empty-choose")
 	imp.WaitFor("id:import-reading", time.Second)
+	imp.WaitUntil(time.Second, func() bool { return len(h.reads()) == 1 })
 
 	imp.Close()
-	app.WaitUntil(time.Second, func() bool { return h.reads()[0].Err() != nil })
+	app.WaitUntil(time.Second, func() bool {
+		reads := h.reads()
+		return len(reads) > 0 && reads[0].Err() != nil
+	})
 }
 
 func TestImportSaysASourceCantBeRead(t *testing.T) {

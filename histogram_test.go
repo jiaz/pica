@@ -36,6 +36,11 @@ func TestHistogramSectionExposureHoverAndProbe(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("headless histogram section test")
 	}
+	origReady := onHistogramReady
+	var histReady atomic.Int64
+	onHistogramReady = func(string, time.Duration) { histReady.Add(1) }
+	t.Cleanup(func() { onHistogramReady = origReady })
+
 	dir := t.TempDir()
 	jpgPath, err := exiftest.PhoneJPEG(dir)
 	if err != nil {
@@ -72,6 +77,9 @@ func TestHistogramSectionExposureHoverAndProbe(t *testing.T) {
 
 	// Resting sub-bar shows Lightroom-style camera exposure summary from EXIF.
 	app.WaitUntil(2*time.Second, func() bool {
+		if !app.Exists("id:histogram-exposure") {
+			return false
+		}
 		v := app.Find("id:histogram-exposure")
 		return v != nil && strings.Contains(v.Text, "ISO") && strings.Contains(v.Text, "ƒ/")
 	})
@@ -98,6 +106,9 @@ func TestHistogramSectionExposureHoverAndProbe(t *testing.T) {
 	})
 
 	// Moving mouse onto the photo stage clears graph hover and shows live RGB probe.
+	// Wait for the async histogram sample before hovering: updateStageProbe only
+	// runs on pointer events and ignores hovers while entry.sample is still nil.
+	app.WaitUntil(2*time.Second, func() bool { return histReady.Load() > 0 })
 	stage := app.Find("id:stage")
 	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width * 0.5, Y: stage.Frame.Size.Height * 0.5})
 	app.WaitFor("id:histogram-rgb-probe", 2*time.Second)
