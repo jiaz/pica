@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -251,12 +252,16 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 		t.Skip("headless RAW profile histogram test")
 	}
 	origEngine := newRawEngine
+	origReady := onHistogramReady
 	origDelay := rawSettleDelay
 	newRawEngine = func() rawengine.Engine { return &colorShiftRawEngine{fullW: 4000, fullH: 3000} }
 	rawSettleDelay = 0
+	var histReady atomic.Int64
+	onHistogramReady = func(string, time.Duration) { histReady.Add(1) }
 	t.Cleanup(func() {
 		newRawEngine = origEngine
 		rawSettleDelay = origDelay
+		onHistogramReady = origReady
 	})
 
 	dir := t.TempDir()
@@ -292,6 +297,7 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	})
 
 	// Switch to Camera Vivid -> histogram sample recomputes to bluish (R ~12%, B ~96%).
+	readyBefore := histReady.Load()
 	app.Press("id:basic-profile-field")
 	app.WaitFor("id:profile:Camera Vivid", time.Second)
 	app.Press("id:profile:Camera Vivid")
@@ -299,6 +305,9 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	app.WaitUntil(2*time.Second, func() bool {
 		return app.Find("id:basic-profile-value").Text == "Camera Vivid"
 	})
+	// The stage keeps probing the previous histogram until the new frame's
+	// arrives, so wait for it before moving the pointer.
+	app.WaitUntil(2*time.Second, func() bool { return histReady.Load() > readyBefore })
 	// Re-probe the stage after the new RAW frame & histogram arrive.
 	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width*0.5 + 1, Y: stage.Frame.Size.Height * 0.5})
 	app.WaitUntil(2*time.Second, func() bool {
