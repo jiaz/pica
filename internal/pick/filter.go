@@ -369,8 +369,9 @@ func (f *Filter) matchItemWithOverride(item importer.PlannedItem, target Facet, 
 }
 
 // ImportSet is the single pure function deciding which planned files will be
-// copied: every file passing filter inside a ticked item, plus each such item's
-// sidecar files whenever at least one of its main files passes.
+// copied: every new file passing filter inside a ticked item, plus each such
+// item's new sidecar files whenever at least one of its new main files passes.
+// Files already imported or already at the destination are never returned.
 func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []importer.PlannedFile {
 	var out []importer.PlannedFile
 	for _, it := range items {
@@ -379,7 +380,7 @@ func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []impo
 		}
 		matchedMain := false
 		for _, file := range it.Files {
-			if filter.MatchFile(it, file) {
+			if file.Status == importer.StatusNew && filter.MatchFile(it, file) {
 				matchedMain = true
 				break
 			}
@@ -388,6 +389,9 @@ func ImportSet(items []importer.PlannedItem, marks Marks, filter *Filter) []impo
 			continue
 		}
 		for _, file := range it.Files {
+			if file.Status != importer.StatusNew {
+				continue
+			}
 			if file.File.Role.IsSidecar() || filter.MatchFile(it, file) {
 				out = append(out, file)
 			}

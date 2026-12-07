@@ -124,25 +124,25 @@ func TestImportSetAllFacetCombinations(t *testing.T) {
 		want   []string
 	}
 	cases := []combo{
-		// Status = New
+		// Status = New (DSC00005.ARW and DSC00005.XMP are already there, so excluded).
 		{StatusNew, nil, nil},
 		{StatusNew, []OptionID{KindRAW}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW"}},
-		{StatusNew, []OptionID{KindJPEG}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "DSC00005.JPG", "DSC00005.XMP"}},
+		{StatusNew, []OptionID{KindJPEG}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "DSC00005.JPG"}},
 		{StatusNew, []OptionID{KindVideo}, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV"}},
-		{StatusNew, []OptionID{KindRAW, KindJPEG}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "DSC00005.JPG", "DSC00005.XMP"}},
+		{StatusNew, []OptionID{KindRAW, KindJPEG}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "DSC00005.JPG"}},
 		{StatusNew, []OptionID{KindRAW, KindVideo}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW", "C0001.MP4", "C0001M01.XML", "C0001.WAV"}},
-		{StatusNew, []OptionID{KindJPEG, KindVideo}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG", "DSC00005.XMP"}},
-		{StatusNew, []OptionID{KindRAW, KindJPEG, KindVideo}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG", "DSC00005.XMP"}},
+		{StatusNew, []OptionID{KindJPEG, KindVideo}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
+		{StatusNew, []OptionID{KindRAW, KindJPEG, KindVideo}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
 
-		// Status = All (items 4 and 6 stay unticked unless explicitly ticked; item 5's already-there ARW now passes!)
+		// Status = All (already-imported and already-there files are never returned, even in a ticked half-imported pair).
 		{StatusAll, nil, nil},
-		{StatusAll, []OptionID{KindRAW}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW", "DSC00005.ARW", "DSC00005.XMP"}},
-		{StatusAll, []OptionID{KindJPEG}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "DSC00005.JPG", "DSC00005.XMP"}},
+		{StatusAll, []OptionID{KindRAW}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW"}},
+		{StatusAll, []OptionID{KindJPEG}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "DSC00005.JPG"}},
 		{StatusAll, []OptionID{KindVideo}, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV"}},
-		{StatusAll, []OptionID{KindRAW, KindJPEG}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "DSC00005.ARW", "DSC00005.JPG", "DSC00005.XMP"}},
-		{StatusAll, []OptionID{KindRAW, KindVideo}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.ARW", "DSC00005.XMP"}},
-		{StatusAll, []OptionID{KindJPEG, KindVideo}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG", "DSC00005.XMP"}},
-		{StatusAll, []OptionID{KindRAW, KindJPEG, KindVideo}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.ARW", "DSC00005.JPG", "DSC00005.XMP"}},
+		{StatusAll, []OptionID{KindRAW, KindJPEG}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "DSC00005.JPG"}},
+		{StatusAll, []OptionID{KindRAW, KindVideo}, []string{"DSC00001.ARW", "DSC00001.XMP", "DSC00002.ARW", "C0001.MP4", "C0001M01.XML", "C0001.WAV"}},
+		{StatusAll, []OptionID{KindJPEG, KindVideo}, []string{"DSC00001.JPG", "DSC00001.XMP", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
+		{StatusAll, []OptionID{KindRAW, KindJPEG, KindVideo}, []string{"DSC00001.ARW", "DSC00001.JPG", "DSC00001.XMP", "DSC00002.ARW", "DSC00003.PNG", "C0001.MP4", "C0001M01.XML", "C0001.WAV", "DSC00005.JPG"}},
 	}
 
 	f := DefaultFilter()
@@ -166,21 +166,42 @@ func TestImportSetAllFacetCombinations(t *testing.T) {
 		}
 	}
 
-	// Explicitly ticking an already-imported video includes it and its sidecar under Status=All, not Status=New.
+	// Even if a mark is set directly on an already-there video, ImportSet never includes it under New or All.
 	marks.SetTicked(items[6].Fingerprint(), true)
 	f.Set(FacetKind, KindVideo)
-	f.Set(FacetStatus, StatusNew)
-	if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV"}) {
-		t.Fatalf("StatusNew video got %v", got)
-	}
-	f.Set(FacetStatus, StatusAll)
-	if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV", "C0002.MOV", "C0002.THM"}) {
-		t.Fatalf("StatusAll video got %v", got)
+	for _, st := range []OptionID{StatusNew, StatusAll} {
+		f.Set(FacetStatus, st)
+		if got := fileNames(ImportSet(items, marks, f)); !slices.Equal(got, []string{"C0001.MP4", "C0001M01.XML", "C0001.WAV"}) {
+			t.Fatalf("status=%s video got %v", st, got)
+		}
 	}
 
-	// Summarize aggregates distinct items and byte sizes from ImportSet.
+	// Half-imported pair with a NEW sidecar: sidecar follows only when a new main file passes.
+	d6 := importer.Day{Year: 2026, Month: time.December, Day: 6}
+	halfNewSidecar := []importer.PlannedItem{
+		makeItem(0, importer.KindPhoto, d6,
+			fileSpec{"DSC00099.ARW", importer.RoleRAW, 40, importer.StatusNew},
+			fileSpec{"DSC00099.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyThere},
+			fileSpec{"DSC00099.XMP", importer.RoleSidecar, 2, importer.StatusNew},
+		),
+	}
+	hm := DefaultMarks(halfNewSidecar)
+	hf := DefaultFilter()
+	for _, st := range []OptionID{StatusNew, StatusAll} {
+		hf.Set(FacetStatus, st)
+		hf.Set(FacetKind, KindRAW, KindJPEG)
+		if got := fileNames(ImportSet(halfNewSidecar, hm, hf)); !slices.Equal(got, []string{"DSC00099.ARW", "DSC00099.XMP"}) {
+			t.Fatalf("half-pair status=%s raw+jpeg got %v, want ARW+XMP", st, got)
+		}
+		hf.Set(FacetKind, KindJPEG)
+		if got := fileNames(ImportSet(halfNewSidecar, hm, hf)); len(got) != 0 {
+			t.Fatalf("half-pair status=%s jpeg-only got %v, want empty", st, got)
+		}
+	}
+
+	// Summarize aggregates only what will really be copied (excluding DSC00005.XMP).
 	s := Summarize(ImportSet(items, DefaultMarks(items), DefaultFilter()))
-	wantSummary := Summary{Items: 5, Photos: 4, Videos: 1, Files: 10, Bytes: 40 + 10 + 2 + 35 + 8 + 200 + 1 + 5 + 12 + 2}
+	wantSummary := Summary{Items: 5, Photos: 4, Videos: 1, Files: 9, Bytes: 40 + 10 + 2 + 35 + 8 + 200 + 1 + 5 + 12}
 	if s != wantSummary {
 		t.Fatalf("Summarize = %+v, want %+v", s, wantSummary)
 	}
@@ -348,6 +369,88 @@ func TestDaysGroupingAndListedTickActions(t *testing.T) {
 	}
 	if marks.IsTicked(items[4].Fingerprint()) {
 		t.Fatal("unlisted already-imported RAW item 4 must remain unticked")
+	}
+}
+
+func TestAlreadyImportedDayAndItemTickHelpers(t *testing.T) {
+	d4 := importer.Day{Year: 2026, Month: time.December, Day: 4}
+	d6 := importer.Day{Year: 2026, Month: time.December, Day: 6}
+	oldItems := []importer.PlannedItem{
+		makeItem(0, importer.KindPhoto, d4,
+			fileSpec{"DSC00010.ARW", importer.RoleRAW, 40, importer.StatusAlreadyImported},
+			fileSpec{"DSC00010.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyImported},
+		),
+		makeItem(1, importer.KindVideo, d4,
+			fileSpec{"C0010.MP4", importer.RoleVideo, 100, importer.StatusAlreadyThere},
+		),
+		// Mixed day: one old photo + two new photos (one half-imported).
+		makeItem(2, importer.KindPhoto, d6,
+			fileSpec{"DSC00011.JPG", importer.RoleProcessed, 10, importer.StatusAlreadyImported},
+		),
+		makeItem(3, importer.KindPhoto, d6,
+			fileSpec{"DSC00012.ARW", importer.RoleRAW, 40, importer.StatusAlreadyThere},
+			fileSpec{"DSC00012.JPG", importer.RoleProcessed, 10, importer.StatusNew},
+		),
+		makeItem(4, importer.KindPhoto, d6,
+			fileSpec{"DSC00013.JPG", importer.RoleProcessed, 10, importer.StatusNew},
+		),
+	}
+
+	f := DefaultFilter()
+	f.Set(FacetStatus, StatusAll)
+	var marks Marks
+
+	// None of the item-aware helpers may tick already-imported items (0, 1, 2).
+	marks.TickAll(oldItems, f)
+	for _, i := range []int{0, 1, 2} {
+		if marks.IsTicked(oldItems[i].Fingerprint()) {
+			t.Fatalf("TickAll ticked already-imported item %d", i)
+		}
+	}
+	if !marks.IsTicked(oldItems[3].Fingerprint()) || !marks.IsTicked(oldItems[4].Fingerprint()) {
+		t.Fatal("TickAll should tick items with new files")
+	}
+
+	marks.TickDay(oldItems, f, d4, true)
+	marks.SetTickedItems(oldItems[:3], true)
+	days := GroupByDay(oldItems, marks, f)
+	if len(days) != 2 {
+		t.Fatalf("got %d days, want 2", len(days))
+	}
+	days[0].SetTicked(&marks, true)
+	for _, i := range []int{0, 1, 2} {
+		if marks.IsTicked(oldItems[i].Fingerprint()) {
+			t.Fatalf("item helper ticked already-imported item %d", i)
+		}
+	}
+
+	// Day of only old items reads TickNone with 0 ticked, even if forced via SetTicked.
+	marks.SetTicked(oldItems[0].Fingerprint(), true)
+	days = GroupByDay(oldItems, marks, f)
+	if days[0].Photos != 1 || days[0].Videos != 1 || days[0].Ticked != 0 || days[0].TickedPhotos != 0 || days[0].TickedVideos != 0 || days[0].State != TickNone {
+		t.Fatalf("old day = %+v, want 1 photo, 1 video, 0 ticked, TickNone", days[0])
+	}
+	// Unticking through SetTickedItems still clears a forced mark on an old item.
+	days[0].SetTicked(&marks, false)
+	if marks.IsTicked(oldItems[0].Fingerprint()) {
+		t.Fatal("SetTicked(false) should clear a forced mark")
+	}
+
+	// Mixed day: both new items ticked + 1 old item -> TickAll (not TickSome).
+	if days[1].Photos != 3 || days[1].Ticked != 2 || days[1].TickedPhotos != 2 || days[1].State != TickAll || days[1].NextTick() {
+		t.Fatalf("mixed day (all new ticked) = %+v, want Photos=3 Ticked=2 TickAll", days[1])
+	}
+	// Untick one of the two new items -> TickSome.
+	marks.SetTicked(oldItems[4].Fingerprint(), false)
+	days = GroupByDay(oldItems, marks, f)
+	if days[1].Ticked != 1 || days[1].State != TickSome || !days[1].NextTick() {
+		t.Fatalf("mixed day (one new ticked) = %+v, want Ticked=1 TickSome", days[1])
+	}
+	// Untick the remaining new item -> TickNone.
+	marks.TickDay(oldItems, f, d6, false)
+	days = GroupByDay(oldItems, marks, f)
+	if days[1].Ticked != 0 || days[1].State != TickNone {
+		t.Fatalf("mixed day (none ticked) = %+v, want Ticked=0 TickNone", days[1])
 	}
 }
 
