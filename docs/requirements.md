@@ -414,6 +414,27 @@ only as they scroll into view.
   **Try Again** takes Show Photos' place and copies only the failed files of those items that
   aren't at their targets yet; the card isn't ejected while anything failed. Once nothing failed,
   the chip goes and Show Photos is back. An import shorter than a second took `1 s`.
+- A failed tile's mark says why in its tooltip, and the tile says it to VoiceOver: the copy didn't
+  match the original when it was checked; Pica couldn't read it, isn't allowed to read it, or it's
+  no longer where it was read; Pica couldn't write it to its folder or isn't allowed to; there was
+  no room left for it; its card or folder, or its destination folder, was disconnected.
+- While an import from a card runs, the card's row in Devices shows how many items are done (copied
+  or failed) of all (`61 / 161`) and a ring that fills as they go, in place of Import and Eject.
+  Clicking the row brings the Import window back instead of browsing the card, and the card can't
+  be ejected (its context menu's Eject is off). Once the import ends the row is as it was, or gone
+  with the card when it was ejected.
+- An import that ends while the Import window is closed says so in a pill in the card pill's place
+  and manner (8 s, held while hovered, one pill at a time, no focus or keys): `Imported 156 photos
+  and 5 videos` and **Show**, which does what Show Photos does. An import that was stopped, lost its
+  source or a destination, filled a volume, or had failures says how in one line, in the words of
+  the window's own result, and offers **Open Import** instead. No pill shows while the Import window
+  is open; a card that goes in while an import runs with the window closed is announced as usual.
+- Quitting while an import runs (Pica › Quit, Command-Q, or closing the last window) asks first:
+  `An import is running`, `61 of 161 items are copied. Stopping keeps them; the rest stay on the
+  card.` (or in the folder, by name), with **Keep Importing**, the default, and **Stop and Quit**,
+  which stops the import as Stop does and quits once it has. Escape keeps importing. A quit the
+  system forces, such as logging out, stops the import as Stop does without asking. With no import
+  running, quitting is as before.
 
 ### Settings
 
