@@ -244,9 +244,13 @@ func (e *Engine) Keep(path string, d time.Duration) {
 
 // Prime makes req's photo ready and holds it so until keep passes, for a
 // change of its profile or lens correction that may follow: unless it is
-// ready already, the inner engine opens and decodes it and develops its
-// master once, about half a second, and the frame is dropped. It does
-// nothing where the inner engine cannot hold a photo.
+// ready already, the inner engine opens and decodes it at full resolution and
+// runs one GPU render whose frame is dropped. When req.MaxEdge is positive
+// and smaller than rendercache.MasterEdge, that warmup render runs at
+// req.MaxEdge instead of 4096 so callers such as the profile browser ready
+// the full-resolution decode and denoised GPU buffer without allocating
+// 4096-pixel sampling and output buffers. It does nothing where the inner
+// engine cannot hold a photo.
 func (e *Engine) Prime(ctx context.Context, req rawengine.Request, keep time.Duration) error {
 	k := e.keeper()
 	if k == nil {
@@ -256,7 +260,11 @@ func (e *Engine) Prime(ctx context.Context, req rawengine.Request, keep time.Dur
 	if k.Ready(req.Path) {
 		return ctx.Err()
 	}
-	_, err := e.inner.Render(ctx, masterRequest(req))
+	preq := masterRequest(req)
+	if req.MaxEdge > 0 && req.MaxEdge < preq.MaxEdge {
+		preq.MaxEdge = req.MaxEdge
+	}
+	_, err := e.inner.Render(ctx, preq)
 	return err
 }
 

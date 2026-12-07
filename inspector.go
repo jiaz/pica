@@ -708,7 +708,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 				// The pointer coming over the field readies the photo, a
 				// moment before the browser opens.
 				OnMouseEnter: func(core.MouseEvent) {
-					v.holdRawReady(v.currentUntracked(), v.rawReadyFor(), true)
+					v.holdRawReadyAt(v.currentUntracked(), v.rawReadyFor(), true, v.browseThumbPixels())
 				},
 				Children: []core.Node{field},
 			}

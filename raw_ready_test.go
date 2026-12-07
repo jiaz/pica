@@ -101,8 +101,8 @@ func TestOpeningTheProfileBrowserReadiesThePhoto(t *testing.T) {
 	app.Key("p")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
 	primes := eng.primes()
-	if len(primes) != 1 || filepath.Base(primes[0].Path) != "a.arw" || !primes[0].LensCorrection {
-		t.Fatalf("opening the profile browser readied %+v, want a.arw once, as it is developed", primes)
+	if len(primes) != 1 || filepath.Base(primes[0].Path) != "a.arw" || !primes[0].LensCorrection || primes[0].MaxEdge != browseThumbEdge {
+		t.Fatalf("opening the profile browser readied %+v, want a.arw once at thumbnail edge %d", primes, browseThumbEdge)
 	}
 	if name, d := eng.lastKept(); name != "a.arw" || d != 40*time.Second {
 		t.Fatalf("under its open browser the photo is kept %q for %v, want a.arw for 40s", name, d)
@@ -170,6 +170,40 @@ func TestSteppingAwayLetsTheReadyPhotoGo(t *testing.T) {
 	})
 	// Its neighbours are developed again.
 	app.WaitUntil(2*time.Second, func() bool { return eng.asked("c.arw", "") })
+}
+
+func TestHoveringProfileFieldReadiesAtThumbnailEdge(t *testing.T) {
+	eng := newFakeReadyEngine()
+	readyTimes(t, 20*time.Second, 40*time.Second)
+	app := startRawFolder(t, eng)
+	app.Key("i")
+	app.WaitFor("id:basic-profile-field", 2*time.Second)
+
+	app.Hover("id:basic-profile-field")
+	app.WaitUntil(2*time.Second, func() bool { return len(eng.primes()) == 1 })
+	got := eng.primes()[0]
+	if filepath.Base(got.Path) != "a.arw" || got.MaxEdge != browseThumbEdge {
+		t.Fatalf("hovering Profile field primed %+v, want a.arw at MaxEdge %d", got, browseThumbEdge)
+	}
+}
+
+func TestMenuProfileSwitchReadiesAtMasterEdge(t *testing.T) {
+	eng := newFakeReadyEngine()
+	readyTimes(t, 20*time.Second, 40*time.Second)
+	var v *viewer
+	onViewerCreated = func(x *viewer) { v = x }
+	t.Cleanup(func() { onViewerCreated = nil })
+	app := startRawFolder(t, eng)
+
+	// Non-browser pick (menu bar path): after the frame arrives while the
+	// photo is held ready, Prime keeps MaxEdge 0 (master edge) for the next
+	// 4096 master render.
+	v.cx.Post(func() { v.setRawProfile("Camera FL") })
+	app.WaitUntil(2*time.Second, func() bool { return len(eng.primes()) == 1 })
+	got := eng.primes()[0]
+	if filepath.Base(got.Path) != "a.arw" || got.MaxEdge != 0 {
+		t.Fatalf("non-browser switch primed %+v, want a.arw at MaxEdge 0 (master)", got)
+	}
 }
 
 // pause lets d pass with the app running.
