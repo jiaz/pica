@@ -78,6 +78,9 @@ they keep compiling.
   copies and verifies files (`F_NOCACHE` on darwin), and appends to the import history.
   `TestImportSpeedOnVolume` (`speed_darwin_test.go`) times scan and copy against `cp -p` when
   `PICA_IMPORT_BENCH=<source dir>:<dest dir>` is set.
+- `internal/pick`: pure import-browser selection model (`Marks` keyed by main-file fingerprint,
+  pluggable `Facet`/`Filter` with cross-facet counts, `ImportSet`, `GroupByDay`, and generic grid
+  multi-select `Highlight[T]`).
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
 - `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
   stage; `profile_browser.go`: the profile browser's state for the current RAW photo (the
