@@ -101,15 +101,16 @@ color management for free.
      thumbnail size (256 px at 2×). Measured live with in-process `proc_pid_rusage`, Pica uses
      about 1.8 GB once open with thumbnails, up to about 2.7 GB while browsing, about 3.1 GB for a
      moment on close after a choice while storing the 4096 px master, and about 1.1–1.2 GB once let
-     go (synthetic 7008×4672 DNGs; CC0 14.2-megapixel 4608×3072 `Sony ILCE-7M4` ARW: about 1.0 /
-     1.8 / 2.2 GB). After a change from `Photo > RAW Profile` or the lens correction switch, the
-     photo stays held at master size for 4 s, using about 2.5 GB. The photo stays held from the
-     moment the browser opens or the pointer comes over the **Profile** field, where the photo is
-     opened and decoded if the engine no longer has it (about half a second, while the list is
-     read), until 4 s after the last change or the browser's closing, and for at most 30 s after
-     the last highlight or choice under an open browser. Neighbours wait that long before following
-     a change, since developing one would take the engine from the current photo. A first change
-     from `Photo > RAW Profile` or the lens correction switch starts from what the engine has then:
+     go (synthetic 7008×4672 DNGs from `scripts/gen-synthetic-dng.py`; CC0 14.2-megapixel 4608×3072
+     `Sony ILCE-7M4` ARW: about 1.0 / 1.8 / 2.2 GB). After a change from `Photo > RAW Profile` or
+     the lens correction switch, the photo stays held at master size for 4 s, using about 2.5 GB.
+     The photo stays held from the moment the browser opens or the pointer comes over the
+     **Profile** field, where the photo is opened and decoded if the engine no longer has it (about
+     half a second, while the list is read), until 4 s after the last change or the browser's
+     closing, and for at most 30 s after the last highlight or choice under an open browser.
+     Neighbours wait that long before following a change, since developing one would take the
+     engine from the current photo. A first change from `Photo > RAW Profile` or the lens
+     correction switch starts from what the engine has then:
      60–65 ms from a cached master, 220–550 ms otherwise; the ones after it are as fast as the
      browser's. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
      prefetches the next 1–2 RAWs in the user's travel direction (from their masters, or developing
