@@ -245,6 +245,20 @@ importHolds: "{counts} · {size}"
 importTileSize: Tile size
 importHighlighted: "{count, plural, one {# highlighted} other {# highlighted}}"
 importPairBadge: RAW+J
+importTo: TO
+importPhotosFolder: Photos
+importVideosFolder: Videos
+importOrganize: Organize
+importChoosePhotosTitle: Choose a Folder to Import Photos Into
+importChooseVideosTitle: Choose a Folder to Import Videos Into
+importWithThePhotos: With the photos
+importLayoutYearDate: By year and date
+importLayoutDate: By date
+importLayoutFolder: In one folder
+importFolderName: Folder name
+importFolderNamePlaceholder: Folder name
+importFreeOn: "{size} free on {volume}"
+importFree: "{size} free"
 cardPillCounts: "· {counts}"
 cardPillLabel: "{name} · {counts}"
 cardPillDismiss: Dismiss

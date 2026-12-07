@@ -102,6 +102,21 @@ func dayHeader(t *testing.T, s *nsgotest.Surface, title string) *nsgotest.View {
 	return nil
 }
 
+// scrollToTop scrolls a list back to its top. A test gesture on macOS
+// moves each of its events by whole points, so a long one can stop a few
+// points short of where it was aimed, the pinned day header then covering
+// the top of the row under it.
+func scrollToTop(s *nsgotest.Surface, sel string) {
+	for range 5 {
+		off := s.Find(sel).Offset.Y
+		if off < 0.5 {
+			return
+		}
+		s.Scroll(sel, -off)
+		s.Settle()
+	}
+}
+
 // padPNG draws a PNG frame centered on a dark canvas w by h pixels, so
 // frames of windows of other sizes make one recording.
 func padPNG(t *testing.T, frame []byte, w, h int) []byte {
@@ -127,11 +142,13 @@ func padPNG(t *testing.T, frame []byte, w, h int) []byte {
 // clip with the thumbnail its camera wrote. It sees the thumbnails show,
 // the first day's header stay pinned as its day scrolls under it, the
 // highlight follow command-A in a real window, and Quick Look asked to
-// open. It skips where this Mac can't attach disk images. With
-// PICA_EVIDENCE_DIR set it saves the ready window (import-ready.png), the
-// source popup open (import-popup.png), the read in progress
-// (import-reading.png), highlighted tiles (import-highlighted.png) and a
-// recording of it all (import.mp4).
+// open, and the days say where they land in the Photos folder chosen. It
+// skips where this Mac can't attach disk images. With PICA_EVIDENCE_DIR set
+// it saves the ready window (import-ready.png), the source popup open
+// (import-popup.png), the Photos, Videos and Organize popups open
+// (import-photos.png, import-videos.png, import-layout.png), the read in
+// progress (import-reading.png), highlighted tiles
+// (import-highlighted.png) and a recording of it all (import.mp4).
 func TestImportWindowOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("mounts a disk image in a real window: -target macos")
@@ -140,18 +157,29 @@ func TestImportWindowOnMac(t *testing.T) {
 	useTempThumbs(t)
 	out := os.Getenv("PICA_EVIDENCE_DIR")
 	storage := map[string]string{"sidebar.shown": persistedJSON(t, true)}
+	// Where photos and videos go, chosen before: in the home folder for
+	// the evidence, so the popups say where as a person would see it.
+	root := t.TempDir()
 	if out != "" {
-		// Two folders chosen before, for the popup; they live in the
-		// home folder, so the popup says where as a person would see it.
 		home, err := os.UserHomeDir()
 		if err != nil {
 			t.Fatal(err)
 		}
-		root, err := os.MkdirTemp(filepath.Join(home, "Pictures"), "Pica evidence ")
-		if err != nil {
+		if root, err = os.MkdirTemp(filepath.Join(home, "Pictures"), "Pica evidence "); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.RemoveAll(root) })
+	}
+	photos, archive, videos := filepath.Join(root, "Photos"), filepath.Join(root, "Archive", "Photos"), filepath.Join(root, "Videos")
+	for _, dir := range []string{photos, archive, videos} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storage["import.photoDestinations"] = persistedJSON(t, []string{photos, archive})
+	storage["import.videoDestination"] = persistedJSON(t, videos)
+	if out != "" {
+		// Two folders chosen before, for the source popup.
 		var folders []string
 		for _, name := range []string{"Trips", "Family"} {
 			dir := filepath.Join(root, name)
@@ -262,6 +290,38 @@ func TestImportWindowOnMac(t *testing.T) {
 		imp.Key("escape")
 		imp.WaitForGone("id:import-source-choose", 2*time.Second)
 		rec.frame(400 * time.Millisecond)
+		for _, pop := range []struct{ id, last, file string }{
+			{"import-photos", "import-photos-choose", "import-photos.png"},
+			{"import-videos", "import-videos-choose", "import-videos.png"},
+			{"import-layout", "import-layout:folder", "import-layout.png"},
+		} {
+			imp.Press("id:" + pop.id)
+			imp.WaitFor("id:"+pop.last, 2*time.Second)
+			imp.Settle()
+			writePreviewPNG(t, out, pop.file, imp.CapturePNG())
+			rec.frame(1200 * time.Millisecond)
+			imp.Key("escape")
+			imp.WaitForGone("id:"+pop.last, 2*time.Second)
+			rec.frame(300 * time.Millisecond)
+		}
+	}
+
+	// The days say where they land, and the room left shows.
+	imp.WaitUntil(5*time.Second, func() bool {
+		got := texts(imp, "id:import-day-target")
+		return len(got) > 0 && got[0] == "→ 2026/2026-12-05"
+	})
+	imp.WaitFor("id:import-free", 5*time.Second)
+	if out != "" {
+		// By date, and back.
+		for _, layout := range []string{importLayoutDate, importLayoutYearDate} {
+			imp.Press("id:import-layout")
+			imp.WaitFor("id:import-layout:"+layout, 2*time.Second)
+			rec.frame(600 * time.Millisecond)
+			imp.Press("id:import-layout:" + layout)
+			imp.Settle()
+			rec.frame(900 * time.Millisecond)
+		}
 	}
 
 	// Scrolling into the first day keeps its header at the top.
@@ -275,12 +335,16 @@ func TestImportWindowOnMac(t *testing.T) {
 		return stickyShift(imp.Find("id:import-list"), dayHeader(t, imp, "Sat, Dec 5")) > 200
 	})
 	if rec != nil {
-		// On across the days to the end, and back.
+		// On across the days to the end.
 		for range 2 {
 			imp.Scroll("id:import-list", 100)
 			rec.frame(600 * time.Millisecond)
 		}
-		imp.Scroll("id:import-list", -2000)
+	}
+	// And back to the top, where the first day's first row sits whole
+	// under its header.
+	scrollToTop(imp, "id:import-list")
+	if rec != nil {
 		rec.frame(800 * time.Millisecond)
 	}
 
@@ -289,6 +353,11 @@ func TestImportWindowOnMac(t *testing.T) {
 	imp.Press("label:DSC00003.JPG")
 	imp.PressWith("label:DSC00007.JPG", core.Modifiers{Shift: true})
 	imp.WaitUntil(2*time.Second, func() bool { return imp.Find("id:import-highlighted").Text == "5 highlighted" })
+	// The ring around a first-row tile shows whole, below the pinned header.
+	list := imp.Find("id:import-list")
+	if top, at := onScreen(list).Y+list.Offset.Y+importHeaderH, onScreen(imp.Find("label:DSC00003.JPG")).Y; at < top {
+		t.Errorf("DSC00003.JPG's tile starts at %v, under the pinned header, which ends at %v", at, top)
+	}
 	if rec != nil {
 		imp.Settle()
 		rec.frame(1500 * time.Millisecond)
@@ -518,5 +587,132 @@ func TestImportScrollingOnMac(t *testing.T) {
 		res.IntervalMaxMs, res.DroppedFramePct, res.HitchMsPerSec)
 	if res.EffectiveFPS < 0.9*res.RefreshHz {
 		t.Errorf("scrolled at %.1f frames a second, want the display's %.0f", res.EffectiveFPS, res.RefreshHz)
+	}
+}
+
+// TestImportPlanningSpeedOnMac times judging 2,000 photos read from a
+// local folder against a local Photos folder that holds the first 1,000 of
+// them already: the first plan after the read, a new layout whose folders
+// don't exist, and back, from the choice to the plan landing. It skips
+// with -short.
+func TestImportPlanningSpeedOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("plans in a real window: -target macos")
+	}
+	if testing.Short() {
+		t.Skip("a speed measurement")
+	}
+	root := t.TempDir()
+	src, photos := filepath.Join(root, "Trips"), filepath.Join(root, "Photos")
+	writeImportPhotos(t, src, 2000, 10)
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries[:1000] {
+		from := filepath.Join(src, e.Name())
+		st, err := os.Stat(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		day := importer.DayOf(st.ModTime())
+		to := filepath.Join(photos, day.YearString(), day.String(), e.Name())
+		data, err := os.ReadFile(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(to, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useTempThumbs(t)
+	prevHistory := importHistoryPath
+	importHistoryPath = func(*core.Scope) string { return filepath.Join(root, importHistoryFile) }
+	t.Cleanup(func() { importHistoryPath = prevHistory })
+
+	type planned struct {
+		took   time.Duration
+		at     time.Time
+		status map[importer.Status]int
+	}
+	var mu sync.Mutex
+	var plans []planned
+	prev := importPlan
+	importPlan = func(ctx context.Context, items []importer.Item, dest importer.Destinations, layout importer.Layout, h *importer.History) ([]importer.PlannedItem, error) {
+		start := time.Now()
+		out, err := prev(ctx, items, dest, layout, h)
+		p := planned{took: time.Since(start), status: map[importer.Status]int{}}
+		for _, it := range out {
+			p.status[it.Status()]++
+		}
+		mu.Lock()
+		plans = append(plans, p)
+		mu.Unlock()
+		return out, err
+	}
+	t.Cleanup(func() { importPlan = prev })
+	var landedMu sync.Mutex
+	var landed []time.Time
+	onImportPlanned = func(int) {
+		landedMu.Lock()
+		landed = append(landed, time.Now())
+		landedMu.Unlock()
+	}
+	t.Cleanup(func() { onImportPlanned = nil })
+	landings := func() int {
+		landedMu.Lock()
+		defer landedMu.Unlock()
+		return len(landed)
+	}
+	var vRef *viewer
+	onViewerCreated = func(v *viewer) { vRef = v }
+	t.Cleanup(func() { onViewerCreated = nil })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800),
+		nsgotest.Storage(map[string]string{
+			"import.sources":           persistedJSON(t, []string{src}),
+			"import.photoDestinations": persistedJSON(t, []string{photos}),
+		}))
+	app.WaitUntil(5*time.Second, func() bool { return vRef != nil })
+	app.Post(func() { vRef.openImport("") })
+	imp := app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 30*time.Second)
+	app.WaitUntil(5*time.Second, func() bool { return landings() == 1 })
+
+	choose := func(layout string) time.Duration {
+		t.Helper()
+		n := landings()
+		imp.Press("id:import-layout")
+		imp.WaitFor("id:import-layout:"+layout, 2*time.Second)
+		start := time.Now()
+		imp.Press("id:import-layout:" + layout)
+		app.WaitUntil(10*time.Second, func() bool { return landings() > n })
+		landedMu.Lock()
+		defer landedMu.Unlock()
+		return landed[len(landed)-1].Sub(start)
+	}
+	byDate := choose(importLayoutDate)
+	back := choose(importLayoutYearDate)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(plans) != 3 {
+		t.Fatalf("%d plans, want 3", len(plans))
+	}
+	first, last := plans[0], plans[2]
+	if first.status[importer.StatusNew] != 1000 || first.status[importer.StatusAlreadyThere] != 1000 {
+		t.Fatalf("first plan found %v, want 1,000 new and 1,000 already there", first.status)
+	}
+	if plans[1].status[importer.StatusNew] != 2000 || last.status[importer.StatusAlreadyThere] != 1000 {
+		t.Fatalf("plans found %v by date and %v back, want 2,000 new and then 1,000 already there", plans[1].status, last.status)
+	}
+	ms := func(d time.Duration) time.Duration { return d.Round(time.Millisecond) }
+	reportImportSpeed(t, "planning 2,000 photos against a local folder holding 1,000 of them: first %v; by date (no folders) %v, the plan %v; back by year and date %v, the plan %v",
+		ms(first.took), ms(byDate), ms(plans[1].took), ms(back), ms(last.took))
+	if back > time.Second {
+		t.Errorf("planning again took %v, want at most 1 s", ms(back))
 	}
 }

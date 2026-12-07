@@ -312,6 +312,21 @@ only as they scroll into view.
   five folders chosen (those that still exist) and **Choose Folder…**, and an **Include subfolders**
   switch, on by default. Both are remembered between runs (`import.sources`, `import.subfolders`);
   changing either reads the source again.
+- Below From, a **To** section says where an import goes. **Photos** is a popup of the last five
+  folders chosen (`import.photoDestinations`, most recent first) and **Choose Folder…**; until one is
+  chosen it is a button that asks for one, and the browser still lists the source. **Videos**, shown
+  when the source holds a video, reads **With the photos** until a folder is chosen, then that
+  folder (`import.videoDestination`); its popup can go back to With the photos. **Organize** is by
+  year and date (`2026/2026-12-06`, the default), by date (`2026-12-06`), or in one folder named in
+  a field under it (`import.layout`, `import.folderName`; a slash in the name becomes a dash);
+  photos and videos use the same layout. Under the section, the room left on the destination, read
+  off the main thread: one line per volume when photos and videos go to different ones.
+- After each read, and again whenever a destination or the layout changes, every file is judged
+  off the main thread: already imported when its fingerprint is in the import history (a file in
+  the app's data folder), already there when its target holds the same content, and new otherwise.
+  A newer judgement cancels one in flight, and while one runs the list stays as it is. With no
+  Photos folder chosen, or one that can't be read, files are judged by the history alone. Once a
+  Photos folder is chosen, each day's header says where the day lands (`→ 2026/2026-12-05`).
 - Reading a source runs off the main thread and shows its progress (files read of the total). It
   stops when the source changes or the window closes. A source that can't be read says so plainly,
   and a card pulled while the window shows it says it is no longer connected; cards going in or out
@@ -410,6 +425,7 @@ an M5 Pro on 2026-11-26.
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
 | Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 8–15 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 116–148 ms from choosing a layout in the Organize popup to the plan landing. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
 | Import: scrolling the browser | the display's frame rate | 59.7–59.9 fps at 60 Hz over 2,000 tiles across 20 days (p95 18.5–19.2 ms, 0.4–0.9% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 

@@ -76,6 +76,9 @@ func (p PlannedItem) Status() Status {
 // dest, layout, and history. Destination directory listings and same-size
 // fingerprint checks run with bounded concurrency so planning stays gentle on
 // network shares and cheap to repeat when destination or layout changes.
+// Items whose kind has no destination root (dest.For returns "") are judged
+// by history alone: no folder is read for them, and their files get no
+// Target.
 func Plan(ctx context.Context, items []Item, dest Destinations, layout Layout, history *History) ([]PlannedItem, error) {
 	return planWithFS(ctx, items, dest, layout, history, osFS{})
 }
@@ -98,7 +101,11 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 	dirSet := make(map[string]struct{})
 	var uniqueDirs []string
 	for i, it := range items {
-		dir := filepath.Join(dest.For(it.Kind), layout.Subdir(it.Day))
+		root := dest.For(it.Kind)
+		if root == "" {
+			continue
+		}
+		dir := filepath.Join(root, layout.Subdir(it.Day))
 		itemDirs[i] = dir
 		needDir := false
 		for _, f := range it.Files {
@@ -157,6 +164,10 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 
 	out := make([]PlannedItem, len(items))
 	for i, it := range items {
+		if dest.For(it.Kind) == "" {
+			out[i] = historyOnly(i, it, history)
+			continue
+		}
 		dir := itemDirs[i]
 		entries := dirIndex[dir]
 		pfiles := make([]PlannedFile, len(it.Files))
@@ -240,6 +251,19 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 		out[i] = PlannedItem{Item: it, Files: pfiles}
 	}
 	return out, nil
+}
+
+// historyOnly plans the item at index i with no destination: a file is
+// already imported when history holds it, and new otherwise.
+func historyOnly(i int, it Item, history *History) PlannedItem {
+	pfiles := make([]PlannedFile, len(it.Files))
+	for j, f := range it.Files {
+		pfiles[j] = PlannedFile{ItemIndex: i, File: f, Kind: it.Kind, Day: it.Day, Status: StatusNew}
+		if history.Has(f.Fingerprint) {
+			pfiles[j].Status = StatusAlreadyImported
+		}
+	}
+	return PlannedItem{Item: it, Files: pfiles}
 }
 
 func readTargetDirs(ctx context.Context, fsys fileSystem, dirs []string) (map[string]map[string]existingEntry, error) {

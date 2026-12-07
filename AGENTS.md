@@ -72,14 +72,20 @@ they keep compiling.
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, the listed items and their `pick.Highlight`, Quick Look; the hooks
   `importScan` and `quickLook`), `import_view.go` (the window: the sidebar's From section, the
-  pane's messages, the bottom bar) and `import_browser.go` (the browser: day-header and tile rows in
-  a `core.List` with sticky headers, the tiles, their thumbnails and keys). `import_test.go` tests
-  it headless on fake volumes; `import_darwin_test.go` has `TestImportWindowOnMac` (a fake card in a
-  real window: thumbnails, a pinned header, highlighting, Quick Look; with `PICA_EVIDENCE_DIR` it
-  records the PR evidence), and `TestImportReadingSpeedOnMac` and `TestImportScrollingOnMac` (the
-  reading and scrolling targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their
-  measurements are appended to, since target runs don't print logs). `onImportListed`
-  (`perf_hooks.go`) reports the browser first showing rows after each read.
+  pane's messages, the bottom bar), `import_to.go` (the sidebar's To section: the Photos and Videos
+  folders, the layout and the room left; the import history, loaded once off the main thread; and
+  `importer.Plan` run off the main thread after each read and each change of destination or layout,
+  a newer plan cancelling one in flight; the hooks `importPlan`, `importHistoryPath` and
+  `importToday`) and `import_browser.go` (the browser: day-header and tile rows in a `core.List`
+  with sticky headers, the tiles, their thumbnails and keys). `import_test.go` and
+  `import_to_test.go` test it headless on fake volumes; `import_darwin_test.go` has
+  `TestImportWindowOnMac` (a fake card in a real window: thumbnails, a pinned header, highlighting,
+  Quick Look, where days land; with `PICA_EVIDENCE_DIR` it records the PR evidence), and
+  `TestImportReadingSpeedOnMac`, `TestImportPlanningSpeedOnMac` and `TestImportScrollingOnMac` (the
+  reading, planning and scrolling targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a
+  file their measurements are appended to, since target runs don't print logs). `onImportListed`
+  and `onImportPlanned` (`perf_hooks.go`) report the browser first showing rows after each read and
+  each plan landing.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk

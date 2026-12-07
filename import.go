@@ -66,9 +66,17 @@ type importWindow struct {
 	subfolders *core.Persisted[bool]     // import.subfolders
 	tileSize   *core.Persisted[float64]  // import.tileSize
 
-	// sourceMenuOpen is the source popup's state, for Escape to close it
-	// before the browser's binding of the key clears the highlight.
+	photoDests *core.Persisted[[]string] // import.photoDestinations: chosen Photos folders, newest first
+	videoDest  *core.Persisted[string]   // import.videoDestination: "" with the photos
+	layoutName *core.Persisted[string]   // import.layout: importLayoutYearDate, …
+	folderName *core.Persisted[string]   // import.folderName: the one folder's name
+
+	// The popups' states, for Escape to close one before the browser's
+	// binding of the key clears the highlight.
 	sourceMenuOpen *core.Signal[bool]
+	photosMenuOpen *core.Signal[bool]
+	videosMenuOpen *core.Signal[bool]
+	layoutMenuOpen *core.Signal[bool]
 
 	// source is the folder or card root read; "" while none is chosen.
 	source *core.Signal[string]
@@ -85,6 +93,15 @@ type importWindow struct {
 	progress *core.Signal[importer.ScanProgress]
 	items    *core.Signal[[]importer.Item] // listed order: day, then time, then name
 	ids      []string                      // the items' main files, in listed order
+
+	// planned is the items judged against the destinations and the
+	// history, in the items' order: nil until a read's first plan lands.
+	planned    *core.Signal[[]importer.PlannedItem]
+	planGen    int // the plan in progress, so a late result of an earlier one is dropped
+	planCancel context.CancelFunc
+	history    func() *importer.History // loaded once, off the main thread
+	free       *core.Signal[[]importFree]
+	freeGen    int
 
 	// hl is the highlighted tiles, by their main file; hlRev counts its
 	// changes, for what shows it to follow.
@@ -137,6 +154,10 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		folders:    core.NewPersisted[[]string](cx, "import.sources", nil, core.PersistOptions{}),
 		subfolders: core.NewPersisted(cx, "import.subfolders", true, core.PersistOptions{}),
 		tileSize:   core.NewPersisted(cx, "import.tileSize", importTileDefault, core.PersistOptions{}),
+		photoDests: core.NewPersisted[[]string](cx, "import.photoDestinations", nil, core.PersistOptions{}),
+		videoDest:  core.NewPersisted(cx, "import.videoDestination", "", core.PersistOptions{}),
+		layoutName: core.NewPersisted(cx, "import.layout", importLayoutYearDate, core.PersistOptions{}),
+		folderName: core.NewPersisted(cx, "import.folderName", "", core.PersistOptions{}),
 		source:     core.NewSignal(cx, ""),
 		existing:   core.NewSignalFunc(cx, []string(nil), slices.Equal[[]string]),
 		checked:    core.NewSignal(cx, false),
@@ -144,7 +165,12 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		progress:   core.NewSignal(cx, importer.ScanProgress{}),
 
 		sourceMenuOpen: core.NewSignal(cx, false),
+		photosMenuOpen: core.NewSignal(cx, false),
+		videosMenuOpen: core.NewSignal(cx, false),
+		layoutMenuOpen: core.NewSignal(cx, false),
 		items:          core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
+		planned:        core.NewSignalFunc(cx, []importer.PlannedItem(nil), func(a, b []importer.PlannedItem) bool { return len(a) == 0 && len(b) == 0 }),
+		free:           core.NewSignalFunc(cx, []importFree(nil), slices.Equal[[]importFree]),
 		hlRev:          core.NewSignal(cx, uint64(0)),
 	}
 	v.imp = w
@@ -155,6 +181,7 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		}
 	})
 	w.checkFolders()
+	w.startTo()
 	if start != "" {
 		w.choose(start)
 	} else {
@@ -344,21 +371,27 @@ func (w *importWindow) read() {
 				w.phase.Set(importFailed)
 				return
 			}
+			// The browser shows once the items are judged, or at once
+			// when there are none.
 			w.cx.Batch(func() {
 				w.setItems(items)
-				w.phase.Set(importReady)
+				if len(items) == 0 {
+					w.phase.Set(importReady)
+				}
 			})
+			w.plan()
 		})
 	}()
 }
 
-// setItems lists items, highlighting none of them.
+// setItems lists items, unjudged and highlighting none of them.
 func (w *importWindow) setItems(items []importer.Item) {
 	w.ids = make([]string, len(items))
 	for i, it := range items {
 		w.ids[i] = it.Main().Path
 	}
 	w.items.Set(items)
+	w.planned.Set(nil)
 	w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
 }
 
@@ -423,12 +456,24 @@ func (w *importWindow) preview() {
 	quickLook(w.cx, slices.Clone(w.ids), max(w.focused(), 0))
 }
 
-// stop cancels the read in progress.
+// stop cancels the read and the plan in progress.
 func (w *importWindow) stop() {
 	if w.cancel != nil {
 		w.cancel()
 		w.cancel = nil
 	}
+	w.stopPlan()
+}
+
+// closeMenus closes the popup that is open, reporting whether one was.
+func (w *importWindow) closeMenus() bool {
+	for _, open := range []*core.Signal[bool]{w.sourceMenuOpen, w.photosMenuOpen, w.videosMenuOpen, w.layoutMenuOpen} {
+		if open.GetUntracked() {
+			open.Set(false)
+			return true
+		}
+	}
+	return false
 }
 
 // sortImportItems puts items in the order the browser lists them: by day

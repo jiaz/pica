@@ -201,8 +201,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 	cx.OnKey("mod+a", func() { w.highlight(func(h *pick.Highlight[string]) { h.SelectAll(w.ids) }) })
 	cx.OnKey("escape", func() {
 		// The binding takes Escape before an open menu does.
-		if w.sourceMenuOpen.GetUntracked() {
-			w.sourceMenuOpen.Set(false)
+		if w.closeMenus() {
 			return
 		}
 		w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
@@ -291,6 +290,19 @@ func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow) core.Node
 				},
 				Style:     core.Style{FontSize: 13},
 				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+			},
+			core.View{Style: core.Style{FlexGrow: 1}},
+			core.Show{
+				When: func() bool { return w.dayTarget(row().day) != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Text{
+						TestID:      "import-day-target",
+						ContentFunc: func() string { return "→ " + w.dayTarget(row().day) },
+						MaxLines:    1,
+						Style:       core.Style{FontSize: 12, FontFamily: core.FontMonospace, FlexShrink: core.Shrink(1)},
+						StyleFunc:   func() core.Style { return core.Style{Color: colors.Muted()} },
+					}
+				},
 			},
 		},
 	}

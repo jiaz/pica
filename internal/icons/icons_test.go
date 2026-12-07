@@ -54,6 +54,7 @@ func TestAllIconsParseAndMeasure(t *testing.T) {
 		{"RotateCw", RotateCw},
 		{"SDCard", SDCard},
 		{"ScrollText", ScrollText},
+		{"Server", Server},
 		{"Settings", Settings},
 		{"Trash", Trash},
 		{"X", X},
