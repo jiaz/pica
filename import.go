@@ -91,8 +91,7 @@ type importWindow struct {
 
 	phase    *core.Signal[importPhase]
 	progress *core.Signal[importer.ScanProgress]
-	items    *core.Signal[[]importer.Item] // listed order: day, then time, then name
-	ids      []string                      // the items' main files, in listed order
+	items    *core.Signal[[]importer.Item] // all the source holds: by day, then time, then name
 
 	// planned is the items judged against the destinations and the
 	// history, in the items' order: nil until a read's first plan lands.
@@ -102,6 +101,21 @@ type importWindow struct {
 	history    func() *importer.History // loaded once, off the main thread
 	free       *core.Signal[[]importFree]
 	freeGen    int
+
+	// listed is what the browser lists: the planned items the filter
+	// lets through, in the items' order; ids are their main files.
+	listed *core.Signal[[]importer.PlannedItem]
+	ids    []string
+	// filter is the filter bar's choices, for the window's life;
+	// filterRev counts its changes.
+	filter    *pick.Filter
+	filterRev *core.Signal[uint64]
+	// marks are the ticks, by main file's fingerprint: everything new
+	// once a read's first plan lands (marked), reset by the next read.
+	// marksRev counts their changes.
+	marks    pick.Marks
+	marked   bool
+	marksRev *core.Signal[uint64]
 
 	// hl is the highlighted tiles, by their main file; hlRev counts its
 	// changes, for what shows it to follow.
@@ -171,6 +185,10 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		items:          core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
 		planned:        core.NewSignalFunc(cx, []importer.PlannedItem(nil), func(a, b []importer.PlannedItem) bool { return len(a) == 0 && len(b) == 0 }),
 		free:           core.NewSignalFunc(cx, []importFree(nil), slices.Equal[[]importFree]),
+		listed:         core.NewSignalFunc(cx, []importer.PlannedItem(nil), func(a, b []importer.PlannedItem) bool { return len(a) == 0 && len(b) == 0 }),
+		filter:         pick.DefaultFilter(),
+		filterRev:      core.NewSignal(cx, uint64(0)),
+		marksRev:       core.NewSignal(cx, uint64(0)),
 		hlRev:          core.NewSignal(cx, uint64(0)),
 	}
 	v.imp = w
@@ -384,15 +402,126 @@ func (w *importWindow) read() {
 	}()
 }
 
-// setItems lists items, unjudged and highlighting none of them.
+// setItems takes what a read found, unjudged, unticked and listing none
+// of it until its first plan lands.
 func (w *importWindow) setItems(items []importer.Item) {
-	w.ids = make([]string, len(items))
-	for i, it := range items {
-		w.ids[i] = it.Main().Path
-	}
 	w.items.Set(items)
 	w.planned.Set(nil)
-	w.highlight(func(h *pick.Highlight[string]) { h.Clear() })
+	w.marks, w.marked = pick.Marks{}, false
+	w.marksRev.Update(func(n uint64) uint64 { return n + 1 })
+	w.relist()
+}
+
+// takePlan takes a plan of the items: a read's first ticks everything
+// new, and a later one unticks what turned out to have nothing new.
+func (w *importWindow) takePlan(planned []importer.PlannedItem) {
+	if !w.marked {
+		w.marks, w.marked = pick.DefaultMarks(planned), true
+	} else {
+		// Files the same to the byte share a fingerprint, and so a mark.
+		hasNew := make(map[importer.Fingerprint]bool, len(planned))
+		for _, it := range planned {
+			if it.HasNew() {
+				hasNew[it.Fingerprint()] = true
+			}
+		}
+		for _, it := range planned {
+			if !hasNew[it.Fingerprint()] {
+				w.marks.SetTicked(it.Fingerprint(), false)
+			}
+		}
+	}
+	w.planned.Set(planned)
+	w.marksRev.Update(func(n uint64) uint64 { return n + 1 })
+	w.relist()
+}
+
+// relist lists what the filter lets through of the planned items, and
+// keeps the highlight to it.
+func (w *importWindow) relist() {
+	listed := w.filter.List(w.planned.GetUntracked())
+	w.ids = make([]string, len(listed))
+	for i, it := range listed {
+		w.ids[i] = it.Item.Main().Path
+	}
+	w.listed.Set(listed)
+	w.highlight(func(h *pick.Highlight[string]) {
+		if len(w.ids) == 0 {
+			h.Clear()
+		} else {
+			h.Prune(w.ids)
+		}
+	})
+}
+
+// changeFilter changes the filter bar's choices and lists again. The
+// ticks stay as they are.
+func (w *importWindow) changeFilter(change func(f *pick.Filter)) {
+	w.cx.Batch(func() {
+		change(w.filter)
+		w.filterRev.Update(func(n uint64) uint64 { return n + 1 })
+		w.relist()
+	})
+}
+
+// changeMarks changes the ticks.
+func (w *importWindow) changeMarks(change func(m *pick.Marks)) {
+	change(&w.marks)
+	w.marksRev.Update(func(n uint64) uint64 { return n + 1 })
+}
+
+// isTicked reports whether it is ticked, following the ticks: never an
+// item with nothing new.
+func (w *importWindow) isTicked(it importer.PlannedItem) bool {
+	w.marksRev.Get()
+	return it.HasNew() && w.marks.IsTicked(it.Fingerprint())
+}
+
+// tickAt ticks or unticks the listed item at index, as its box does: a
+// highlighted one takes every highlighted item with it, to the opposite
+// of its own state; any other only itself. An item with nothing new has
+// no tick to change.
+func (w *importWindow) tickAt(index int) {
+	listed := w.listed.GetUntracked()
+	if index < 0 || index >= len(listed) || !listed[index].HasNew() {
+		return
+	}
+	target := listed[index]
+	next := !w.marks.IsTicked(target.Fingerprint())
+	items := []importer.PlannedItem{target}
+	if w.hl.Has(target.Item.Main().Path) {
+		items = items[:0]
+		for i, id := range w.ids {
+			if w.hl.Has(id) {
+				items = append(items, listed[i])
+			}
+		}
+	}
+	w.changeMarks(func(m *pick.Marks) { m.SetTickedItems(items, next) })
+}
+
+// tickFocused ticks or unticks from the tile the highlight last moved to,
+// as its box does.
+func (w *importWindow) tickFocused() {
+	w.tickAt(w.focused())
+}
+
+// tickAll ticks or unticks everything listed.
+func (w *importWindow) tickAll(on bool) {
+	planned := w.planned.GetUntracked()
+	w.changeMarks(func(m *pick.Marks) {
+		if on {
+			m.TickAll(planned, w.filter)
+		} else {
+			m.UntickAll(planned, w.filter)
+		}
+	})
+}
+
+// tickDay ticks or unticks what is listed of day.
+func (w *importWindow) tickDay(day importer.Day, on bool) {
+	planned := w.planned.GetUntracked()
+	w.changeMarks(func(m *pick.Marks) { m.TickDay(planned, w.filter, day, on) })
 }
 
 // highlight changes the highlight.
