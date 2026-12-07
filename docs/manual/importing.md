@@ -130,7 +130,7 @@ When it's done, the bottom bar says what was imported, its size and how long it 
 
 ![An import done: every tile ticked, each day copied and verified, and the bottom bar saying 12 photos and 1 video imported, verified and the card ejected, with Done and Show Photos](./images/importing-done.webp)
 
-- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window.
+- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window. The thumbnails you saw in the Import window come along with the photos, so the grid shows them at once.
 - **Done** closes the window.
 
 If some files couldn't be copied, the bottom bar says how many failed and that they're still on the card, and the card isn't ejected. A **Failed** chip joins the filter bar, chosen, so the browser lists just those items, each marked; turn it off to see the rest again. Click **Try Again** to copy only the files that failed. Once they're all imported, the chip goes, the card is ejected if **Eject card when done** is on, and **Show Photos** is back.

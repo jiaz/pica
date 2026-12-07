@@ -22,6 +22,7 @@ import (
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/importer"
 	"github.com/jiaz/pica/internal/pick"
+	"github.com/jiaz/pica/internal/thumbcache"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -336,7 +337,20 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		latest  importer.RunProgress
 		fresh   bool
 		pending atomic.Bool
+		ended   bool // the run returned, and carry is closed
 	)
+	// Each photo copied takes the thumbnails Pica holds for its original,
+	// a file at a time on a goroutine of its own, so the copy never waits
+	// for them and the grid of where it went needn't make them again. A
+	// carry that falls behind skips files rather than hold the copy.
+	carry := make(chan importer.RunProgress, importCarryQueue)
+	carried := make(chan struct{})
+	go func(thumbs *thumbcache.Cache) {
+		defer close(carried)
+		for p := range carry {
+			importCarryThumbs(thumbs, p.Source, p.Target)
+		}
+	}(w.src.thumbs)
 	take := func() {
 		mu.Lock()
 		evs, p, ok := events, latest, fresh
@@ -350,6 +364,12 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		mu.Lock()
 		if p.Event != importer.EventFileProgress {
 			events = append(events, p)
+		}
+		if p.Event == importer.EventFileFinished && !ended && hasThumbnail(p.File.File.Role) {
+			select {
+			case carry <- p:
+			default:
+			}
 		}
 		latest, fresh = p, true
 		mu.Unlock()
@@ -366,6 +386,13 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		opts.History = history()
 		res, err := importRun(ctx, files, opts, progress)
 		cancel()
+		// The result waits for the thumbnails being carried, so Show
+		// Photos finds them.
+		mu.Lock()
+		ended = true
+		close(carry)
+		mu.Unlock()
+		<-carried
 		close(runDone)
 		w.cx.Post(func() {
 			take()
@@ -374,6 +401,23 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 			}
 		})
 	}()
+}
+
+// importCarryQueue is how many copied photos may wait for their
+// thumbnails to be carried before more are skipped.
+const importCarryQueue = 512
+
+// importCarryThumbs gives the copy at to the thumbnails cached for its
+// original at from (a hook, so tests can make it fail or count it). A
+// failure carries nothing, and the import goes on as it would.
+var importCarryThumbs = func(thumbs *thumbcache.Cache, from, to string) {
+	thumbs.Carry(from, to)
+}
+
+// hasThumbnail says whether a file of role shows in the grid, with a
+// thumbnail: a RAW or a processed photo, not a clip or a sidecar.
+func hasThumbnail(role importer.FileRole) bool {
+	return role == importer.RoleRAW || role == importer.RoleProcessed
 }
 
 // takeRunProgress takes what an import reported since it was last taken:
