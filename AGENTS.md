@@ -67,7 +67,8 @@ they keep compiling.
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
   in the sidebar's Devices section and the stage card-detected pill: watching volumes, counting
-  tiles off the main thread, opening and ejecting a card).
+  tiles off the main thread, opening and ejecting a card; the row and the pill during and after an
+  import come from `import_follow.go`), tested headless in `devices_test.go`.
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks

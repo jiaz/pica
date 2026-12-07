@@ -329,8 +329,9 @@ only as they scroll into view.
   judged again.
 - After each read, and again whenever a destination or the layout changes, every file is judged
   off the main thread: already there when its target holds the same content, already imported
-  when its fingerprint is in the import history (a file in the app's data folder) and its target
-  doesn't hold it, and new otherwise. A file in the history counts as there when its target folder
+  when its fingerprint is in the import history and its target doesn't hold it, and new otherwise.
+  The import history is a list of the fingerprints of the files imported, in a file in the app's
+  data folder: it holds no photos, names or places, and is not a library. A file in the history counts as there when its target folder
   holds its name, or its name with a `-N` an earlier import gave it, at its size, so no target of
   it is opened. A file already imported can be copied again: its target is free, as a new file's.
   A newer judgement cancels one in flight, and while one runs the list stays as it is. With no
