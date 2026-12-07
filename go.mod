@@ -56,6 +56,7 @@ replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0
 // Temporary soft fork on jiaz/nsgo (branch pica: upstream main plus pending
 // upstream fixes); drop once merged upstream and Pica upgrades:
 //   - A macOS view that stops hearing hovers while the pointer is over it leaves
-//     (branch fix-macos-hover-leave): a nav segment that lost its hover style
-//     when selected kept its hover background after it was deselected.
+//     (branch fix-macos-hover-leave, https://github.com/nsgo-dev/nsgo/pull/3402):
+//     a nav segment that lost its hover style when selected kept its hover
+//     background after it was deselected.
 replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261207175328-10eabe19aec9
