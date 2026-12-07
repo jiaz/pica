@@ -1,0 +1,461 @@
+//go:build darwin
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/importer"
+)
+
+// importGradients are the colors of the pictures the Import window's
+// tests put on a fake card.
+var importGradients = [][2]color.RGBA{
+	{{46, 84, 128, 255}, {214, 160, 96, 255}},
+	{{52, 112, 86, 255}, {200, 196, 120, 255}},
+	{{108, 64, 120, 255}, {232, 150, 110, 255}},
+	{{150, 70, 80, 255}, {240, 200, 150, 255}},
+	{{40, 100, 120, 255}, {150, 220, 200, 255}},
+	{{90, 80, 140, 255}, {210, 170, 220, 255}},
+	{{120, 110, 60, 255}, {230, 220, 160, 255}},
+	{{60, 70, 90, 255}, {190, 200, 220, 255}},
+}
+
+// fakeCardImage builds a card image with scripts/fake-card.sh from
+// generated pictures, with args before the image's path, and returns the
+// image; the test skips where disk images can't be built.
+func fakeCardImage(t *testing.T, args ...string) string {
+	t.Helper()
+	pics := t.TempDir()
+	for i, c := range importGradients {
+		writeGradientJPEG(t, filepath.Join(pics, fmt.Sprintf("%d.jpg", i+1)), c[0], c[1])
+	}
+	img := filepath.Join(t.TempDir(), "card.dmg")
+	args = append(append([]string{"create", "-p", pics}, args...), img)
+	if out, err := exec.Command(repoFile(t, "scripts/fake-card.sh"), args...).CombinedOutput(); err != nil {
+		t.Skipf("cannot build a card image: %v\n%s", err, out)
+	}
+	return img
+}
+
+// attachFakeCard attaches img hidden from Finder and returns its mount
+// point, detached when the test ends; the test skips where it can't be.
+func attachFakeCard(t *testing.T, img string) string {
+	t.Helper()
+	script := repoFile(t, "scripts/fake-card.sh")
+	attached, err := exec.Command(script, "attach", img).Output()
+	mnt := strings.TrimSpace(string(attached))
+	if err != nil || mnt == "" {
+		t.Skipf("cannot attach a card image: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := os.Stat(mnt); err == nil {
+			_ = exec.Command(script, "detach", img).Run()
+		}
+	})
+	return mnt
+}
+
+// thumbsShown reports whether every tile image s has mounted, and at
+// least min of them, has its thumbnail.
+func thumbsShown(s *nsgotest.Surface, min int) bool {
+	thumbs := s.Query("id:import-thumb")
+	if len(thumbs) < min {
+		return false
+	}
+	for _, v := range thumbs {
+		if v.Image.Source.URI == "" && len(v.Image.Source.Data) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// dayHeader is the header of the day titled title.
+func dayHeader(t *testing.T, s *nsgotest.Surface, title string) *nsgotest.View {
+	t.Helper()
+	for _, v := range s.Query("id:import-day") {
+		for _, c := range v.Children {
+			if c.Props.TestID == "import-day-title" && c.Text == title {
+				return v
+			}
+		}
+	}
+	t.Fatalf("no day titled %q", title)
+	return nil
+}
+
+// padPNG draws a PNG frame centered on a dark canvas w by h pixels, so
+// frames of windows of other sizes make one recording.
+func padPNG(t *testing.T, frame []byte, w, h int) []byte {
+	t.Helper()
+	img, err := png.Decode(bytes.NewReader(frame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(color.RGBA{24, 24, 27, 255}), image.Point{}, draw.Src)
+	b := img.Bounds()
+	at := image.Pt((w-b.Dx())/2, (h-b.Dy())/2)
+	draw.Draw(canvas, image.Rectangle{Min: at, Max: at.Add(b.Size())}, img, b.Min, draw.Src)
+	var out bytes.Buffer
+	if err := png.Encode(&out, canvas); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// TestImportWindowOnMac opens the Import window in a real window from a
+// fake card's row: three days of photos, two of them RAW+JPEG pairs, and a
+// clip with the thumbnail its camera wrote. It sees the thumbnails show
+// and the first day's header stay pinned as its day scrolls under it. It
+// skips where this Mac can't attach disk images. With PICA_EVIDENCE_DIR
+// set it saves the ready window (import-ready.png), the source popup open
+// (import-popup.png), the read in progress (import-reading.png) and a
+// recording of it all (import.mp4).
+func TestImportWindowOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("mounts a disk image in a real window: -target macos")
+	}
+	img := fakeCardImage(t, "-c", "24", "-d", "3", "-r", "2", "-v")
+	useTempThumbs(t)
+	out := os.Getenv("PICA_EVIDENCE_DIR")
+	storage := map[string]string{"sidebar.shown": persistedJSON(t, true)}
+	if out != "" {
+		// Two folders chosen before, for the popup; they live in the
+		// home folder, so the popup says where as a person would see it.
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err := os.MkdirTemp(filepath.Join(home, "Pictures"), "Pica evidence ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(root) })
+		var folders []string
+		for _, name := range []string{"Trips", "Family"} {
+			dir := filepath.Join(root, name)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			folders = append(folders, dir)
+		}
+		storage["import.sources"] = persistedJSON(t, folders)
+
+		// Hold the read at a third, for its picture.
+		prev := importScan
+		importScan = func(ctx context.Context, root string, opts importer.ScanOptions, progress func(importer.ScanProgress)) ([]importer.Item, error) {
+			var last importer.ScanProgress
+			var mu sync.Mutex
+			items, err := prev(ctx, root, opts, func(p importer.ScanProgress) {
+				mu.Lock()
+				last = p
+				mu.Unlock()
+			})
+			progress(importer.ScanProgress{Done: last.Total / 3, Total: last.Total})
+			select {
+			case <-time.After(3 * time.Second):
+			case <-ctx.Done():
+			}
+			progress(last)
+			return items, err
+		}
+		t.Cleanup(func() { importScan = prev })
+	}
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
+	app.WaitFor("id:sidebar-places", 5*time.Second)
+	app.Advance(volumeWatchDelay)
+	mnt := attachFakeCard(t, img)
+	name := filepath.Base(mnt)
+	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
+
+	var rec *previewRecorder
+	var imp *nsgotest.Surface
+	if out != "" {
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		app.Settle()
+		main := app.CapturePNG()
+		mi, err := png.DecodeConfig(bytes.NewReader(main))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec = newPreviewRecorder(t, app)
+		rec.capture = func() []byte {
+			if imp != nil {
+				return padPNG(t, imp.CapturePNG(), mi.Width, mi.Height)
+			}
+			return app.CapturePNG()
+		}
+		rec.frame(time.Second)
+		app.Hover("id:sidebar-import:" + name)
+		rec.frame(900 * time.Millisecond)
+	}
+
+	app.Press("id:sidebar-import:" + name)
+	imp = app.Surface("title:Import")
+	if out != "" {
+		imp.WaitFor("id:import-reading-count", 5*time.Second)
+		imp.WaitUntil(5*time.Second, func() bool { return strings.Contains(imp.Find("id:import-reading-count").Text, " of ") })
+		// The bar animates to its value; the read is held for 3 s.
+		time.Sleep(600 * time.Millisecond)
+		imp.Settle()
+		writePreviewPNG(t, out, "import-reading.png", imp.CapturePNG())
+		rec.frame(1200 * time.Millisecond)
+	}
+	imp.WaitFor("id:import-day >> nth=0", 15*time.Second)
+
+	// The thumbnails show, a pair's from its JPEG and the clip's from the
+	// one its camera wrote.
+	imp.WaitUntil(15*time.Second, func() bool { return thumbsShown(imp, 10) })
+	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "24 photos, 1 video · ") {
+		t.Fatalf("bottom bar = %q, want 24 photos, 1 video · …", got)
+	}
+	if rec != nil {
+		rec.burst(6, 60*time.Millisecond)
+		rec.frame(1500 * time.Millisecond)
+		writePreviewPNG(t, out, "import-ready.png", imp.CapturePNG())
+		imp.Press("id:import-source")
+		imp.WaitFor("id:import-source-choose", 2*time.Second)
+		imp.Settle()
+		writePreviewPNG(t, out, "import-popup.png", imp.CapturePNG())
+		rec.frame(1500 * time.Millisecond)
+		imp.Key("escape")
+		imp.WaitForGone("id:import-source-choose", 2*time.Second)
+		rec.frame(400 * time.Millisecond)
+	}
+
+	// Scrolling into the first day keeps its header at the top.
+	for range 3 {
+		imp.Scroll("id:import-list", 80)
+		if rec != nil {
+			rec.frame(500 * time.Millisecond)
+		}
+	}
+	imp.WaitUntil(2*time.Second, func() bool {
+		return stickyShift(imp.Find("id:import-list"), dayHeader(t, imp, "Sat, Dec 5")) > 200
+	})
+	if rec != nil {
+		// On across the days to the end, and back.
+		for range 2 {
+			imp.Scroll("id:import-list", 100)
+			rec.frame(600 * time.Millisecond)
+		}
+		imp.Scroll("id:import-list", -2000)
+		rec.frame(800 * time.Millisecond)
+		rec.encodeMP4(filepath.Join(out, "import.mp4"))
+	}
+}
+
+// reportImportSpeed logs a measurement, and adds it to the file
+// PICA_IMPORT_PERF_OUT names, since a run on a target shows no logs of
+// tests that pass.
+func reportImportSpeed(t *testing.T, format string, args ...any) {
+	t.Helper()
+	line := fmt.Sprintf(format, args...)
+	t.Log(line)
+	if out := os.Getenv("PICA_IMPORT_PERF_OUT"); out != "" {
+		f, err := os.OpenFile(out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		fmt.Fprintf(f, "%s: %s\n", t.Name(), line)
+	}
+}
+
+// writeImportPhotos writes n small JPEGs named DSC00001.JPG on into dir,
+// dated over days days from December 1st, 2026, a minute apart.
+func writeImportPhotos(t *testing.T, dir string, n, days int) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var pics [][]byte
+	for _, c := range importGradients {
+		img := image.NewRGBA(image.Rect(0, 0, 480, 320))
+		for y := range 320 {
+			for x := range 480 {
+				f := float64(x+y) / 800
+				img.SetRGBA(x, y, color.RGBA{
+					R: uint8(float64(c[0].R)*(1-f) + float64(c[1].R)*f),
+					G: uint8(float64(c[0].G)*(1-f) + float64(c[1].G)*f),
+					B: uint8(float64(c[0].B)*(1-f) + float64(c[1].B)*f),
+					A: 255,
+				})
+			}
+		}
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
+			t.Fatal(err)
+		}
+		pics = append(pics, buf.Bytes())
+	}
+	for i := range n {
+		p := filepath.Join(dir, fmt.Sprintf("DSC%05d.JPG", i+1))
+		if err := os.WriteFile(p, pics[i%len(pics)], 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2026, 12, 1+i*days/n, 9, 0, 0, 0, time.Local).Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestImportReadingSpeedOnMac times reading a fake card of 1,000 files
+// (900 JPEGs, 100 of them with a RAW beside) from a press on its row to
+// its days in the browser, and the read alone, against 3 s per 1,000
+// files. It skips with -short.
+func TestImportReadingSpeedOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("reads a disk image in a real window: -target macos")
+	}
+	if testing.Short() {
+		t.Skip("a speed measurement")
+	}
+	img := fakeCardImage(t, "-c", "900", "-d", "9", "-r", "100", "-s", "600m")
+	useTempThumbs(t)
+	var scanMu sync.Mutex
+	var scans []time.Duration
+	var starts, ends []time.Time
+	var files int
+	prev := importScan
+	importScan = func(ctx context.Context, root string, opts importer.ScanOptions, progress func(importer.ScanProgress)) ([]importer.Item, error) {
+		start := time.Now()
+		items, err := prev(ctx, root, opts, progress)
+		scanMu.Lock()
+		starts, ends = append(starts, start), append(ends, time.Now())
+		scans = append(scans, time.Since(start))
+		files = 0
+		for _, it := range items {
+			files += len(it.Files)
+		}
+		scanMu.Unlock()
+		return items, err
+	}
+	t.Cleanup(func() { importScan = prev })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800),
+		nsgotest.Storage(map[string]string{"sidebar.shown": persistedJSON(t, true)}))
+	app.WaitFor("id:sidebar-places", 5*time.Second)
+	app.Advance(volumeWatchDelay)
+	mnt := attachFakeCard(t, img)
+	name := filepath.Base(mnt)
+	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
+
+	var listedMu sync.Mutex
+	var listed []time.Time
+	onImportListed = func(int) {
+		listedMu.Lock()
+		listed = append(listed, time.Now())
+		listedMu.Unlock()
+	}
+	t.Cleanup(func() { onImportListed = nil })
+	listedAt := func(i int) time.Time {
+		listedMu.Lock()
+		defer listedMu.Unlock()
+		return listed[i]
+	}
+
+	start := time.Now()
+	app.Press("id:sidebar-import:" + name)
+	imp := app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 30*time.Second)
+	shownAt := listedAt(0)
+	shown := shownAt.Sub(start)
+
+	// Again, from the system's cache: Include subfolders off and on.
+	imp.Press("id:import-subfolders")
+	imp.WaitFor("id:import-message", 10*time.Second)
+	againStart := time.Now()
+	imp.Press("id:import-subfolders")
+	imp.WaitFor("id:import-day >> nth=0", 30*time.Second)
+	again := listedAt(1).Sub(againStart)
+
+	scanMu.Lock()
+	defer scanMu.Unlock()
+	if files != 1000 || len(scans) != 3 {
+		t.Fatalf("read %d files in %d reads, want 1,000 in 3", files, len(scans))
+	}
+	per := func(d time.Duration) float64 { return d.Seconds() * 1000 / float64(files) }
+	ms := func(d time.Duration) time.Duration { return d.Round(time.Millisecond) }
+	reportImportSpeed(t, "reading %d files: %v from the press to the browser (%.2f s per 1,000): the window and the read's start %v, the read %v, the browser after it %v; again %v (the read %v)",
+		files, ms(shown), per(shown), ms(starts[0].Sub(start)), ms(scans[0]), ms(shownAt.Sub(ends[0])),
+		ms(again), ms(scans[2]))
+	if per(shown) > 3 {
+		t.Errorf("reading took %.2f s per 1,000 files, want at most 3", per(shown))
+	}
+}
+
+// TestImportScrollingOnMac scrolls the browser over 2,000 tiles in 20 days
+// as their thumbnails come in, and samples its frames against the
+// display's rate. It skips with -short.
+func TestImportScrollingOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("scrolls a real window: -target macos")
+	}
+	if testing.Short() {
+		t.Skip("a speed measurement")
+	}
+	dir := filepath.Join(t.TempDir(), "Trips")
+	writeImportPhotos(t, dir, 2000, 20)
+	useTempThumbs(t)
+	var vRef *viewer
+	onViewerCreated = func(v *viewer) { vRef = v }
+	t.Cleanup(func() { onViewerCreated = nil })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800),
+		nsgotest.Storage(map[string]string{"import.sources": persistedJSON(t, []string{dir})}))
+	app.WaitUntil(5*time.Second, func() bool { return vRef != nil })
+	app.Post(func() { vRef.openImport("") })
+	imp := app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 30*time.Second)
+	imp.WaitUntil(10*time.Second, func() bool { return thumbsShown(imp, 10) })
+	if got := imp.Find("id:import-holds").Text; !strings.HasPrefix(got, "2,000 photos · ") {
+		t.Fatalf("bottom bar = %q, want 2,000 photos", got)
+	}
+	var cx *core.Scope
+	app.WaitUntil(2*time.Second, func() bool {
+		if w := vRef.imp; w != nil {
+			cx = w.cx
+		}
+		return cx != nil
+	})
+
+	sampler := newFrameSampler(cx)
+	sampler.start(nil)
+	for range 2 {
+		imp.Scroll("id:import-list", 6000)
+	}
+	for range 2 {
+		imp.Scroll("id:import-list", -6000)
+	}
+	res := sampler.stop()
+	reportImportSpeed(t, "scrolling 2,000 tiles: fps=%.1f/%.0fHz frames=%d p50=%.2f p95=%.2f p99=%.2f max=%.2fms dropped=%.1f%% hitch=%.1fms/s",
+		res.EffectiveFPS, res.RefreshHz, res.Frames, res.IntervalP50Ms, res.IntervalP95Ms, res.IntervalP99Ms,
+		res.IntervalMaxMs, res.DroppedFramePct, res.HitchMsPerSec)
+	if res.EffectiveFPS < 0.9*res.RefreshHz {
+		t.Errorf("scrolled at %.1f frames a second, want the display's %.0f", res.EffectiveFPS, res.RefreshHz)
+	}
+}

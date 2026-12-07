@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Builds, attaches and detaches a disk image that looks like a camera card:
 # an exFAT volume on an MBR disk, named UNTITLED, holding DCIM/100MSDCF with
-# a few sample JPEGs. Pica's tests and evidence use it in place of a real card.
+# sample JPEGs (some of them RAW+JPEG pairs, over one or more days) and,
+# optionally, a clip in PRIVATE/M4ROOT/CLIP with its thumbnail in THMBNL.
+# Pica's tests and evidence use it in place of a real card.
 set -euo pipefail
 
 WALLPAPERS="/System/Library/Desktop Pictures"
@@ -16,14 +18,27 @@ Commands:
                              -c COUNT   sample photos in DCIM/100MSDCF (default 4)
                              -p DIR     take the photos from DIR instead of
                                         macOS's wallpapers (copied as they are)
+                             -d DAYS    spread the photos over DAYS days, one
+                                        after another from -t (default 1)
+                             -t DATE    the first day, YYYYMMDD (default 20261205)
+                             -r PAIRS   give the first PAIRS photos a RAW too
+                                        (DSC00001.ARW, a small TIFF of the same
+                                        picture): RAW+JPEG pairs (default 0)
+                             -v         add a 12 s clip, PRIVATE/M4ROOT/CLIP/
+                                        C0001.MP4 with C0001M01.XML, and its
+                                        thumbnail THMBNL/C0001T01.JPG, on the
+                                        last day (ffmpeg makes a playable clip;
+                                        without it the clip has only a length)
                              -s SIZE    image size (default 40m)
+                           A photo's day is its modification time (09:00 on,
+                           a minute apart); the pictures carry no EXIF date.
   attach IMAGE             Attach IMAGE under /Volumes without showing it in
                            Finder (-nobrowse); prints its mount point
   detach TARGET            Eject a mount point or an attached IMAGE
   -h, --help               Show this help
 
 Example:
-  ./scripts/fake-card.sh create /tmp/card.dmg
+  ./scripts/fake-card.sh create -c 12 -d 3 -r 4 -v /tmp/card.dmg
   mnt="$(./scripts/fake-card.sh attach /tmp/card.dmg)"   # /Volumes/UNTITLED
   ./scripts/fake-card.sh detach "$mnt"
 EOF
@@ -60,18 +75,57 @@ detach() {
     die "cannot detach $target"
 }
 
+# day_stamp prints touch -t's stamp for START (YYYYMMDD) plus DAY days, at
+# HOUR o'clock plus MINUTE minutes.
+day_stamp() {
+  local start="$1" day="$2" hour="$3" minute="$4"
+  date -j -v+"${day}"d -v+"${hour}"H -v+"${minute}"M -f %Y%m%d%H%M "${start}0000" +%Y%m%d%H%M
+}
+
+# make_clip writes a 12-second MP4 to OUT: a test pattern when ffmpeg is
+# installed, else a file holding only what a clip's length is read from
+# (ftyp, then moov with an mvhd of 12,000 at a timescale of 1,000).
+make_clip() {
+  local out="$1"
+  if command -v ffmpeg >/dev/null 2>&1 &&
+    ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -t 12 \
+      -pix_fmt yuv420p "$out" </dev/null; then
+    return
+  fi
+  {
+    printf '\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isom'
+    printf '\x00\x00\x00\x74moov'
+    printf '\x00\x00\x00\x6cmvhd\x00\x00\x00\x00'
+    printf '\x00\x00\x00\x00\x00\x00\x00\x00' # created, modified
+    printf '\x00\x00\x03\xe8\x00\x00\x2e\xe0'   # timescale 1000, duration 12000
+    printf '\x00\x01\x00\x00\x01\x00'             # rate 1.0, volume 1.0
+    printf '\x00%.0s' {1..10}                          # reserved
+    printf '\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+    printf '\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00'
+    printf '\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00'   # identity matrix
+    printf '\x00%.0s' {1..24}                          # pre-defined
+    printf '\x00\x00\x00\x02'                       # next track
+  } >"$out"
+}
+
 create() {
-  local name="UNTITLED" count=4 from="" size="40m"
+  local name="UNTITLED" count=4 from="" size="40m" days=1 start="20261205" pairs=0 clip=0
   local OPTIND opt
-  while getopts "n:c:p:s:" opt; do
+  while getopts "n:c:p:s:d:t:r:v" opt; do
     case "$opt" in
       n) name="$OPTARG" ;;
       c) count="$OPTARG" ;;
       p) from="$OPTARG" ;;
       s) size="$OPTARG" ;;
+      d) days="$OPTARG" ;;
+      t) start="$OPTARG" ;;
+      r) pairs="$OPTARG" ;;
+      v) clip=1 ;;
       *) usage >&2; exit 2 ;;
     esac
   done
+  [[ "$days" -ge 1 ]] || die "-d must be at least 1"
+  date -j -f %Y%m%d "$start" +%Y%m%d >/dev/null 2>&1 || die "-t must be a date, YYYYMMDD"
   shift $((OPTIND - 1))
   [[ $# -eq 1 ]] || { usage >&2; exit 2; }
   local image="$1"
@@ -99,20 +153,45 @@ create() {
   mkdir -p "$dir"
   # Photos are made on this Mac's disk and copied without extended
   # attributes (cp -X).
-  local i src ext dst
+  local i src ext dst pic day stamp raw
   for ((i = 0; i < count; i++)); do
     src="${sources[$((i % ${#sources[@]}))]}"
     if [[ -n "$from" ]]; then
       ext="$(printf '%s' "${src##*.}" | tr '[:lower:]' '[:upper:]')"
       dst="$(printf 'DSC%05d.%s' $((i + 1)) "$ext")"
       cp -X "$src" "$dir/$dst"
+      pic="$src"
     else
       dst="$(printf 'DSC%05d.JPG' $((i + 1)))"
       sips -s format jpeg -s formatOptions 80 -Z 1600 "$src" --out "$work/$dst" >/dev/null 2>&1 ||
         die "cannot convert $src"
       cp -X "$work/$dst" "$dir/$dst"
+      pic="$work/$dst"
+    fi
+    day=$((i * days / count))
+    stamp="$(day_stamp "$start" "$day" 9 "$i")"
+    touch -t "$stamp" "$dir/$dst"
+    if ((i < pairs)); then
+      raw="$(printf 'DSC%05d.ARW' $((i + 1)))"
+      sips -s format tiff -Z 640 "$pic" --out "$work/$raw" >/dev/null 2>&1 || die "cannot convert $pic"
+      cp -X "$work/$raw" "$dir/$raw"
+      touch -t "$stamp" "$dir/$raw"
     fi
   done
+  if ((clip)); then
+    local m4="$mnt/PRIVATE/M4ROOT"
+    mkdir -p "$m4/CLIP" "$m4/THMBNL"
+    make_clip "$work/C0001.MP4"
+    cp -X "$work/C0001.MP4" "$m4/CLIP/C0001.MP4"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<NonRealTimeMeta><Duration value="300"/></NonRealTimeMeta>\n' >"$m4/CLIP/C0001M01.XML"
+    if ((${#sources[@]} > 0)); then
+      sips -s format jpeg -Z 320 "${sources[0]}" --out "$work/C0001T01.JPG" >/dev/null 2>&1 ||
+        die "cannot make the clip's thumbnail"
+      cp -X "$work/C0001T01.JPG" "$m4/THMBNL/C0001T01.JPG"
+    fi
+    stamp="$(day_stamp "$start" $((days - 1)) 17 0)"
+    touch -t "$stamp" "$m4/CLIP/C0001.MP4" "$m4/CLIP/C0001M01.XML"
+  fi
   # macOS keeps extended attributes it adds itself (provenance) in
   # AppleDouble "._" files on exFAT; a camera writes none.
   find "$mnt" -name '._*' -type f -delete

@@ -1,0 +1,42 @@
+---
+title: Importing from Cards & Folders
+description: Open the Import window from a camera card or a folder, and browse its photos and videos by day.
+order: 6
+---
+
+# Importing from Cards & Folders
+
+The **Import** window shows everything on a camera card, or in a folder, by the day it was shot, so you can look through a shoot before it leaves the card.
+
+![The Import window browsing a camera card: the From section on the left and tiles grouped under day headers](./images/importing-window.webp)
+
+## Opening the Import Window
+
+- **From a card**: Click the **Import** button on the card's row under **Devices** in the Folders sidebar (it sits just before **Eject**). The window opens with that card as its source.
+- **From the menu**: Choose **File → Import…** (`⇧⌘I`). Pica picks the card that's in; with no card, it reopens the folder you last imported from, if it's still there. With neither, the window says there's nothing to import from and offers **Choose Folder…**.
+
+The Import window is a window of its own. Opening it again brings the same window to the front.
+
+## Choosing a Source
+
+The **From** section at the top of the window's sidebar holds:
+
+- **The source popup**: Every card that's in, the last five folders you chose, and **Choose Folder…** to pick another. Pica remembers your folders between runs.
+- **Include subfolders**: On by default, so every folder below the source is read, such as a card's `DCIM/100MSDCF` and its video folders. Turn it off to read only the files directly in the chosen folder.
+
+Changing either one reads the source again. While Pica reads, the window shows how many files it has gone through; switching sources or closing the window stops the read at once. Cards going in or out update the popup, and if you pull the card the window is showing, it says the card is no longer connected.
+
+## Browsing by Day
+
+Photos and videos are grouped by the day they were taken, oldest first. Each day's header shows its date and how many photos and videos it holds, and stays pinned at the top while you scroll through that day.
+
+- **Tiles** show each item's thumbnail and file name. A RAW + JPEG pair shows as one tile with a **RAW+J** badge.
+- **Videos** show a play mark and their length (or their file size when the clip doesn't record one).
+- **Tile size**: Drag the slider at the left of the bottom bar. The columns follow the window's width, and Pica remembers the size.
+- **What's there**: The bottom bar sums up the source, such as `412 photos, 6 videos · 18.3 GB`.
+
+Thumbnails load only for the rows on screen and just around them, so even a full card scrolls smoothly.
+
+## Speed
+
+Reading a card of 1,000 files takes about half a second, and the browser keeps up with a 60 Hz display while scrolling through 2,000 tiles. See [Performance targets](https://github.com/jiaz/pica/blob/main/docs/requirements.md#performance-targets) for how it's measured.

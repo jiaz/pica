@@ -294,6 +294,26 @@ only as they scroll into view.
   leaves the card's folder first, then ejects the card off the main thread. When the card is in use
   and isn't ejected, a brief notice says so; its row stays.
 - Pulling a card without ejecting it leaves its folder if it was open, and its row goes away.
+- **File › Import…** (Shift+Command+I) opens the Import window, a window of its own opened like
+  Settings; opening it again brings the same window forward. A card's row also has an Import button,
+  before Eject, that opens the window with that card as its source. From the menu, the source is the
+  card that is in, else the last folder chosen if it still exists, else nothing: the window then
+  says there is nothing to import from and offers **Choose Folder…**.
+- The window's sidebar has a **From** section: a source popup listing the cards that are in, the last
+  five folders chosen (those that still exist) and **Choose Folder…**, and an **Include subfolders**
+  switch, on by default. Both are remembered between runs (`import.sources`, `import.subfolders`);
+  changing either reads the source again.
+- Reading a source runs off the main thread and shows its progress (files read of the total). It
+  stops when the source changes or the window closes. A source that can't be read says so plainly,
+  and a card pulled while the window shows it says it is no longer connected; cards going in or out
+  update the popup.
+- The browser lists the source's photos and videos by day, oldest first, under a header per day
+  (its date and how many photos and videos it holds) that stays pinned at the top while its day
+  scrolls. A tile shows the item's thumbnail and file name, with a `RAW+J` badge for a RAW and JPEG
+  pair; a video shows a play mark and its length, or its size when it has none. Thumbnails load only
+  for rows near the screen. A tile-size slider at the left of the bottom bar (80–240 points, 128 by
+  default, remembered as `import.tileSize`) sets the tiles' size, and the columns follow the window's
+  width. The bottom bar also says what the source holds (photos, videos and their size).
 
 ### Settings
 
@@ -374,6 +394,8 @@ an M5 Pro on 2026-11-26.
 | CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
+| Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: scrolling the browser | the display's frame rate | 59.8–59.9 fps at 60 Hz over 2,000 tiles across 20 days (p95 18.5–19.1 ms, 0.4–0.7% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 
 Camera RAW photos are measured with `TestRawMasterSpeedOnRAWs` (headless, the viewer's own

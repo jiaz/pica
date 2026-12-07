@@ -90,6 +90,7 @@ On Windows and Linux, use `Ctrl` in place of `⌘` and `Alt` in place of `⌥`.
 | Action | Shortcut |
 | --- | --- |
 | Open Photo / Open Folder | `⌘O` / `⇧⌘O` |
+| Import… (the [Import window](./importing.md)) | `⇧⌘I` |
 | Copy Photo & File | `⌘C` |
 | Copy File Path | `⌥⌘C` |
 | Move to Trash | `⌘⌫` |

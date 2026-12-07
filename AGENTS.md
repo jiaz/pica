@@ -67,6 +67,17 @@ they keep compiling.
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
   in the sidebar's Devices section: watching volumes, opening and ejecting a card).
+- The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
+  or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
+  thread with `importer.Scan`, the listed items; the hook `importScan`), `import_view.go` (the
+  window: the sidebar's From section, the pane's messages, the bottom bar) and `import_browser.go`
+  (the browser: day-header and tile rows in a `core.List` with sticky headers, the tiles and their
+  thumbnails). `import_test.go` tests it headless on fake volumes; `import_darwin_test.go` has
+  `TestImportWindowOnMac` (a fake card in a real window: thumbnails and a pinned header; with
+  `PICA_EVIDENCE_DIR` it records the PR evidence), and `TestImportReadingSpeedOnMac` and `TestImportScrollingOnMac` (the
+  reading and scrolling targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their
+  measurements are appended to, since target runs don't print logs). `onImportListed`
+  (`perf_hooks.go`) reports the browser first showing rows after each read.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
@@ -155,6 +166,7 @@ go tool nsgo test -target macos                      # the same tests directly o
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
 ./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse
+./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)
 ./scripts/fake-card.sh detach card.dmg               # unmount it and detach the image
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```

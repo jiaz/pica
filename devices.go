@@ -35,12 +35,13 @@ const volumeWatchDelay = 1500 * time.Millisecond
 const ejectNoticeDuration = 4 * time.Second
 
 // deviceTrailing is the room a card's row keeps on its right for its
-// buttons: Eject, 22 points, and its inset.
-const deviceTrailing core.Points = 25
+// buttons: Import and Eject, 22 points each, 2 apart, and their inset.
+const deviceTrailing core.Points = 49
 
 // initDevices arms the volume watcher's start and its stop with the app.
 func (v *viewer) initDevices() {
 	v.volumes = core.NewSignalFunc(v.cx, []cardwatch.Volume(nil), slices.Equal[[]cardwatch.Volume])
+	v.volumesListed = core.NewSignal(v.cx, false)
 	v.ejecting = map[string]bool{}
 	v.volumeWatchTimer = v.cx.AfterFunc(volumeWatchDelay, v.startVolumeWatch)
 	v.cx.Cleanup(func() {
@@ -77,7 +78,10 @@ func (v *viewer) startVolumeWatch() {
 // show is no longer among them, the viewer leaves its folder.
 func (v *viewer) setVolumes(vols []cardwatch.Volume) {
 	prev := v.volumes.GetUntracked()
-	v.volumes.Set(vols)
+	v.cx.Batch(func() {
+		v.volumes.Set(vols)
+		v.volumesListed.Set(true)
+	})
 	dir := v.dir.GetUntracked()
 	for _, old := range prev {
 		if old.Card && !mounted(vols, old.Path) && (old.On(dir) || old.On(v.openingDir)) {
@@ -281,7 +285,10 @@ func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) 
 					AlignItems: core.AlignCenter,
 					Gap:        2,
 				},
-				Children: []core.Node{v.sidebarEjectButton(cx, item, selected)},
+				Children: []core.Node{
+					v.sidebarImportButton(cx, item),
+					v.sidebarEjectButton(cx, item, selected),
+				},
 			},
 		},
 	}
@@ -296,6 +303,46 @@ func (v *viewer) sidebarDeviceRow(cx *core.Scope, item func() cardwatch.Volume) 
 			},
 			ui.MenuSeparator{},
 			v.revealMenuItem(cx, func() string { return path }),
+		},
+	}
+}
+
+// sidebarImportButton is the Import button on a card's row: it opens the
+// Import window on the card.
+func (v *viewer) sidebarImportButton(cx *core.Scope, item func() cardwatch.Volume) core.Node {
+	colors := ui.ColorsOf(cx)
+	name := validUTF8(core.Untracked(cx, item).Name)
+	return ui.Tooltip{
+		Placement: core.PlaceRight,
+		TextFunc:  func() string { return locales.SidebarImport(cx) },
+		Trigger: base.Button{
+			TestID:    "sidebar-import:" + name,
+			LabelFunc: func() string { return locales.SidebarImportName(cx, name) },
+			NoFocus:   true,
+			OnPress:   func(core.PressEvent) { v.openImport(core.Untracked(v.cx, item).Path) },
+			Style: core.Style{
+				Width:          core.Pt(22),
+				Height:         core.Pt(22),
+				CornerRadius:   6,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Background:   colors.Accent(),
+					Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.85)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.7)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG:       icons.Download(),
+					Style:     core.Style{Width: core.Pt(13), Height: core.Pt(13)},
+					StyleFunc: func() core.Style { return core.Style{Color: colors.OnAccent()} },
+				},
+			},
 		},
 	}
 }
