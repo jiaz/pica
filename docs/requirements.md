@@ -287,6 +287,15 @@ only as they scroll into view.
 - Pica notices cards from the kernel's mount and unmount events, with no timer and no polling. It
   first lists the volumes off the main thread once the first photo shows (or 1.5 s after the window
   opens without one), so launch is unchanged.
+- When a card goes in while Pica runs, and at launch for a card already in (once the watcher
+  reports after the first photo shows), a floating glass pill centered near the top of the stage
+  names it for 8 s with its tile counts (for example `UNTITLED · 430 photos, 14 videos · Import…`,
+  with a dismiss button). Counts run off the main thread from directory listings only using the
+  same skipping, pairing and sidecar rules as the Import window (a RAW and JPEG pair counts as one
+  photo; videos are omitted when there are none; an empty card shows no pill). Clicking **Import…**
+  opens the Import window on that card. Hovering holds the pill open; it vanishes after 8 s, when
+  dismissed, when the card is pulled or ejected, or when the Import window opens. A second card
+  replaces it, no pill shows while the Import window is open, and it takes no focus or keys.
 - Clicking a card's row opens the first folder in its `DCIM` (in Finder's natural order) that holds
   photos, or `DCIM` itself when none does. The row shows selected while the open folder is on the
   card.
