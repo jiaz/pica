@@ -5,38 +5,22 @@ package cardwatch
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/jiaz/pica/internal/fakecard"
 )
 
 // fakeCard builds and attaches a card image with scripts/fake-card.sh,
-// hidden from Finder, and returns its mount point. It skips the test when
-// this Mac can't attach disk images.
+// hidden from Finder, and returns its mount point, detached when the test
+// ends. It skips the test when this Mac can't attach disk images.
 func fakeCard(t *testing.T) string {
 	t.Helper()
-	script, err := filepath.Abs("../../scripts/fake-card.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	image := filepath.Join(t.TempDir(), "card.dmg")
-	if out, err := exec.Command(script, "create", "-c", "0", image).CombinedOutput(); err != nil {
-		t.Skipf("cannot build a card image: %v\n%s", err, out)
-	}
-	out, err := exec.Command(script, "attach", image).Output()
-	mnt := strings.TrimSpace(string(out))
-	if err != nil || mnt == "" {
-		t.Skipf("cannot attach a card image: %v", err)
-	}
-	t.Cleanup(func() {
-		if _, err := os.Stat(mnt); err == nil {
-			_ = exec.Command(script, "detach", image).Run()
-		}
-	})
-	return mnt
+	fakecard.Create(t, image, "-c", "0")
+	return fakecard.Attach(t, image)
 }
 
 // TestWatchSeesACardComeAndGo attaches a card image and sees its mount, as

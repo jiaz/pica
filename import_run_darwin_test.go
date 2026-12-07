@@ -17,6 +17,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/fakecard"
 	"github.com/jiaz/pica/internal/importer"
 )
 
@@ -165,7 +166,7 @@ func TestImportFromCardOnMac(t *testing.T) {
 	}
 
 	// The card goes in.
-	mnt := attachFakeCard(t, img)
+	mnt := fakecard.Attach(t, img)
 	name := filepath.Base(mnt)
 	onCard := cardFiles(t, mnt)
 	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
