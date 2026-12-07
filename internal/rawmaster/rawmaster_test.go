@@ -466,3 +466,67 @@ func TestPrimeDoesNothingWhereTheEngineHoldsNoPhoto(t *testing.T) {
 		t.Fatal("no Holds on an engine that holds one")
 	}
 }
+
+func TestDevelopReadsAndWritesNoMaster(t *testing.T) {
+	f := newFixture(t)
+	e := f.engine()
+	// A cached master of the profile is not what Develop reads.
+	f.render(e, rawengine.Request{MaxEdge: 2560, Profile: "Adobe Standard", LensCorrection: true})
+
+	frame, err := e.Develop(context.Background(), rawengine.Request{Path: f.photo, MaxEdge: 1600, Profile: "Adobe Standard", LensCorrection: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.stores.Wait()
+	calls := f.inner.calls()
+	if len(calls) != 2 {
+		t.Fatalf("%d developments, want the master's and Develop's", len(calls))
+	}
+	if got := calls[1]; got.MaxEdge != 1600 || !got.Full || got.Profile != "Adobe Standard" || !got.LensCorrection {
+		t.Fatalf("Develop asked the engine for %+v, want 1600 pixels from the full decode as asked", got)
+	}
+	if b := frame.Image.Bounds(); max(b.Dx(), b.Dy()) != 1600 || frame.Full {
+		t.Fatalf("Develop returned %v, Full %v; want 1600 pixels, not Full", b, frame.Full)
+	}
+	if got := rendercache.New(f.dir, 0).Stats().Files; got != 1 {
+		t.Fatalf("%d masters after Develop, want the one stored before", got)
+	}
+
+	// A full-size request is Full.
+	frame, err = e.Develop(context.Background(), rawengine.Request{Path: f.photo, Full: true, LensCorrection: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !frame.Full {
+		t.Fatal("a full-size Develop is not Full")
+	}
+}
+
+func TestStoreMasterStoresOnlyWhatIsMissing(t *testing.T) {
+	f := newFixture(t)
+	e := f.engine()
+	req := rawengine.Request{Path: f.photo, MaxEdge: 1600, Profile: "Adobe Standard", LensCorrection: true}
+	if err := e.StoreMaster(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	e.stores.Wait()
+	calls := f.inner.calls()
+	if len(calls) != 1 || calls[0].MaxEdge != rendercache.MasterEdge || !calls[0].Full || calls[0].Profile != "Adobe Standard" {
+		t.Fatalf("StoreMaster developed %+v, want the profile's master once", calls)
+	}
+	if got := rendercache.New(f.dir, 0).Stats().Files; got != 1 {
+		t.Fatalf("%d masters, want 1", got)
+	}
+	// Cached now: nothing to develop.
+	if err := e.StoreMaster(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.inner.calls()); n != 1 {
+		t.Fatalf("StoreMaster developed a cached master (%d developments)", n)
+	}
+	// And a later Render reads it.
+	f.render(e, req)
+	if n := len(f.inner.calls()); n != 1 {
+		t.Fatalf("the stored master was not read (%d developments)", n)
+	}
+}

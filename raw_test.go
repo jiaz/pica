@@ -54,11 +54,6 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 	if f.blockOn != "" && filepath.Base(req.Path) != f.blockOn {
 		blk = nil
 	}
-	fw, fh := f.fullW, f.fullH
-	cam := f.camera
-	profs := append([]rawengine.ProfileOption(nil), f.profiles...)
-	lensProf := f.lensProfile
-	lensSrc := f.lensSource
 	f.mu.Unlock()
 
 	if blk != nil {
@@ -74,6 +69,18 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 	if err := ctx.Err(); err != nil {
 		return rawengine.Frame{}, err
 	}
+	return f.frameFor(req), nil
+}
+
+// frameFor is the frame f develops for req.
+func (f *fakeRawEngine) frameFor(req rawengine.Request) rawengine.Frame {
+	f.mu.Lock()
+	fw, fh := f.fullW, f.fullH
+	cam := f.camera
+	profs := append([]rawengine.ProfileOption(nil), f.profiles...)
+	lensProf := f.lensProfile
+	lensSrc := f.lensSource
+	f.mu.Unlock()
 
 	w, h := fw, fh
 	if req.MaxEdge > 0 && max(w, h) > req.MaxEdge {
@@ -113,7 +120,7 @@ func (f *fakeRawEngine) Render(ctx context.Context, req rawengine.Request) (rawe
 		LensProfile:    lensProf,
 		LensSource:     lensSrc,
 		OnGPU:          true,
-	}, nil
+	}
 }
 
 func (f *fakeRawEngine) count() int {

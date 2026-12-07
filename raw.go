@@ -233,6 +233,7 @@ func (v *viewer) closeRaw() {
 	v.cancelLensfunDownload()
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.resetBrowser(true)
 	v.endRawReady()
 	v.stopRawHold()
 	clear(v.rawFrames)
@@ -248,6 +249,7 @@ func (v *viewer) closeRaw() {
 func (v *viewer) clearRaw() {
 	v.cancelRawTimer()
 	v.cancelRawJob()
+	v.resetBrowser(true)
 	v.endRawReady()
 	v.releaseRawHold("")
 	v.rawHeroBusy.Set(false)
@@ -276,10 +278,16 @@ func (v *viewer) warmupRaw() {
 	v.raw.Warmup()
 }
 
-// rawSource returns the upgraded RAW pixel frame for path when ready.
+// rawSource returns the upgraded RAW pixel frame for path when ready: the
+// frame of the profile highlighted in the profile browser while there is one,
+// else the chosen profile's.
 func (v *viewer) rawSource(path string) (core.ImageSource, bool) {
 	v.rawSignalFor(path).Get()
-	if rr, ok := v.rawFrames[path]; ok && rr.src.Pixels != nil {
+	rr, ok := v.rawFrames[path]
+	if src, hl := v.highlightSource(path, rr); hl {
+		return src, true
+	}
+	if ok && rr.src.Pixels != nil {
 		return rr.src, true
 	}
 	return core.ImageSource{}, false
@@ -631,12 +639,17 @@ func (v *viewer) setRawProfile(profileName string) {
 	if strings.EqualFold(cur.profile, profileName) {
 		return
 	}
+	v.saveRawProfile(path, cur.camera, profileName)
+}
 
-	if cur.camera != "" {
-		v.rawCameraPref[cur.camera] = profileName
+// saveRawProfile remembers profileName for path's camera, or for path alone
+// when its camera has no name, and lets the photos it applies to follow.
+func (v *viewer) saveRawProfile(path, camera, profileName string) {
+	if camera != "" {
+		v.rawCameraPref[camera] = profileName
 		v.saveCameraProfiles()
 		for p, cam := range v.rawPathCamera {
-			if cam == cur.camera {
+			if cam == camera {
 				delete(v.rawProfileOf, p)
 			}
 		}
@@ -748,7 +761,9 @@ func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
 	if v.rawInFlightPrefetch {
 		v.cancelRawJob()
 	}
-	if !prime || v.rawPriming == path {
+	if !prime || v.rawPriming == path || (v.pb.job.kind != browseIdle && v.pb.job.path == path) {
+		// Being made ready, or developed for the profile browser, which
+		// leaves it ready.
 		r.Keep(path, d)
 		return
 	}
@@ -775,14 +790,15 @@ func (v *viewer) holdRawReady(path string, d time.Duration, prime bool) {
 			if err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("rawengine: readying %s: %v", filepath.Base(path), err)
 			}
+			v.pumpBrowser() // its thumbnails waited for it
 		})
 	}()
 }
 
 // rawReadyFor is how long a photo stays ready from now: longer under its
-// open Profile menu.
+// open Profile menu or profile browser.
 func (v *viewer) rawReadyFor() time.Duration {
-	if v.rawStyleMenuOpen != nil && v.rawStyleMenuOpen.GetUntracked() {
+	if (v.rawStyleMenuOpen != nil && v.rawStyleMenuOpen.GetUntracked()) || (v.pb.open != nil && v.pb.open.GetUntracked()) {
 		return rawReadyMenuOpen
 	}
 	return rawReadyAfterSwitch
@@ -819,10 +835,10 @@ func (v *viewer) cancelRawPrime() {
 }
 
 // syncRawReady is a reactive effect that readies the current RAW photo while
-// its Profile menu is open, so the profile picked there shows at once, and
-// keeps it ready a little longer once the menu closes.
+// its Profile menu or profile browser is open, so the profile picked there
+// shows at once, and keeps it ready a little longer once it closes.
 func (v *viewer) syncRawReady() {
-	open := v.rawStyleMenuOpen.Get()
+	open := v.rawStyleMenuOpen.Get() || v.pb.open.Get()
 	path := v.current()
 	was := v.rawMenuWasOpen
 	v.rawMenuWasOpen = open
@@ -1236,6 +1252,9 @@ func (v *viewer) maybeStartRawPrefetch(cur string, stage viewport.Size, ratio fl
 
 func (v *viewer) startRawRender(key rawJobKey, prefetch bool) {
 	v.cancelRawJob()
+	if !prefetch {
+		v.yieldBrowser(key.path)
+	}
 	gen := v.rawJobGen
 	ctx, cancel := context.WithCancel(context.Background())
 	v.rawCancel = cancel
