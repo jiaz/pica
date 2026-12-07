@@ -303,6 +303,21 @@ only as they scroll into view.
   five folders chosen (those that still exist) and **Choose Folder…**, and an **Include subfolders**
   switch, on by default. Both are remembered between runs (`import.sources`, `import.subfolders`);
   changing either reads the source again.
+- Below From, a **To** section says where an import goes. **Photos** is a popup of the last five
+  folders chosen (`import.photoDestinations`, most recent first) and **Choose Folder…**; until one is
+  chosen it is a button that asks for one, and the browser still lists the source. **Videos**, shown
+  when the source holds a video, reads **With the photos** until a folder is chosen, then that
+  folder (`import.videoDestination`); its popup can go back to With the photos. **Organize** is by
+  year and date (`2026/2026-12-06`, the default), by date (`2026-12-06`), or in one folder named in
+  a field under it (`import.layout`, `import.folderName`; a slash in the name becomes a dash);
+  photos and videos use the same layout. Under the section, the room left on the destination, read
+  off the main thread: one line per volume when photos and videos go to different ones.
+- After each read, and again whenever a destination or the layout changes, every file is judged
+  off the main thread: already imported when its fingerprint is in the import history (a file in
+  the app's data folder), already there when its target holds the same content, and new otherwise.
+  A newer judgement cancels one in flight, and while one runs the list stays as it is. With no
+  Photos folder chosen, or one that can't be read, files are judged by the history alone. Once a
+  Photos folder is chosen, each day's header says where the day lands (`→ 2026/2026-12-05`).
 - Reading a source runs off the main thread and shows its progress (files read of the total). It
   stops when the source changes or the window closes. A source that can't be read says so plainly,
   and a card pulled while the window shows it says it is no longer connected; cards going in or out

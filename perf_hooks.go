@@ -24,4 +24,6 @@ var (
 	// onImportListed reports the Import window's browser first showing
 	// rows of items, after each read.
 	onImportListed func(items int)
+	// onImportPlanned reports a plan of the Import window's items landing.
+	onImportPlanned func(items int)
 )

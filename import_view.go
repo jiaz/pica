@@ -48,8 +48,8 @@ func (v *viewer) importContent(cx *core.Scope) core.Node {
 	}
 }
 
-// sidebar says where from: the source popup and whether to read its
-// subfolders.
+// sidebar says where from (the source popup and whether to read its
+// subfolders) and where to (the To section).
 func (w *importWindow) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
@@ -66,14 +66,17 @@ func (w *importWindow) sidebar(cx *core.Scope) core.Node {
 				},
 			}
 		},
-		Children: []core.Node{
-			importSectionLabel(cx, "import-from-label", func() string { return locales.ImportFrom(cx) }),
-			importGroup(cx,
-				w.sourcePopup(cx),
-				importGroupLine(cx),
-				w.subfoldersRow(cx),
-			),
-		},
+		Children: []core.Node{core.Scroll{
+			Style: core.Style{FlexGrow: 1},
+			Children: append([]core.Node{
+				importSectionLabel(cx, "import-from-label", func() string { return locales.ImportFrom(cx) }),
+				importGroup(cx,
+					w.sourcePopup(cx),
+					importGroupLine(cx),
+					w.subfoldersRow(cx),
+				),
+			}, w.toSection(cx)...),
+		}},
 	}
 }
 
