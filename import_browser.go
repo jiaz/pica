@@ -133,6 +133,7 @@ func importRowKey(items []importer.PlannedItem, r importRow) any {
 // slider says, as many across as fit.
 func (w *importWindow) browser(cx *core.Scope) core.Node {
 	days := w.dayTicks(cx)
+	runDays := w.runDays(cx)
 	width := core.NewSignal(cx, core.Points(0))
 	cols := core.NewMemo(cx, func() int { return importColumns(width.Get(), core.Points(clampTile(w.tileSize.Get()))) })
 	type layout struct {
@@ -246,7 +247,7 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 				row := func() importRow { return rowAt(r.Index()) }
 				return core.Show{
 					When: func() bool { return row().header },
-					Then: func(cx *core.Scope) core.Node { return w.dayHeader(cx, row, days) },
+					Then: func(cx *core.Scope) core.Node { return w.dayHeader(cx, row, days, runDays) },
 					Else: func(cx *core.Scope) core.Node { return w.tileRow(cx, row) },
 				}
 			},
@@ -255,9 +256,9 @@ func (w *importWindow) browser(cx *core.Scope) core.Node {
 }
 
 // dayHeader is a day's header: its box, which ticks or unticks what is
-// listed of it, the day, what it holds and how much of it is ticked, and
-// where it goes.
-func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow, days *core.Memo[map[importer.Day]importDayTicks]) core.Node {
+// listed of it, the day, what it holds and how much of it is ticked (or
+// while an import runs, how far it got with the day), and where it goes.
+func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow, days *core.Memo[map[importer.Day]importDayTicks], runDays *core.Memo[map[importer.Day]importDayRun]) core.Node {
 	colors := ui.ColorsOf(cx)
 	lang := i18n.Language(cx)
 	ticks := func() importDayTicks { return days.Get()[row().day] }
@@ -279,7 +280,7 @@ func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow, days *cor
 				LabelFunc:     title,
 				Checked:       func() bool { return ticks().state == pick.TickAll },
 				Indeterminate: func() bool { return ticks().state == pick.TickSome },
-				Disabled:      func() bool { return ticks().tickable == 0 },
+				Disabled:      func() bool { return ticks().tickable == 0 || w.lockedTracked() },
 				OnChange: func(bool) {
 					d := core.Untracked(cx, ticks)
 					w.tickDay(core.Untracked(cx, row).day, d.state != pick.TickAll)
@@ -291,10 +292,15 @@ func (w *importWindow) dayHeader(cx *core.Scope, row func() importRow, days *cor
 				Style:       core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold},
 			},
 			core.Text{
-				TestID:      "import-day-counts",
-				ContentFunc: func() string { return importDayCountsText(cx, ticks()) },
-				Style:       core.Style{FontSize: 13},
-				StyleFunc:   func() core.Style { return core.Style{Color: colors.Muted()} },
+				TestID: "import-day-counts",
+				ContentFunc: func() string {
+					if text := w.dayRunText(cx, runDays, row().day); text != "" {
+						return text
+					}
+					return importDayCountsText(cx, ticks())
+				},
+				Style:     core.Style{FontSize: 13},
+				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Show{
@@ -344,9 +350,11 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 	}
 	item := func() importer.Item { return planned().Item }
 	// An unticked tile's picture is dim, and one with nothing new also
-	// says it is imported.
-	dim := func() bool { return !w.isTicked(planned()) }
-	imported := func() bool { return !planned().HasNew() }
+	// says it is imported; a tile in an import has the import's mark
+	// instead.
+	marked := func() bool { return w.runMark(planned()) != importMarkNone }
+	dim := func() bool { return !marked() && !w.isTicked(planned()) }
+	imported := func() bool { return !marked() && !planned().HasNew() }
 	side := func() core.Points { return core.Points(clampTile(w.tileSize.Get())) }
 	isVideo := func() bool { return item().Kind == importer.KindVideo }
 	badge := func() string {
@@ -436,7 +444,11 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 							}
 						},
 					},
-					w.tickBox(cx, planned, index),
+					core.Show{
+						When: marked,
+						Then: func(cx *core.Scope) core.Node { return w.runMarkView(cx, planned) },
+						Else: func(cx *core.Scope) core.Node { return w.tickBox(cx, planned, index) },
+					},
 					core.Show{When: imported, Then: importedBadge},
 				},
 			},

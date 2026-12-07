@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 
@@ -22,7 +22,7 @@ const importSidebarWidth core.Points = 252
 // importWindowView is the root view of the Import window.
 func (v *viewer) importWindowView(cx *core.Scope) core.Node {
 	cx.SetAppearance(core.AppearanceDark)
-	cx.OnKey("mod+w", func() { desktop.CloseWindow(cx) })
+	cx.OnKey("mod+w", func() { closeImportWindow(cx) })
 	return core.View{
 		TestID: "import-window",
 		StyleFunc: func() core.Style {
@@ -33,11 +33,19 @@ func (v *viewer) importWindowView(cx *core.Scope) core.Node {
 }
 
 // importContent is the window's sidebar beside its browser, in the window
-// or in its dialog.
+// or in its dialog. Its state is the one kept while an import runs, or a
+// new one in a scope of the viewer's own: built under the viewer, not
+// under the window rendering it.
 func (v *viewer) importContent(cx *core.Scope) core.Node {
 	start := v.importStart
 	v.importStart = ""
-	w := v.newImportWindow(cx, start)
+	w := v.imp
+	if w == nil {
+		var state *core.Scope
+		v.cx.Run(func() { state = v.cx.Child() })
+		state.Run(func() { w = v.newImportWindow(state, start) })
+	}
+	w.attach(cx)
 	return core.View{
 		Style: core.Style{FlexGrow: 1, Direction: core.Row, MinHeight: core.Pt(0)},
 		Children: []core.Node{
@@ -47,14 +55,38 @@ func (v *viewer) importContent(cx *core.Scope) core.Node {
 	}
 }
 
+// attach shows the state in cx, the window's scope or its dialog's. As
+// the window closes, the state goes with it, unless an import runs.
+func (w *importWindow) attach(cx *core.Scope) {
+	w.win = cx
+	cx.Cleanup(func() {
+		if w.win == cx {
+			w.win = nil
+		}
+		if !w.running() {
+			w.cx.Dispose()
+		}
+	})
+}
+
 // sidebar says where from (the source popup and whether to read its
-// subfolders) and where to (the To section).
+// subfolders), where to (the To section) and how (the Options section).
+// It is locked while an import runs and says how it ended.
 func (w *importWindow) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
+	sections := append([]core.Node{
+		importSectionLabel(cx, "import-from-label", func() string { return locales.ImportFrom(cx) }),
+		importGroup(cx,
+			w.sourcePopup(cx),
+			importGroupLine(cx),
+			w.subfoldersRow(cx),
+		),
+	}, w.toSection(cx)...)
+	sections = append(sections, w.optionsSection(cx)...)
 	return core.View{
 		TestID: "import-sidebar",
 		StyleFunc: func() core.Style {
-			return core.Style{
+			s := core.Style{
 				Width:       core.Pt(importSidebarWidth),
 				FlexShrink:  core.Shrink(0),
 				Padding:     core.Edges{Top: 4, Right: 12, Bottom: 12, Left: 12},
@@ -64,17 +96,20 @@ func (w *importWindow) sidebar(cx *core.Scope) core.Node {
 					Right: 1,
 				},
 			}
+			if w.lockedTracked() {
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
 		},
 		Children: []core.Node{core.Scroll{
-			Style: core.Style{FlexGrow: 1},
-			Children: append([]core.Node{
-				importSectionLabel(cx, "import-from-label", func() string { return locales.ImportFrom(cx) }),
-				importGroup(cx,
-					w.sourcePopup(cx),
-					importGroupLine(cx),
-					w.subfoldersRow(cx),
-				),
-			}, w.toSection(cx)...),
+			StyleFunc: func() core.Style {
+				s := core.Style{FlexGrow: 1}
+				if w.lockedTracked() {
+					s.Opacity = core.Alpha(0.45)
+				}
+				return s
+			},
+			Children: sections,
 		}},
 	}
 }
@@ -124,7 +159,7 @@ func importGroupLine(cx *core.Scope) core.Node {
 func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	v := w.v
-	isCard := func() bool { return w.isCardRootTracked(w.source.Get()) }
+	isCard := func() bool { vol, ok := w.sourceCard(); return ok && vol.Path == w.source.Get() }
 	face := core.View{
 		Style: core.Style{
 			Direction:  core.Row,
@@ -171,10 +206,8 @@ func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 								TestID: "import-source-place",
 								ContentFunc: func() string {
 									p := w.source.Get()
-									for _, vol := range v.volumes.Get() {
-										if vol.Card && vol.Path == p {
-											return locales.ImportCardSize(cx, volumeSize(vol.Total))
-										}
+									if vol, ok := w.sourceCard(); ok && vol.Path == p {
+										return locales.ImportCardSize(cx, volumeSize(vol.Total))
 									}
 									return importPlace(p, " › ")
 								},
@@ -192,7 +225,7 @@ func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 	return ui.Menu{
 		TestID:       "import-source",
 		Open:         w.sourceMenuOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { w.sourceMenuOpen.Set(open) },
+		OnOpenChange: func(open bool, _ base.Reason) { w.sourceMenuOpen.Set(open && !w.locked()) },
 		LabelFunc:    func() string { return locales.ImportSourceLabel(cx) },
 		Face:         face,
 		Trigger:      ui.Button{Style: core.Style{Width: core.Pct(100)}},
@@ -275,6 +308,12 @@ func importMenuNote(cx *core.Scope, text func() string) core.Node {
 
 // subfoldersRow switches reading the files below the source's own folder.
 func (w *importWindow) subfoldersRow(cx *core.Scope) core.Node {
+	return importSwitchRow(cx, "import-subfolders", func() string { return locales.ImportSubfolders(cx) }, w.subfolders.Get, w.setSubfolders, w.lockedTracked)
+}
+
+// importSwitchRow is a sidebar row of a switch: its name, and the switch
+// at the end.
+func importSwitchRow(cx *core.Scope, testID string, text func() string, checked func() bool, change func(bool), disabled func() bool) core.Node {
 	return core.View{
 		Style: core.Style{
 			Direction:      core.Row,
@@ -284,12 +323,13 @@ func (w *importWindow) subfoldersRow(cx *core.Scope) core.Node {
 			MinHeight:      core.Pt(40),
 		},
 		Children: []core.Node{
-			core.Text{ContentFunc: func() string { return locales.ImportSubfolders(cx) }, Style: core.Style{FontSize: 13}},
+			core.Text{ContentFunc: text, Style: core.Style{FontSize: 13}},
 			ui.Switch{
-				TestID:    "import-subfolders",
-				LabelFunc: func() string { return locales.ImportSubfolders(cx) },
-				Checked:   w.subfolders.Get,
-				OnChange:  w.setSubfolders,
+				TestID:    testID,
+				LabelFunc: text,
+				Checked:   checked,
+				OnChange:  change,
+				Disabled:  disabled,
 				Size:      ui.SizeSmall,
 			},
 		},
@@ -407,17 +447,20 @@ func importMessage(cx *core.Scope, testID string, text func() string) core.Node 
 	}
 }
 
-// bottomBar holds the tile size, how many tiles are highlighted, and what
-// would be imported.
+// bottomBar holds the tile size, how many tiles are highlighted, what
+// would be imported, Cancel and Import; while an import runs, its
+// progress and Stop; and once it ends, how it ended.
 func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
+	phase := func(p ...importRunPhase) func() bool {
+		return func() bool { return slices.Contains(p, w.runPhase.Get()) }
+	}
 	return core.View{
 		TestID: "import-bottom-bar",
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				Gap:         14,
 				Height:      core.Pt(56),
 				FlexShrink:  core.Shrink(0),
 				Padding:     core.Edges{Left: 18, Right: 18},
@@ -425,6 +468,24 @@ func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 				Borders:     core.Edges{Top: 1},
 			}
 		},
+		Children: []core.Node{
+			core.Show{When: phase(importIdle), Then: w.pickingBar},
+			core.Show{When: phase(importRunning, importStopping), Then: w.progressBar},
+			core.Show{When: phase(importEnded), Then: w.resultBar},
+		},
+	}
+}
+
+// importBarRow is the bottom bar's row, filling it.
+var importBarRow = core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, FlexGrow: 1, MinWidth: core.Pt(0)}
+
+// pickingBar is the bottom bar while picking: the tile size, how many
+// tiles are highlighted, what would be imported, Cancel and Import.
+func (w *importWindow) pickingBar(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	set := w.importSet(cx)
+	return core.View{
+		Style: importBarRow,
 		Children: []core.Node{
 			ui.Slider{
 				TestID:    "import-tile-size",
@@ -449,7 +510,8 @@ func (w *importWindow) bottomBar(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
-			w.importSummary(cx),
+			w.importSummary(cx, set),
+			w.importButtons(cx, set),
 		},
 	}
 }

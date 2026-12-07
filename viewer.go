@@ -278,6 +278,9 @@ type viewer struct {
 	// source it opens on, and its dialog where no window opens.
 	imp         *importWindow
 	importStart string
+	// gridOpening is the opening (opening's count) that shows its folder
+	// as a grid once listed.
+	gridOpening uint64
 	importModal *core.Signal[bool]
 }
 
@@ -413,10 +416,20 @@ func (v *viewer) openDir(dir string) {
 				mark("listed")
 				v.openedDir, v.openedSubdirs = clean, f.Subdirs
 				v.show(&f, 0)
+				if v.gridOpening == n {
+					v.gridShown.Set(true)
+				}
 			}
 			v.syncNeighbors()
 		})
 	}()
+}
+
+// openDirInGrid opens dir as openDir does, showing it as a grid once it
+// is listed.
+func (v *viewer) openDirInGrid(dir string) {
+	v.openDir(dir)
+	v.gridOpening = v.opening
 }
 
 // openPath opens path; when quiet is true (used for automatic startup folders),

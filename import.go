@@ -44,6 +44,10 @@ var importScan = importer.Scan
 // since a headless window has none.
 var quickLook = desktop.QuickLook
 
+// closeImportWindow asks the platform to close the Import window; tests
+// replace it, since a headless second window records the request and stays.
+var closeImportWindow = desktop.CloseWindow
+
 // importPhase is what the Import window's browser shows.
 type importPhase uint8
 
@@ -55,12 +59,17 @@ const (
 	importGone                        // the source's volume was unmounted
 )
 
-// importWindow is the open Import window's state. It lives with the
-// window's scope, and the viewer holds it while the window is open.
+// importWindow is the Import window's state. It lives in a scope of the
+// viewer's own, which the viewer holds while the window is open and while
+// an import runs, so closing the window during a run leaves the run going
+// and opening it again shows the run.
 type importWindow struct {
 	v   *viewer
 	cx  *core.Scope
 	src *sources // the browser's thumbnails, apart from the viewer's
+	// win is the open window's scope, for what shows in the window (a
+	// folder picker, Quick Look); nil while the window is closed.
+	win *core.Scope
 
 	folders    *core.Persisted[[]string] // import.sources: chosen folders, newest first
 	subfolders *core.Persisted[bool]     // import.subfolders
@@ -98,6 +107,7 @@ type importWindow struct {
 	planned    *core.Signal[[]importer.PlannedItem]
 	planGen    int // the plan in progress, so a late result of an earlier one is dropped
 	planCancel context.CancelFunc
+	planning   *core.Signal[bool]       // a plan is running, whose targets the next import takes
 	history    func() *importer.History // loaded once, off the main thread
 	free       *core.Signal[[]importFree]
 	freeGen    int
@@ -124,6 +134,8 @@ type importWindow struct {
 
 	gen    int // the read in progress, so a late result of an earlier one is dropped
 	cancel context.CancelFunc
+
+	importRunState
 }
 
 // openImport opens the Import window, or brings it forward. A card's root
@@ -158,8 +170,8 @@ func (v *viewer) openImport(source string) {
 	}
 }
 
-// newImportWindow builds the window's state in cx, the window's scope, and
-// starts on start or the source the window finds itself.
+// newImportWindow builds the window's state in cx, a scope of the viewer's
+// own, and starts on start or the source the window finds itself.
 func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 	w := &importWindow{
 		v:          v,
@@ -184,6 +196,7 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 		layoutMenuOpen: core.NewSignal(cx, false),
 		items:          core.NewSignalFunc(cx, []importer.Item(nil), func(a, b []importer.Item) bool { return len(a) == 0 && len(b) == 0 }),
 		planned:        core.NewSignalFunc(cx, []importer.PlannedItem(nil), func(a, b []importer.PlannedItem) bool { return len(a) == 0 && len(b) == 0 }),
+		planning:       core.NewSignal(cx, false),
 		free:           core.NewSignalFunc(cx, []importFree(nil), slices.Equal[[]importFree]),
 		listed:         core.NewSignalFunc(cx, []importer.PlannedItem(nil), func(a, b []importer.PlannedItem) bool { return len(a) == 0 && len(b) == 0 }),
 		filter:         pick.DefaultFilter(),
@@ -194,12 +207,14 @@ func (v *viewer) newImportWindow(cx *core.Scope, start string) *importWindow {
 	v.imp = w
 	cx.Cleanup(func() {
 		w.stop()
+		w.stopRun()
 		if v.imp == w {
 			v.imp = nil
 		}
 	})
 	w.checkFolders()
 	w.startTo()
+	w.startOptions()
 	if start != "" {
 		w.choose(start)
 	} else {
@@ -256,6 +271,9 @@ func (w *importWindow) checkFolders() {
 // choose makes path the source and reads it. A folder other than a card's
 // root goes first among the remembered ones.
 func (w *importWindow) choose(path string) {
+	if w.locked() {
+		return
+	}
 	path = filepath.Clean(path)
 	w.resolved = true
 	if !w.isCardRoot(path) {
@@ -290,7 +308,7 @@ func (w *importWindow) isCardRoot(path string) bool {
 // setSubfolders switches reading below the source's own folder, and reads
 // it again.
 func (w *importWindow) setSubfolders(on bool) {
-	if w.subfolders.GetUntracked() == on {
+	if w.locked() || w.subfolders.GetUntracked() == on {
 		return
 	}
 	_ = w.subfolders.Set(on)
@@ -299,7 +317,10 @@ func (w *importWindow) setSubfolders(on bool) {
 
 // pickFolder asks for any folder to read, on a card or anywhere.
 func (w *importWindow) pickFolder() {
-	w.cx.PickDirectories(core.PickDirectoriesOptions{
+	if w.win == nil || w.locked() {
+		return
+	}
+	w.win.PickDirectories(core.PickDirectoriesOptions{
 		Title: locales.ImportChooseFolderTitle(w.cx),
 	}, func(dirs []core.Directory, err error) {
 		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
@@ -309,9 +330,12 @@ func (w *importWindow) pickFolder() {
 }
 
 // followVolumes takes the volumes mounted now: the source's going away
-// stops its read and says so, and its coming back reads it again.
+// stops its read and says so, and its coming back reads it again. While
+// an import runs, or says how it ended, the browser stays as it is: the
+// run notices a card pulled out itself, and a card ejected after it is
+// gone as expected.
 func (w *importWindow) followVolumes(vols []cardwatch.Volume) {
-	if w.sourceVolume == "" {
+	if w.sourceVolume == "" || w.runPhase.GetUntracked() != importIdle {
 		return
 	}
 	switch in := mounted(vols, w.sourceVolume); {
@@ -437,10 +461,21 @@ func (w *importWindow) takePlan(planned []importer.PlannedItem) {
 	w.relist()
 }
 
-// relist lists what the filter lets through of the planned items, and
-// keeps the highlight to it.
+// relist lists what the filter lets through of the planned items, or
+// while an import runs and says how it ended, until the filter changes,
+// what was listed as it started; and keeps the highlight to it.
 func (w *importWindow) relist() {
-	listed := w.filter.List(w.planned.GetUntracked())
+	planned := w.planned.GetUntracked()
+	var listed []importer.PlannedItem
+	if w.runList != nil {
+		for _, i := range w.runList {
+			if i >= 0 && i < len(planned) {
+				listed = append(listed, planned[i])
+			}
+		}
+	} else {
+		listed = w.filter.List(planned)
+	}
 	w.ids = make([]string, len(listed))
 	for i, it := range listed {
 		w.ids[i] = it.Item.Main().Path
@@ -456,9 +491,13 @@ func (w *importWindow) relist() {
 }
 
 // changeFilter changes the filter bar's choices and lists again. The
-// ticks stay as they are.
+// ticks stay as they are. While an import runs the bar doesn't change.
 func (w *importWindow) changeFilter(change func(f *pick.Filter)) {
+	if w.running() {
+		return
+	}
 	w.cx.Batch(func() {
+		w.runList = nil
 		change(w.filter)
 		w.filterRev.Update(func(n uint64) uint64 { return n + 1 })
 		w.relist()
@@ -484,7 +523,7 @@ func (w *importWindow) isTicked(it importer.PlannedItem) bool {
 // has no tick to change.
 func (w *importWindow) tickAt(index int) {
 	listed := w.listed.GetUntracked()
-	if index < 0 || index >= len(listed) || !listed[index].CanCopy() {
+	if w.locked() || index < 0 || index >= len(listed) || !listed[index].CanCopy() {
 		return
 	}
 	target := listed[index]
@@ -509,6 +548,9 @@ func (w *importWindow) tickFocused() {
 
 // tickAll ticks or unticks everything listed.
 func (w *importWindow) tickAll(on bool) {
+	if w.locked() {
+		return
+	}
 	planned := w.planned.GetUntracked()
 	w.changeMarks(func(m *pick.Marks) {
 		if on {
@@ -521,6 +563,9 @@ func (w *importWindow) tickAll(on bool) {
 
 // tickDay ticks or unticks what is listed of day.
 func (w *importWindow) tickDay(day importer.Day, on bool) {
+	if w.locked() {
+		return
+	}
 	planned := w.planned.GetUntracked()
 	w.changeMarks(func(m *pick.Marks) { m.TickDay(planned, w.filter, day, on) })
 }
@@ -580,10 +625,10 @@ func (w *importWindow) press(index int, mods core.Modifiers) {
 // preview opens Quick Look on the listed items' main files, at the one
 // highlighted last, or the first.
 func (w *importWindow) preview() {
-	if len(w.ids) == 0 {
+	if len(w.ids) == 0 || w.win == nil {
 		return
 	}
-	quickLook(w.cx, slices.Clone(w.ids), max(w.focused(), 0))
+	quickLook(w.win, slices.Clone(w.ids), max(w.focused(), 0))
 }
 
 // stop cancels the read and the plan in progress.
@@ -593,6 +638,17 @@ func (w *importWindow) stop() {
 		w.cancel = nil
 	}
 	w.stopPlan()
+}
+
+// close closes the window, or its dialog.
+func (w *importWindow) close() {
+	if w.v.importModal.GetUntracked() {
+		w.v.importModal.Set(false)
+		return
+	}
+	if w.win != nil {
+		closeImportWindow(w.win)
+	}
 }
 
 // closeMenus closes the popup that is open, reporting whether one was.

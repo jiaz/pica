@@ -138,8 +138,10 @@ func (w *importWindow) plan() {
 	w.stopPlan()
 	items := w.items.GetUntracked()
 	if len(items) == 0 {
+		w.planning.Set(false)
 		return
 	}
+	w.planning.Set(true)
 	gen := w.planGen
 	ctx, cancel := context.WithCancel(context.Background())
 	w.planCancel = cancel
@@ -159,6 +161,7 @@ func (w *importWindow) plan() {
 			}
 			w.planCancel = nil
 			cancel()
+			w.planning.Set(false)
 			if err != nil {
 				if !errors.Is(err, context.Canceled) {
 					log.Printf("cannot plan an import: %v", err)
@@ -251,6 +254,9 @@ var startupDiskName = sync.OnceValue(func() string {
 
 // setPhotos makes path the Photos folder, first among the remembered ones.
 func (w *importWindow) setPhotos(path string) {
+	if w.locked() {
+		return
+	}
 	path = filepath.Clean(path)
 	next := append([]string{path}, slices.DeleteFunc(slices.Clone(w.photoDests.GetUntracked()), func(p string) bool { return p == path })...)
 	if len(next) > maxImportDestinations {
@@ -261,7 +267,10 @@ func (w *importWindow) setPhotos(path string) {
 
 // pickPhotos asks for a Photos folder.
 func (w *importWindow) pickPhotos() {
-	w.cx.PickDirectories(core.PickDirectoriesOptions{
+	if w.win == nil || w.locked() {
+		return
+	}
+	w.win.PickDirectories(core.PickDirectoriesOptions{
 		Title: locales.ImportChoosePhotosTitle(w.cx),
 	}, func(dirs []core.Directory, err error) {
 		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
@@ -272,13 +281,30 @@ func (w *importWindow) pickPhotos() {
 
 // pickVideos asks for a Videos folder.
 func (w *importWindow) pickVideos() {
-	w.cx.PickDirectories(core.PickDirectoriesOptions{
+	if w.win == nil || w.locked() {
+		return
+	}
+	w.win.PickDirectories(core.PickDirectoriesOptions{
 		Title: locales.ImportChooseVideosTitle(w.cx),
 	}, func(dirs []core.Directory, err error) {
 		if err == nil && len(dirs) > 0 && dirs[0].Path != "" {
-			_ = w.videoDest.Set(filepath.Clean(dirs[0].Path))
+			w.setVideos(filepath.Clean(dirs[0].Path))
 		}
 	})
+}
+
+// setVideos makes path the Videos folder; "" puts videos with the photos.
+func (w *importWindow) setVideos(path string) {
+	if !w.locked() {
+		_ = w.videoDest.Set(path)
+	}
+}
+
+// setLayout makes name how photos and videos are organized.
+func (w *importWindow) setLayout(name string) {
+	if !w.locked() {
+		_ = w.layoutName.Set(name)
+	}
 }
 
 // hasVideos reports whether the source holds a video, following its read.
@@ -343,9 +369,13 @@ func (w *importWindow) toSection(cx *core.Scope) []core.Node {
 				When: func() bool { return w.layoutName.Get() == importLayoutFolder },
 				Then: func(cx *core.Scope) core.Node {
 					return ui.Input{
-						TestID:          "import-folder-name",
-						Value:           w.folderName.Get,
-						OnChange:        func(s string) { _ = w.folderName.Set(s) },
+						TestID: "import-folder-name",
+						Value:  w.folderName.Get,
+						OnChange: func(s string) {
+							if !w.locked() {
+								_ = w.folderName.Set(s)
+							}
+						},
 						PlaceholderFunc: func() string { return locales.ImportFolderNamePlaceholder(cx) },
 						LabelFunc:       func() string { return locales.ImportFolderName(cx) },
 						Style:           core.Style{Margin: core.Edges{Top: 6}, Height: core.Pt(26), FontSize: 12.5},
@@ -464,6 +494,7 @@ func (w *importWindow) photosPopup(cx *core.Scope) core.Node {
 				TestID:    "import-photos",
 				Role:      core.RoleButton,
 				LabelFunc: func() string { return locales.ImportPhotosFolder(cx) },
+				Disabled:  w.lockedTracked,
 				OnPress:   func(core.PressEvent) { w.pickPhotos() },
 				Children:  []core.Node{importPopFace(cx, icons.FolderOpen, func() string { return locales.ImportChooseFolder(cx) }, nil, true)},
 			}
@@ -472,7 +503,7 @@ func (w *importWindow) photosPopup(cx *core.Scope) core.Node {
 			return ui.Menu{
 				TestID:       "import-photos",
 				Open:         w.photosMenuOpen.Get,
-				OnOpenChange: func(open bool, _ base.Reason) { w.photosMenuOpen.Set(open) },
+				OnOpenChange: func(open bool, _ base.Reason) { w.photosMenuOpen.Set(open && !w.locked()) },
 				LabelFunc:    func() string { return locales.ImportPhotosFolder(cx) },
 				Face: importPopFace(cx, func() *core.SVG { return w.destIcon(current()) },
 					func() string { return importDestLabel(current()) }, nil, false),
@@ -510,7 +541,7 @@ func (w *importWindow) videosPopup(cx *core.Scope) core.Node {
 	return ui.Menu{
 		TestID:       "import-videos",
 		Open:         w.videosMenuOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { w.videosMenuOpen.Set(open) },
+		OnOpenChange: func(open bool, _ base.Reason) { w.videosMenuOpen.Set(open && !w.locked()) },
 		LabelFunc:    func() string { return locales.ImportVideosFolder(cx) },
 		Face: importPopFace(cx,
 			func() *core.SVG {
@@ -533,7 +564,7 @@ func (w *importWindow) videosPopup(cx *core.Scope) core.Node {
 				TestID:   "import-videos-with-photos",
 				TextFunc: func() string { return locales.ImportWithThePhotos(cx) },
 				Checked:  func() bool { return w.videoDest.Get() == "" },
-				OnSelect: func() { _ = w.videoDest.Set("") },
+				OnSelect: func() { w.setVideos("") },
 			},
 			core.Show{When: func() bool { return w.videoDest.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 				p := w.videoDest.GetUntracked()
@@ -592,13 +623,13 @@ func (w *importWindow) layoutPopup(cx *core.Scope) core.Node {
 			TextFunc: c.text,
 			Checked:  func() bool { return current().name == c.name },
 			Trailing: importMenuNote(cx, c.note),
-			OnSelect: func() { _ = w.layoutName.Set(c.name) },
+			OnSelect: func() { w.setLayout(c.name) },
 		}
 	}
 	return ui.Menu{
 		TestID:       "import-layout",
 		Open:         w.layoutMenuOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { w.layoutMenuOpen.Set(open) },
+		OnOpenChange: func(open bool, _ base.Reason) { w.layoutMenuOpen.Set(open && !w.locked()) },
 		LabelFunc:    func() string { return locales.ImportOrganize(cx) },
 		Face:         importPopFace(cx, nil, func() string { return current().face() }, func() string { return current().note() }, false),
 		Trigger:      ui.Button{Style: core.Style{Width: core.Pct(100)}},

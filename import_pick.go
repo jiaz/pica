@@ -139,11 +139,13 @@ func (w *importWindow) filterBar(cx *core.Scope) core.Node {
 			Children: importFilterLabel(cx, on, func() string { return text(cx) }, func() int { return kinds()[opt] }, func() core.Color { return core.RGBA(0xcfe5ff, 1) }),
 		}
 	}
-	listedTickable := func() bool { return slices.ContainsFunc(w.listed.Get(), importer.PlannedItem.CanCopy) }
+	listedTickable := func() bool {
+		return !w.lockedTracked() && slices.ContainsFunc(w.listed.Get(), importer.PlannedItem.CanCopy)
+	}
 	return core.View{
 		TestID: "import-filter-bar",
 		StyleFunc: func() core.Style {
-			return core.Style{
+			s := core.Style{
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
 				Gap:         8,
@@ -153,6 +155,12 @@ func (w *importWindow) filterBar(cx *core.Scope) core.Node {
 				BorderColor: ui.Alpha(colors.Text(), 0.09),
 				Borders:     core.Edges{Bottom: 1},
 			}
+			// It is locked while an import runs.
+			if w.runningTracked() {
+				s.PointerEvents = core.PointerEventsNone
+				s.Opacity = core.Alpha(0.45)
+			}
+			return s
 		},
 		Children: []core.Node{
 			core.View{
@@ -243,7 +251,7 @@ func importLink(cx *core.Scope, testID string, text func() string, enabled func(
 func (w *importWindow) tickBox(cx *core.Scope, item func() importer.PlannedItem, index func() int) core.Node {
 	colors := ui.ColorsOf(cx)
 	ticked := func() bool { return w.isTicked(item()) }
-	off := func() bool { return !item().CanCopy() }
+	off := func() bool { return !item().CanCopy() || w.lockedTracked() }
 	return core.View{
 		TestID:    "import-tick",
 		Role:      core.RoleCheckbox,
@@ -346,20 +354,30 @@ func (w *importWindow) listing(cx *core.Scope) core.Node {
 // imported already: New is listed, and nothing is new.
 func (w *importWindow) showsNothingNew() bool {
 	w.filterRev.Get()
+	if w.runPhase.Get() != importIdle && w.runList != nil {
+		return false
+	}
 	planned := w.planned.Get()
 	return len(planned) > 0 && w.filter.IsChosen(pick.FacetStatus, pick.StatusNew) && !slices.ContainsFunc(planned, importer.PlannedItem.HasNew)
 }
 
-// importSummary is what would be imported: the files ticked and listed,
-// as photos, videos and their size.
-func (w *importWindow) importSummary(cx *core.Scope) core.Node {
-	colors := ui.ColorsOf(cx)
-	sum := core.NewMemo(cx, func() pick.Summary {
+// importSet is what would be imported, following the plan, the filter
+// and the ticks: the files ticked and listed that are not at their
+// targets already.
+func (w *importWindow) importSet(cx *core.Scope) *core.Memo[[]importer.PlannedFile] {
+	return core.NewMemoFunc(cx, func() []importer.PlannedFile {
 		planned := w.planned.Get()
 		w.filterRev.Get()
 		w.marksRev.Get()
-		return pick.Summarize(pick.ImportSet(planned, w.marks, w.filter))
-	})
+		return pick.ImportSet(planned, w.marks, w.filter)
+	}, slices.Equal[[]importer.PlannedFile])
+}
+
+// importSummary is what would be imported: the files ticked and listed,
+// as photos, videos and their size.
+func (w *importWindow) importSummary(cx *core.Scope, set *core.Memo[[]importer.PlannedFile]) core.Node {
+	colors := ui.ColorsOf(cx)
+	sum := core.NewMemo(cx, func() pick.Summary { return pick.Summarize(set.Get()) })
 	return core.Text{
 		TestID:   "import-summary",
 		MaxLines: 1,
