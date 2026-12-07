@@ -12,6 +12,7 @@ import (
 	"image"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Preserve nsgo-natives.yaml and its license files when vendoring.
@@ -138,4 +139,17 @@ type Engine interface {
 	Render(ctx context.Context, req Request) (Frame, error)
 	Evict(keepPath string)
 	Close()
+}
+
+// Keeper is an Engine that can hold a photo ready to develop again at once,
+// which a change of its profile or lens correction starts from (NativeEngine).
+type Keeper interface {
+	// Keep holds the renderer, with what it made of path, until d passes
+	// instead of letting it go once idle; an empty path or a d of 0 ends
+	// that. It returns without waiting for a render in flight.
+	Keep(path string, d time.Duration)
+	// Ready reports whether path develops again at once: its full-size
+	// decode and the renderer's work on it are in memory. It returns without
+	// waiting for a render in flight, and is false during one.
+	Ready(path string) bool
 }

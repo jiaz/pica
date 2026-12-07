@@ -358,3 +358,111 @@ func TestDefaultEnvStampsOnlyWhatTheEngineReads(t *testing.T) {
 		t.Fatalf("Env.Pica = %q, want %q", base.Pica, Version)
 	}
 }
+
+// keeper is an inner engine that can hold a photo ready: ready names the one
+// it holds, and it records what it is asked to keep.
+type keeper struct {
+	*inner
+	kmu   sync.Mutex
+	ready string
+	kept  []string
+	keeps []time.Duration
+}
+
+func (k *keeper) Keep(path string, d time.Duration) {
+	k.kmu.Lock()
+	k.kept, k.keeps = append(k.kept, path), append(k.keeps, d)
+	k.kmu.Unlock()
+}
+
+func (k *keeper) Ready(path string) bool {
+	k.kmu.Lock()
+	defer k.kmu.Unlock()
+	return path != "" && k.ready == path
+}
+
+func (f *fixture) keeperEngine() (*Engine, *keeper) {
+	k := &keeper{inner: f.inner}
+	env := f.env
+	return New(k, rendercache.New(f.dir, 0), func() rendercache.Env { return env }), k
+}
+
+func TestAReadyPhotosCachedMasterIsStillRead(t *testing.T) {
+	f := newFixture(t)
+	e, k := f.keeperEngine()
+	f.render(e, rawengine.Request{MaxEdge: 2560, LensCorrection: true})
+	k.ready = f.photo
+	// Reading a master takes about as long as developing a ready photo, and
+	// less once the GPU has idled.
+	f.render(e, rawengine.Request{MaxEdge: 2560, LensCorrection: true})
+	if n := len(f.inner.calls()); n != 1 {
+		t.Fatalf("a hit on a ready photo developed again (%d developments)", n)
+	}
+	// Another profile of it is a miss, developed and stored as any other.
+	f.render(e, rawengine.Request{MaxEdge: 2560, Profile: "Adobe Standard", LensCorrection: true})
+	if n := len(f.inner.calls()); n != 2 {
+		t.Fatalf("%d developments after another profile, want 2", n)
+	}
+	if got := rendercache.New(f.dir, 0).Stats().Files; got != 2 {
+		t.Fatalf("%d masters, want 2", got)
+	}
+}
+
+func TestPrimeReadiesAPhotoAndKeepsIt(t *testing.T) {
+	f := newFixture(t)
+	e, k := f.keeperEngine()
+	req := rawengine.Request{Path: f.photo, Profile: "Adobe Standard", LensCorrection: true}
+
+	if err := e.Prime(context.Background(), req, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.inner.calls()
+	if len(calls) != 1 {
+		t.Fatalf("Prime developed %d times, want 1", len(calls))
+	}
+	if got := calls[0]; got.MaxEdge != rendercache.MasterEdge || !got.Full || got.Profile != "Adobe Standard" || !got.LensCorrection {
+		t.Fatalf("Prime developed %+v, want the photo's master as asked", got)
+	}
+	if len(k.kept) != 1 || k.kept[0] != f.photo || k.keeps[0] != 30*time.Second {
+		t.Fatalf("kept %v for %v, want the photo for 30s", k.kept, k.keeps)
+	}
+	e.stores.Wait()
+	if got := rendercache.New(f.dir, 0).Stats().Files; got != 0 {
+		t.Fatalf("Prime stored %d masters, want none", got)
+	}
+
+	// Ready already: kept on, with nothing developed.
+	k.ready = f.photo
+	if err := e.Prime(context.Background(), req, 4*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.inner.calls()); n != 1 {
+		t.Fatalf("Prime developed a ready photo (%d developments)", n)
+	}
+	if len(k.kept) != 2 || k.keeps[1] != 4*time.Second {
+		t.Fatalf("kept for %v, want 30s then 4s", k.keeps)
+	}
+
+	e.Keep("", 0)
+	if len(k.kept) != 3 || k.kept[2] != "" {
+		t.Fatalf("Keep did not reach the engine: %v", k.kept)
+	}
+}
+
+func TestPrimeDoesNothingWhereTheEngineHoldsNoPhoto(t *testing.T) {
+	f := newFixture(t)
+	e := f.engine()
+	if err := e.Prime(context.Background(), rawengine.Request{Path: f.photo}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	e.Keep(f.photo, time.Second)
+	if n := len(f.inner.calls()); n != 0 {
+		t.Fatalf("Prime developed %d times on an engine that holds no photo", n)
+	}
+	if e.Holds() {
+		t.Fatal("Holds on an engine that holds no photo")
+	}
+	if held, _ := f.keeperEngine(); !held.Holds() {
+		t.Fatal("no Holds on an engine that holds one")
+	}
+}

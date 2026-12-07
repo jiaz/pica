@@ -150,6 +150,17 @@ type viewer struct {
 	rawHoldUntil time.Time
 	rawHoldTick  *core.Signal[uint64]
 	rawHoldStop  func() bool
+	// rawReady is the current RAW photo the engine holds ready to develop
+	// again at once (holdRawReady), until rawReadyStop's timer ends that;
+	// rawPriming is the photo being made ready. rawMenuWasOpen is the Profile
+	// menu's state when syncRawReady last ran.
+	rawReady       string
+	rawReadyGen    uint64
+	rawReadyStop   func() bool
+	rawPriming     string
+	rawPrimeGen    uint64
+	rawPrimeCancel context.CancelFunc
+	rawMenuWasOpen bool
 
 	opening uint64 // the latest open, so an older one finishing late is dropped
 
@@ -990,6 +1001,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncNeighbors)
 	v.cx.Effect(v.syncHeroPriority)
 	v.cx.Effect(v.syncRawUpgrade)
+	v.cx.Effect(v.syncRawReady)
 	v.cx.Effect(v.syncHistogram)
 	return core.View{
 		StyleFunc: func() core.Style {

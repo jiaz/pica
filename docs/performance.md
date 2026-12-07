@@ -119,7 +119,7 @@ Scenarios measured jointly for **M3 (Viewable)** and **M4 (Full Render)**:
 | `photo.jump.*` | Un-prefetched jump (`goTo` / `End`) | JPEG, ARW, CR3, RAF | `nas-cold`, `cache-cold`, `disk-warm`, `ram-hot` |
 | `photo.pair_switch.jpg_to_raw.*` | Grouped RAW+JPEG toggle (`R`, JPG → RAW) | ARW+JPG pair | `nas-cold`, `disk-warm`, `ram-hot` |
 | `photo.pair_switch.raw_to_jpg.*` | Grouped RAW+JPEG toggle (`R`, RAW → JPG) | ARW+JPG pair | `nas-cold`, `ram-hot` |
-| `photo.raw_profile_switch.*` | Switch RAW camera profile (`P` / dropdown) | ARW | `cache-cold` (GPU re-render), `disk-warm` (master hit) |
+| `photo.raw_profile_switch.*` | Pick a RAW camera profile in the **Profile** dropdown (`P`), open for 0.7 s first, which readies the photo | ARW | `cache-cold` (GPU re-render from the held decode), `disk-warm` (master hit) |
 | `photo.raw_lens_toggle.*` | Toggle RAW lens correction on/off | ARW | `cache-cold` (GPU re-render) |
 | `photo.zoom_100_refine.*` | Press `1` (100% zoom) on settled RAW → Stage 2 full demosaic | ARW | `cache-cold`, `disk-warm` |
 | `photo.grid_to_single.*` | Press `Enter` in Grid → placeholder (`viewable`) → full photo (`full`) | JPEG, ARW | `disk-warm` |

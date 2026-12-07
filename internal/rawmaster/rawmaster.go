@@ -9,6 +9,12 @@
 // its profile or zooming past the master develops again without decoding. A larger request (a deep zoom), and every request where masters
 // are unsupported, goes to the engine as before.
 //
+// A miss costs half a second because the engine opens and decodes the photo
+// and readies its renderer for it. A photo the engine holds ready (Prime, or
+// its last development while Keep holds it) skips all three: a miss on
+// another profile or lens correction of it then develops in 45–85 ms, the
+// longer once the GPU has idled for a second or two.
+//
 // Frames shrunk from a master report Full false, so the viewer treats them as
 // it treats any frame smaller than the photo: sharp at their size, refined
 // once zooming goes 1.25 times past them.
@@ -147,14 +153,7 @@ func (e *Engine) Render(ctx context.Context, req rawengine.Request) (rawengine.F
 		}
 		e.cache.Remove(key) // unreadable: develop it again
 	}
-	master, err := e.inner.Render(ctx, rawengine.Request{
-		Path:           req.Path,
-		MaxEdge:        rendercache.MasterEdge,
-		Full:           true,
-		Profile:        req.Profile,
-		LensCorrection: req.LensCorrection,
-		LensAlignment:  req.LensAlignment,
-	})
+	master, err := e.inner.Render(ctx, masterRequest(req))
 	if err != nil {
 		return master, err
 	}
@@ -167,6 +166,56 @@ func (e *Engine) Render(ctx context.Context, req rawengine.Request) (rawengine.F
 	frame.Image = fit
 	frame.Full = false
 	return frame, nil
+}
+
+// masterRequest is the development of req's photo that its master holds.
+func masterRequest(req rawengine.Request) rawengine.Request {
+	return rawengine.Request{
+		Path:           req.Path,
+		MaxEdge:        rendercache.MasterEdge,
+		Full:           true,
+		Profile:        req.Profile,
+		LensCorrection: req.LensCorrection,
+		LensAlignment:  req.LensAlignment,
+	}
+}
+
+// keeper returns the inner engine when it can hold a photo ready to develop
+// its master again at once.
+func (e *Engine) keeper() rawengine.Keeper {
+	if k, ok := e.inner.(rawengine.Keeper); ok && e.Masters() {
+		return k
+	}
+	return nil
+}
+
+// Holds reports whether e can hold a photo ready (Prime, Keep).
+func (e *Engine) Holds() bool { return e.keeper() != nil }
+
+// Keep holds path ready, once it is, until d passes; an empty path or a d of
+// 0 ends that. It does nothing where the inner engine cannot hold a photo.
+func (e *Engine) Keep(path string, d time.Duration) {
+	if k := e.keeper(); k != nil {
+		k.Keep(path, d)
+	}
+}
+
+// Prime makes req's photo ready and holds it so until keep passes, for a
+// change of its profile or lens correction that may follow: unless it is
+// ready already, the inner engine opens and decodes it and develops its
+// master once, about half a second, and the frame is dropped. It does
+// nothing where the inner engine cannot hold a photo.
+func (e *Engine) Prime(ctx context.Context, req rawengine.Request, keep time.Duration) error {
+	k := e.keeper()
+	if k == nil {
+		return nil
+	}
+	k.Keep(req.Path, keep)
+	if k.Ready(req.Path) {
+		return ctx.Err()
+	}
+	_, err := e.inner.Render(ctx, masterRequest(req))
+	return err
 }
 
 // store encodes and writes master in the background.

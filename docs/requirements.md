@@ -77,9 +77,20 @@ color management for free.
      full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
      Adjustment** section provides a **Profile** dropdown (also `P` and `Photo > RAW Profile`)
      grouping them by source (`Built-in`, `Adobe Raw`, `Camera Matching`, `Custom`); each profile
-     has its own master, developed from the decode the engine keeps for the current photo; the
-     selected profile is remembered per camera model across runs and used by directional
-     prefetching. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
+     has its own master; the selected profile is remembered per camera model across runs and used
+     by directional prefetching. **A change of profile or lens correction shows in under 100 ms**
+     (measured: 70–85 ms for a profile not developed before, 60–65 ms from a cached master, against
+     the 520–550 ms of opening and decoding the RAW again), because the engine holds the current
+     photo ready: its full-resolution decode and the GPU renderer's work on it stay in memory
+     (Pica then uses about 2.5 GB with a 33-megapixel photo, 1.3 GB more than once it lets the
+     renderer go) from the moment the **Profile** dropdown opens or the
+     pointer comes over it, where the photo is opened and decoded if the engine no longer has it
+     (about half a second, while the menu is read), until 4 s after the last change or the menu's
+     closing, and for at most 30 s under an open menu. Neighbours wait that long before following
+     a change, since developing one would take the engine from the current photo. A first change
+     from `Photo > RAW Profile` or the lens correction switch has no such warning: it takes
+     60–65 ms from a cached master and 220–550 ms otherwise, and the ones after it are as fast as
+     the dropdown's. Pica keeps recent fitted RAW frames in a bounded 192 MiB LRU and quietly
      prefetches the next 1–2 RAWs in the user's travel direction (from their masters, or developing
      them; promoting an in-flight prefetch if the user steps onto it) so stepping forward and back
      is often instant.

@@ -21,9 +21,10 @@ import (
 // it: the photo's pyramid, its stages before color, and on the GPU the photo
 // and its samples, about 1.9 GB for a 33-megapixel photo developed in full.
 // While it has them, rendering the photo again with another profile or lens
-// setting takes about 35 ms instead of 350 ms. Once the engine is idle they are
+// setting takes 30–65 ms instead of about 200 ms. Once the engine is idle they are
 // given back, with the large blocks libpica_raw kept for reuse (from 0.2.3),
-// and the photo's decode stays until Evict.
+// and the photo's decode stays until Evict. Keep holds them longer for a
+// photo whose profile is being chosen.
 var rendererIdle = time.Second
 
 const (
@@ -206,6 +207,14 @@ type NativeEngine struct {
 	renders uint64
 	idle    *time.Timer
 
+	// km guards what Keep and Ready read without waiting for a render: the
+	// photo whose renderer is held past rendererIdle and until when, and the
+	// photo that develops again at once.
+	km        sync.Mutex
+	keepPath  string
+	keepUntil time.Time
+	readyPath string
+
 	activePath           string
 	activePhoto          uintptr
 	activeCamera         string
@@ -315,6 +324,7 @@ func (e *NativeEngine) clearActiveLocked(f *ffiFuncs) {
 	if f == nil {
 		return
 	}
+	e.setReady("")
 	if e.activeHalf != 0 {
 		f.imageFree(e.activeHalf)
 		e.activeHalf = 0
@@ -347,6 +357,7 @@ func (e *NativeEngine) releaseRendererLocked() {
 	if e.renderer == 0 {
 		return
 	}
+	e.setReady("")
 	if f, err := loadNativeLib(); err == nil && f != nil {
 		f.rendererFree(e.renderer)
 	}
@@ -354,22 +365,89 @@ func (e *NativeEngine) releaseRendererLocked() {
 }
 
 // releaseRendererLater frees the renderer once rendererIdle passes without
-// another render. e.mu is held.
+// another render, or once the photo it holds is no longer kept (Keep) when
+// that is later. e.mu is held.
 func (e *NativeEngine) releaseRendererLater() {
 	if e.renderer == 0 {
 		return
 	}
+	e.releaseRendererAfter(max(rendererIdle, e.keptFor()))
+}
+
+// releaseRendererAfter frees the renderer in d unless a render starts before
+// then, waiting on while its photo is kept. e.mu is held.
+func (e *NativeEngine) releaseRendererAfter(d time.Duration) {
 	if e.idle != nil {
 		e.idle.Stop()
 	}
 	n := e.renders
-	e.idle = time.AfterFunc(rendererIdle, func() {
+	e.idle = time.AfterFunc(d, func() {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if e.renders == n {
-			e.releaseRendererLocked()
+		if e.renders != n || e.closed {
+			return
 		}
+		if left := e.keptFor(); left > 0 {
+			e.releaseRendererAfter(left) // Keep moved the time meanwhile
+			return
+		}
+		e.releaseRendererLocked()
 	})
+}
+
+// keptFor is how much longer the photo the renderer holds is kept: 0 when it
+// is not. e.mu is held.
+func (e *NativeEngine) keptFor() time.Duration {
+	e.km.Lock()
+	defer e.km.Unlock()
+	if e.keepPath == "" || e.keepPath != e.activePath {
+		return 0
+	}
+	return max(0, time.Until(e.keepUntil))
+}
+
+func (e *NativeEngine) setReady(path string) {
+	e.km.Lock()
+	e.readyPath = path
+	e.km.Unlock()
+}
+
+// Keep holds the renderer, with what it made of path, until d passes instead
+// of letting it go once idle (rendererIdle): about 1.9 GB for a 33-megapixel
+// photo, which a change of the photo's profile or lens correction then
+// develops from in 30–65 ms. An empty path or a d of 0 ends that, as does
+// keeping another photo or evicting this one. It returns at once: the
+// renderer's release follows the new time when the render in flight ends.
+func (e *NativeEngine) Keep(path string, d time.Duration) {
+	if e == nil {
+		return
+	}
+	e.km.Lock()
+	if path == "" || d <= 0 {
+		e.keepPath, e.keepUntil = "", time.Time{}
+	} else {
+		e.keepPath, e.keepUntil = path, time.Now().Add(d)
+	}
+	e.km.Unlock()
+	go func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if !e.closed {
+			e.releaseRendererLater()
+		}
+	}()
+}
+
+// Ready reports whether path develops again at once: its full-size decode
+// and the renderer's work on it are in memory. It returns without waiting
+// for a render in flight, and is false during one.
+func (e *NativeEngine) Ready(path string) bool {
+	if e == nil || path == "" {
+		return false
+	}
+	e.km.Lock()
+	defer e.km.Unlock()
+	return e.readyPath == path
 }
 
 // Evict releases any cached open photo and decoded sensor buffers whose path
@@ -436,6 +514,7 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 	defer e.mu.Unlock()
 	e.renders++
 	defer e.releaseRendererLater()
+	e.setReady("")
 
 	if err := ctx.Err(); err != nil {
 		return Frame{}, err
@@ -628,6 +707,9 @@ func (e *NativeEngine) Render(ctx context.Context, req Request) (Frame, error) {
 	if fullW > 0 && fullH > 0 {
 		e.activeFullW = fullW
 		e.activeFullH = fullH
+	}
+	if needFull {
+		e.setReady(req.Path)
 	}
 
 	return Frame{
