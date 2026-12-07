@@ -84,6 +84,13 @@ func Desktop() *core.SVG {
 
 var cacheDesktop lazyIcon
 
+// Download returns a Pierre-matched 16px arrow down to a line (1.25px stroke) icon: import.
+func Download() *core.SVG {
+	return cacheDownload.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M8 2.4V10.4M4.6 7.1L8 10.5L11.4 7.1M3 13.4H13\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+}
+
+var cacheDownload lazyIcon
+
 // Eject returns a Pierre-matched 16px eject (1.25px stroke) icon: a
 // triangle over a bar, as Finder's sidebar shows beside a removable disk.
 func Eject() *core.SVG {
@@ -105,6 +112,13 @@ func ExternalLink() *core.SVG {
 }
 
 var cacheExternalLink lazyIcon
+
+// Film returns a Pierre-matched 16px film strip (1.25px stroke) icon: a clip with no thumbnail.
+func Film() *core.SVG {
+	return cacheFilm.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><rect x=\"2.125\" y=\"2.125\" width=\"11.75\" height=\"11.75\" rx=\"2\" stroke=\"currentColor\" stroke-width=\"1.25\"/><path d=\"M5 2.4V13.6M11 2.4V13.6M2.4 8H5M11 8H13.6M2.4 5.2H5M11 5.2H13.6M2.4 10.8H5M11 10.8H13.6\" stroke=\"currentColor\" stroke-width=\"1.15\"/></svg>")
+}
+
+var cacheFilm lazyIcon
 
 // Folder returns the Pierre v2 Beta IconFolder (outline-16px) icon.
 func Folder() *core.SVG {
@@ -274,6 +288,13 @@ func Pin() *core.SVG {
 
 var cachePin lazyIcon
 
+// Play returns a Pierre-matched 16px filled play triangle icon: a clip's mark.
+func Play() *core.SVG {
+	return cachePlay.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M4.5 2.9C4.5 2.32 5.13 1.96 5.63 2.26L13.13 7.36C13.6 7.67 13.6 8.33 13.13 8.64L5.63 13.74C5.13 14.04 4.5 13.68 4.5 13.1V2.9Z\" fill=\"currentColor\"/></svg>")
+}
+
+var cachePlay lazyIcon
+
 // Plus returns the Pierre v2 Beta IconPlus (outline-16px) icon.
 func Plus() *core.SVG {
 	return cachePlus.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M7.375 13V8.625H3C2.65482 8.625 2.375 8.34518 2.375 8C2.375 7.65482 2.65482 7.375 3 7.375H7.375V3C7.375 2.65482 7.65482 2.375 8 2.375C8.34518 2.375 8.625 2.65482 8.625 3V7.375H13C13.3452 7.375 13.625 7.65482 13.625 8C13.625 8.34518 13.3452 8.625 13 8.625H8.625V13C8.625 13.3452 8.34518 13.625 8 13.625C7.65482 13.625 7.375 13.3452 7.375 13Z\" fill=\"currentColor\"/></svg>")
@@ -309,6 +330,14 @@ func ScrollText() *core.SVG {
 }
 
 var cacheScrollText lazyIcon
+
+// Server returns a Pierre-matched 16px server (1.25px stroke) icon: two
+// stacked units with a light each, for a folder on a network share.
+func Server() *core.SVG {
+	return cacheServer.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M3.38 2.13H12.63C13.32 2.13 13.88 2.68 13.88 3.38V5.88C13.88 6.57 13.32 7.13 12.63 7.13H3.38C2.68 7.13 2.13 6.57 2.13 5.88V3.38C2.13 2.68 2.68 2.13 3.38 2.13Z\" stroke=\"currentColor\" stroke-width=\"1.25\"/><path d=\"M3.38 8.88H12.63C13.32 8.88 13.88 9.43 13.88 10.13V12.63C13.88 13.32 13.32 13.88 12.63 13.88H3.38C2.68 13.88 2.13 13.32 2.13 12.63V10.13C2.13 9.43 2.68 8.88 3.38 8.88Z\" stroke=\"currentColor\" stroke-width=\"1.25\"/><path d=\"M4.75 4.63H4.76M4.75 11.38H4.76\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheServer lazyIcon
 
 // Settings returns the Pierre v2 Beta IconGear (outline-16px) icon.
 func Settings() *core.SVG {

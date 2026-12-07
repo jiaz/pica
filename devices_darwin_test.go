@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,5 +163,89 @@ func TestCardDevicesOnMac(t *testing.T) {
 		rec.burst(10, 40*time.Millisecond)
 		rec.frame(1500 * time.Millisecond)
 		rec.encodeMP4(filepath.Join(out, "devices.mp4"))
+	}
+}
+
+// TestCardPillOnMac attaches a fake card image (12 photos including 3 RAW+JPEG
+// pairs and 1 video clip) while a photo shows with the sidebar closed, verifies
+// the floating stage pill appears with the paired tile count ("· 12 photos, 1 video"),
+// clicks Import…, verifies the pill vanishes, and verifies the Import window
+// opens on that card. Skips where disk images cannot be built or attached.
+// With PICA_EVIDENCE_DIR set it writes card-pill-before.png, card-pill-after.png,
+// card-pill-import.png, and card-pill.mp4.
+func TestCardPillOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("mounts a disk image in a real window: -target macos")
+	}
+	img := fakeCardImage(t, "-c", "12", "-d", "2", "-r", "3", "-v")
+	useTempThumbs(t)
+
+	local := filepath.Join(t.TempDir(), "Photos", "2026-12-05", "IMG_0001.JPG")
+	writeGradientJPEG(t, local, color.RGBA{44, 82, 124, 255}, color.RGBA{204, 174, 128, 255})
+	writeGradientJPEG(t, filepath.Join(filepath.Dir(local), "IMG_0002.JPG"), color.RGBA{56, 102, 86, 255}, color.RGBA{214, 198, 138, 255})
+
+	launchPath = local
+	t.Cleanup(func() { launchPath = "" })
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800),
+		nsgotest.Storage(map[string]string{"sidebar.shown": persistedJSON(t, false)}))
+	shown(t, app, "IMG_0001.JPG")
+
+	out := os.Getenv("PICA_EVIDENCE_DIR")
+	var rec *previewRecorder
+	var imp *nsgotest.Surface
+	if out != "" {
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		app.Settle()
+		before := app.CapturePNG()
+		writePreviewPNG(t, out, "card-pill-before.png", before)
+		mi, err := png.DecodeConfig(bytes.NewReader(before))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec = newPreviewRecorder(t, app)
+		rec.capture = func() []byte {
+			if imp != nil {
+				return padPNG(t, imp.CapturePNG(), mi.Width, mi.Height)
+			}
+			return app.CapturePNG()
+		}
+		rec.frame(900 * time.Millisecond)
+	}
+
+	mnt := attachFakeCard(t, img)
+	name := filepath.Base(mnt)
+	app.WaitFor("id:card-pill", 10*time.Second)
+	if got := app.Find("id:card-pill-name").Text; got != name {
+		t.Fatalf("pill name = %q, want %q", got, name)
+	}
+	if got := app.Find("id:card-pill-counts").Text; got != "· 12 photos, 1 video" {
+		t.Fatalf("pill counts = %q, want %q", got, "· 12 photos, 1 video")
+	}
+	if rec != nil {
+		rec.burst(8, 40*time.Millisecond)
+		rec.frame(1400 * time.Millisecond)
+		writePreviewPNG(t, out, "card-pill-after.png", app.CapturePNG())
+		app.Hover("id:card-pill-import")
+		rec.frame(800 * time.Millisecond)
+	}
+
+	app.Press("id:card-pill-import")
+	app.WaitForGone("id:card-pill", 5*time.Second)
+	imp = app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 15*time.Second)
+	imp.WaitUntil(15*time.Second, func() bool { return thumbsShown(imp, 6) })
+	if got := imp.Find("id:import-source-name").Text; got != name {
+		t.Fatalf("import source = %q, want %q", got, name)
+	}
+	imp.WaitUntil(5*time.Second, func() bool {
+		return imp.Exists("id:import-summary") && strings.HasPrefix(imp.Find("id:import-summary").Text, "12 photos, 1 video · ")
+	})
+	if rec != nil {
+		rec.burst(6, 60*time.Millisecond)
+		rec.frame(1600 * time.Millisecond)
+		writePreviewPNG(t, out, "card-pill-import.png", imp.CapturePNG())
+		rec.encodeMP4(filepath.Join(out, "card-pill.mp4"))
 	}
 }

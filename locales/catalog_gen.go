@@ -71,11 +71,52 @@ var Parameters = map[string][]string{
 	"InfoEV":                         {"ev"},
 	"SidebarParentName":              {"name"},
 	"SidebarEjectName":               {"name"},
+	"SidebarImportName":              {"name"},
+	"CardPillCounts":                 {"counts"},
+	"CardPillLabel":                  {"name", "counts"},
 	"SettingsCacheSummary":           {"size", "count"},
 	"SettingsCacheSizeMB":            {"mb"},
 	"SettingsCacheSizeGB":            {"gb"},
 	"SettingsLensfunInstalled":       {"lenses", "date"},
 	"ReleaseNotesVersion":            {"version"},
+	"ImportCardSize":                 {"size"},
+	"ImportReading":                  {"name"},
+	"ImportReadingCount":             {"done", "total"},
+	"ImportCannotRead":               {"name"},
+	"ImportGone":                     {"name"},
+	"ImportNothing":                  {"name"},
+	"ImportPhotos":                   {"count"},
+	"ImportVideos":                   {"count"},
+	"ImportCountsBoth":               {"photos", "videos"},
+	"ImportSummarySize":              {"size"},
+	"ImportHighlighted":              {"count"},
+	"ImportFreeOn":                   {"size", "volume"},
+	"ImportFree":                     {"size"},
+	"ImportTickLabel":                {"name"},
+	"ImportSomePhotos":               {"ticked", "count"},
+	"ImportSomeVideos":               {"ticked", "count"},
+	"ImportStart":                    {"count"},
+	"ImportRunCount":                 {"done", "total", "doneSize", "totalSize"},
+	"ImportRate":                     {"size"},
+	"ImportRateLeft":                 {"rate", "left"},
+	"ImportLeftMinutes":              {"count"},
+	"ImportLeftHours":                {"count"},
+	"ImportDayCopying":               {"name", "pos", "total"},
+	"ImportDayCopied":                {"counts"},
+	"ImportDayVerified":              {"counts"},
+	"ImportDaySomeCopied":            {"counts", "done", "total"},
+	"ImportDayFailed":                {"counts", "failed"},
+	"ImportCountsAnd":                {"photos", "videos"},
+	"ImportResultImported":           {"what"},
+	"ImportResultSize":               {"size", "time_"},
+	"ImportResultSome":               {"done", "total"},
+	"ImportResultGone":               {"name"},
+	"ImportResultFull":               {"name"},
+	"ImportResultFailedOnCard":       {"count"},
+	"ImportResultFailedIn":           {"count", "name"},
+	"ImportSeconds":                  {"s_"},
+	"ImportMinutes":                  {"m", "s_"},
+	"ImportHours":                    {"h", "m"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -109,11 +150,52 @@ type Translation struct {
 	InfoEV                         func(ev string) string
 	SidebarParentName              func(name string) string
 	SidebarEjectName               func(name string) string
+	SidebarImportName              func(name string) string
+	CardPillCounts                 func(counts string) string
+	CardPillLabel                  func(name string, counts string) string
 	SettingsCacheSummary           func(size string, count int) string
 	SettingsCacheSizeMB            func(mb string) string
 	SettingsCacheSizeGB            func(gb string) string
 	SettingsLensfunInstalled       func(lenses int, date string) string
 	ReleaseNotesVersion            func(version string) string
+	ImportCardSize                 func(size string) string
+	ImportReading                  func(name string) string
+	ImportReadingCount             func(done string, total string) string
+	ImportCannotRead               func(name string) string
+	ImportGone                     func(name string) string
+	ImportNothing                  func(name string) string
+	ImportPhotos                   func(count int) string
+	ImportVideos                   func(count int) string
+	ImportCountsBoth               func(photos string, videos string) string
+	ImportSummarySize              func(size string) string
+	ImportHighlighted              func(count int) string
+	ImportFreeOn                   func(size string, volume string) string
+	ImportFree                     func(size string) string
+	ImportTickLabel                func(name string) string
+	ImportSomePhotos               func(ticked string, count int) string
+	ImportSomeVideos               func(ticked string, count int) string
+	ImportStart                    func(count int) string
+	ImportRunCount                 func(done string, total string, doneSize string, totalSize string) string
+	ImportRate                     func(size string) string
+	ImportRateLeft                 func(rate string, left string) string
+	ImportLeftMinutes              func(count string) string
+	ImportLeftHours                func(count int) string
+	ImportDayCopying               func(name string, pos string, total string) string
+	ImportDayCopied                func(counts string) string
+	ImportDayVerified              func(counts string) string
+	ImportDaySomeCopied            func(counts string, done string, total string) string
+	ImportDayFailed                func(counts string, failed string) string
+	ImportCountsAnd                func(photos string, videos string) string
+	ImportResultImported           func(what string) string
+	ImportResultSize               func(size string, time_ string) string
+	ImportResultSome               func(done string, total string) string
+	ImportResultGone               func(name string) string
+	ImportResultFull               func(name string) string
+	ImportResultFailedOnCard       func(count string) string
+	ImportResultFailedIn           func(count string, name string) string
+	ImportSeconds                  func(s_ string) string
+	ImportMinutes                  func(m string, s_ string) string
+	ImportHours                    func(h string, m string) string
 }
 
 var supplied = map[string]Translation{}
@@ -131,6 +213,7 @@ const (
 	textMenuFile
 	textMenuOpen
 	textMenuOpenFolder
+	textMenuImport
 	textMenuEdit
 	textMenuView
 	textMenuActualSize
@@ -254,6 +337,8 @@ const (
 	textSidebarParent
 	textSidebarDevices
 	textSidebarEject
+	textSidebarImport
+	textCardPillDismiss
 	textSidebarPlaces
 	textSidebarNavigation
 	textSidebarSiblings
@@ -304,6 +389,61 @@ const (
 	textReleaseNotesAll
 	textReleaseNotesOpenWeb
 	textReleaseNotesClose
+	textImportTitle
+	textImportFrom
+	textImportNoSource
+	textImportSourceLabel
+	textImportCardNote
+	textImportChooseFolder
+	textImportChooseFolderTitle
+	textImportSubfolders
+	textImportEmptyTitle
+	textImportEmptyHint
+	textImportTileSize
+	textImportPairBadge
+	textImportTo
+	textImportPhotosFolder
+	textImportVideosFolder
+	textImportOrganize
+	textImportChoosePhotosTitle
+	textImportChooseVideosTitle
+	textImportWithThePhotos
+	textImportLayoutYearDate
+	textImportLayoutDate
+	textImportLayoutFolder
+	textImportFolderName
+	textImportFolderNamePlaceholder
+	textImportNew
+	textImportAll
+	textImportRAW
+	textImportJPEG
+	textImportVideo
+	textImportTickAll
+	textImportUntickAll
+	textImportAlreadyImported
+	textImportNothingNew
+	textImportNothingListed
+	textImportShowAll
+	textImportNothingToImport
+	textImportOptions
+	textImportVerify
+	textImportEject
+	textImportCancel
+	textImportStartNothing
+	textImportStop
+	textImportStopping
+	textImportKeepAwake
+	textImportLeftSoon
+	textImportMarkWaiting
+	textImportMarkCopying
+	textImportMarkDone
+	textImportMarkFailed
+	textImportResultVerified
+	textImportResultEjected
+	textImportResultStopped
+	textImportResultFailedRun
+	textImportDone
+	textImportShowPhotos
 	numTexts
 )
 
@@ -321,6 +461,7 @@ var keyOfText = [numTexts]string{
 	"menuFile",
 	"menuOpen",
 	"menuOpenFolder",
+	"menuImport",
 	"menuEdit",
 	"menuView",
 	"menuActualSize",
@@ -444,6 +585,8 @@ var keyOfText = [numTexts]string{
 	"sidebarParent",
 	"sidebarDevices",
 	"sidebarEject",
+	"sidebarImport",
+	"cardPillDismiss",
 	"sidebarPlaces",
 	"sidebarNavigation",
 	"sidebarSiblings",
@@ -494,23 +637,82 @@ var keyOfText = [numTexts]string{
 	"releaseNotesAll",
 	"releaseNotesOpenWeb",
 	"releaseNotesClose",
+	"importTitle",
+	"importFrom",
+	"importNoSource",
+	"importSourceLabel",
+	"importCardNote",
+	"importChooseFolder",
+	"importChooseFolderTitle",
+	"importSubfolders",
+	"importEmptyTitle",
+	"importEmptyHint",
+	"importTileSize",
+	"importPairBadge",
+	"importTo",
+	"importPhotosFolder",
+	"importVideosFolder",
+	"importOrganize",
+	"importChoosePhotosTitle",
+	"importChooseVideosTitle",
+	"importWithThePhotos",
+	"importLayoutYearDate",
+	"importLayoutDate",
+	"importLayoutFolder",
+	"importFolderName",
+	"importFolderNamePlaceholder",
+	"importNew",
+	"importAll",
+	"importRAW",
+	"importJPEG",
+	"importVideo",
+	"importTickAll",
+	"importUntickAll",
+	"importAlreadyImported",
+	"importNothingNew",
+	"importNothingListed",
+	"importShowAll",
+	"importNothingToImport",
+	"importOptions",
+	"importVerify",
+	"importEject",
+	"importCancel",
+	"importStartNothing",
+	"importStop",
+	"importStopping",
+	"importKeepAwake",
+	"importLeftSoon",
+	"importMarkWaiting",
+	"importMarkCopying",
+	"importMarkDone",
+	"importMarkFailed",
+	"importResultVerified",
+	"importResultEjected",
+	"importResultStopped",
+	"importResultFailedRun",
+	"importDone",
+	"importShowPhotos",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDone",
+var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow Photos",
 	[]uint16{
-		4, 12, 30, 7, 14, 14, 25, 2, 4, 7, 14, 4, 4, 11, 11, 7,
-		8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10, 9, 13,
-		20, 16, 15, 11, 16, 4, 14, 9, 16, 18, 3, 4, 4, 4, 21, 19,
-		14, 13, 17, 3, 9, 16, 7, 15, 4, 6, 7, 8, 10, 6, 20, 23,
-		12, 11, 1, 1, 1, 26, 13, 8, 7, 23, 28, 31, 46, 97, 16, 22,
-		6, 5, 8, 9, 15, 6, 10, 11, 26, 4, 6, 4, 10, 6, 11, 11,
-		15, 13, 6, 6, 4, 12, 8, 7, 3, 8, 5, 5, 12, 5, 4, 8,
-		2, 10, 14, 11, 10, 13, 15, 11, 15, 11, 16, 20, 6, 4, 9, 8,
-		8, 5, 7, 13, 7, 5, 6, 10, 15, 10, 4, 13, 8, 7, 9, 13,
-		18, 13, 32, 21, 8, 15, 83, 18, 34, 14, 15, 12, 34, 9, 8, 31,
-		15, 76, 10, 14, 20, 11, 12, 46, 13, 216, 20, 44, 9, 6, 16, 32,
-		8, 6, 6, 4, 13, 3, 11, 4,
+		4, 12, 30, 7, 14, 14, 25, 2, 4, 7, 14, 9, 4, 4, 11, 11,
+		7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10, 9,
+		13, 20, 16, 15, 11, 16, 4, 14, 9, 16, 18, 3, 4, 4, 4, 21,
+		19, 14, 13, 17, 3, 9, 16, 7, 15, 4, 6, 7, 8, 10, 6, 20,
+		23, 12, 11, 1, 1, 1, 26, 13, 8, 7, 23, 28, 31, 46, 97, 16,
+		22, 6, 5, 8, 9, 15, 6, 10, 11, 26, 4, 6, 4, 10, 6, 11,
+		11, 15, 13, 6, 6, 4, 12, 8, 7, 3, 8, 5, 5, 12, 5, 4,
+		8, 2, 10, 14, 11, 10, 13, 15, 11, 15, 11, 16, 20, 6, 4, 9,
+		8, 8, 5, 7, 13, 7, 5, 9, 7, 6, 10, 15, 10, 4, 13, 8,
+		7, 9, 13, 18, 13, 32, 21, 8, 15, 83, 18, 34, 14, 15, 12, 34,
+		9, 8, 31, 15, 76, 10, 14, 20, 11, 12, 46, 13, 216, 20, 44, 9,
+		6, 16, 32, 8, 6, 6, 4, 13, 3, 11, 4, 6, 4, 9, 11, 4,
+		16, 30, 18, 22, 34, 9, 5, 2, 6, 6, 8, 37, 37, 15, 16, 7,
+		13, 11, 11, 3, 3, 3, 4, 5, 8, 10, 8, 35, 34, 8, 17, 7,
+		13, 20, 6, 6, 4, 11, 16, 23, 7, 7, 6, 6, 23, 16, 11, 22,
+		4, 11,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -650,6 +852,15 @@ func Supply(lang string, t Translation) {
 	if t.SidebarEjectName != nil {
 		s.SidebarEjectName = t.SidebarEjectName
 	}
+	if t.SidebarImportName != nil {
+		s.SidebarImportName = t.SidebarImportName
+	}
+	if t.CardPillCounts != nil {
+		s.CardPillCounts = t.CardPillCounts
+	}
+	if t.CardPillLabel != nil {
+		s.CardPillLabel = t.CardPillLabel
+	}
 	if t.SettingsCacheSummary != nil {
 		s.SettingsCacheSummary = t.SettingsCacheSummary
 	}
@@ -664,6 +875,120 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ReleaseNotesVersion != nil {
 		s.ReleaseNotesVersion = t.ReleaseNotesVersion
+	}
+	if t.ImportCardSize != nil {
+		s.ImportCardSize = t.ImportCardSize
+	}
+	if t.ImportReading != nil {
+		s.ImportReading = t.ImportReading
+	}
+	if t.ImportReadingCount != nil {
+		s.ImportReadingCount = t.ImportReadingCount
+	}
+	if t.ImportCannotRead != nil {
+		s.ImportCannotRead = t.ImportCannotRead
+	}
+	if t.ImportGone != nil {
+		s.ImportGone = t.ImportGone
+	}
+	if t.ImportNothing != nil {
+		s.ImportNothing = t.ImportNothing
+	}
+	if t.ImportPhotos != nil {
+		s.ImportPhotos = t.ImportPhotos
+	}
+	if t.ImportVideos != nil {
+		s.ImportVideos = t.ImportVideos
+	}
+	if t.ImportCountsBoth != nil {
+		s.ImportCountsBoth = t.ImportCountsBoth
+	}
+	if t.ImportSummarySize != nil {
+		s.ImportSummarySize = t.ImportSummarySize
+	}
+	if t.ImportHighlighted != nil {
+		s.ImportHighlighted = t.ImportHighlighted
+	}
+	if t.ImportFreeOn != nil {
+		s.ImportFreeOn = t.ImportFreeOn
+	}
+	if t.ImportFree != nil {
+		s.ImportFree = t.ImportFree
+	}
+	if t.ImportTickLabel != nil {
+		s.ImportTickLabel = t.ImportTickLabel
+	}
+	if t.ImportSomePhotos != nil {
+		s.ImportSomePhotos = t.ImportSomePhotos
+	}
+	if t.ImportSomeVideos != nil {
+		s.ImportSomeVideos = t.ImportSomeVideos
+	}
+	if t.ImportStart != nil {
+		s.ImportStart = t.ImportStart
+	}
+	if t.ImportRunCount != nil {
+		s.ImportRunCount = t.ImportRunCount
+	}
+	if t.ImportRate != nil {
+		s.ImportRate = t.ImportRate
+	}
+	if t.ImportRateLeft != nil {
+		s.ImportRateLeft = t.ImportRateLeft
+	}
+	if t.ImportLeftMinutes != nil {
+		s.ImportLeftMinutes = t.ImportLeftMinutes
+	}
+	if t.ImportLeftHours != nil {
+		s.ImportLeftHours = t.ImportLeftHours
+	}
+	if t.ImportDayCopying != nil {
+		s.ImportDayCopying = t.ImportDayCopying
+	}
+	if t.ImportDayCopied != nil {
+		s.ImportDayCopied = t.ImportDayCopied
+	}
+	if t.ImportDayVerified != nil {
+		s.ImportDayVerified = t.ImportDayVerified
+	}
+	if t.ImportDaySomeCopied != nil {
+		s.ImportDaySomeCopied = t.ImportDaySomeCopied
+	}
+	if t.ImportDayFailed != nil {
+		s.ImportDayFailed = t.ImportDayFailed
+	}
+	if t.ImportCountsAnd != nil {
+		s.ImportCountsAnd = t.ImportCountsAnd
+	}
+	if t.ImportResultImported != nil {
+		s.ImportResultImported = t.ImportResultImported
+	}
+	if t.ImportResultSize != nil {
+		s.ImportResultSize = t.ImportResultSize
+	}
+	if t.ImportResultSome != nil {
+		s.ImportResultSome = t.ImportResultSome
+	}
+	if t.ImportResultGone != nil {
+		s.ImportResultGone = t.ImportResultGone
+	}
+	if t.ImportResultFull != nil {
+		s.ImportResultFull = t.ImportResultFull
+	}
+	if t.ImportResultFailedOnCard != nil {
+		s.ImportResultFailedOnCard = t.ImportResultFailedOnCard
+	}
+	if t.ImportResultFailedIn != nil {
+		s.ImportResultFailedIn = t.ImportResultFailedIn
+	}
+	if t.ImportSeconds != nil {
+		s.ImportSeconds = t.ImportSeconds
+	}
+	if t.ImportMinutes != nil {
+		s.ImportMinutes = t.ImportMinutes
+	}
+	if t.ImportHours != nil {
+		s.ImportHours = t.ImportHours
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -834,6 +1159,13 @@ func MenuOpenFolder(cx *core.Scope) string { return textFor(cx, textMenuOpenFold
 
 // MenuOpenFolder is the package's MenuOpenFolder in the language of msgs.
 func (msgs Messages) MenuOpenFolder() string { return msgs.text(textMenuOpenFolder) }
+
+// MenuImport says "Import…"
+// in the language the app shows under cx.
+func MenuImport(cx *core.Scope) string { return textFor(cx, textMenuImport) }
+
+// MenuImport is the package's MenuImport in the language of msgs.
+func (msgs Messages) MenuImport() string { return msgs.text(textMenuImport) }
 
 // MenuEdit says "Edit"
 // in the language the app shows under cx.
@@ -2177,6 +2509,82 @@ func (msgs Messages) SidebarEjectName(name string) string {
 	}
 }
 
+// SidebarImport says "Import…"
+// in the language the app shows under cx.
+func SidebarImport(cx *core.Scope) string { return textFor(cx, textSidebarImport) }
+
+// SidebarImport is the package's SidebarImport in the language of msgs.
+func (msgs Messages) SidebarImport() string { return msgs.text(textSidebarImport) }
+
+// SidebarImportName says "Import from “{name}”"
+// in the language the app shows under cx.
+func SidebarImportName(cx *core.Scope, name string) string { return For(cx).SidebarImportName(name) }
+
+// SidebarImportName is the package's SidebarImportName in the language of msgs.
+func (msgs Messages) SidebarImportName(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SidebarImportName(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SidebarImportName; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Import from “" + msgs.arg(name) + "”"
+		}
+	}
+}
+
+// CardPillCounts says "· {counts}"
+// in the language the app shows under cx.
+func CardPillCounts(cx *core.Scope, counts string) string { return For(cx).CardPillCounts(counts) }
+
+// CardPillCounts is the package's CardPillCounts in the language of msgs.
+func (msgs Messages) CardPillCounts(counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillCounts(counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillCounts; f != nil {
+			return f(counts)
+		}
+		switch lang {
+		case "", "en":
+			return "· " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillLabel says "{name} · {counts}"
+// in the language the app shows under cx.
+func CardPillLabel(cx *core.Scope, name string, counts string) string {
+	return For(cx).CardPillLabel(name, counts)
+}
+
+// CardPillLabel is the package's CardPillLabel in the language of msgs.
+func (msgs Messages) CardPillLabel(name string, counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CardPillLabel(name, counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CardPillLabel; f != nil {
+			return f(name, counts)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(name) + " · " + msgs.arg(counts)
+		}
+	}
+}
+
+// CardPillDismiss says "Dismiss"
+// in the language the app shows under cx.
+func CardPillDismiss(cx *core.Scope) string { return textFor(cx, textCardPillDismiss) }
+
+// CardPillDismiss is the package's CardPillDismiss in the language of msgs.
+func (msgs Messages) CardPillDismiss() string { return msgs.text(textCardPillDismiss) }
+
 // SidebarPlaces says "PLACES"
 // in the language the app shows under cx.
 func SidebarPlaces(cx *core.Scope) string { return textFor(cx, textSidebarPlaces) }
@@ -2687,3 +3095,1257 @@ func ReleaseNotesClose(cx *core.Scope) string { return textFor(cx, textReleaseNo
 
 // ReleaseNotesClose is the package's ReleaseNotesClose in the language of msgs.
 func (msgs Messages) ReleaseNotesClose() string { return msgs.text(textReleaseNotesClose) }
+
+// ImportTitle says "Import"
+// in the language the app shows under cx.
+func ImportTitle(cx *core.Scope) string { return textFor(cx, textImportTitle) }
+
+// ImportTitle is the package's ImportTitle in the language of msgs.
+func (msgs Messages) ImportTitle() string { return msgs.text(textImportTitle) }
+
+// ImportFrom says "FROM"
+// in the language the app shows under cx.
+func ImportFrom(cx *core.Scope) string { return textFor(cx, textImportFrom) }
+
+// ImportFrom is the package's ImportFrom in the language of msgs.
+func (msgs Messages) ImportFrom() string { return msgs.text(textImportFrom) }
+
+// ImportNoSource says "No source"
+// in the language the app shows under cx.
+func ImportNoSource(cx *core.Scope) string { return textFor(cx, textImportNoSource) }
+
+// ImportNoSource is the package's ImportNoSource in the language of msgs.
+func (msgs Messages) ImportNoSource() string { return msgs.text(textImportNoSource) }
+
+// ImportSourceLabel says "Import from"
+// in the language the app shows under cx.
+func ImportSourceLabel(cx *core.Scope) string { return textFor(cx, textImportSourceLabel) }
+
+// ImportSourceLabel is the package's ImportSourceLabel in the language of msgs.
+func (msgs Messages) ImportSourceLabel() string { return msgs.text(textImportSourceLabel) }
+
+// ImportCardSize says "{size} card"
+// in the language the app shows under cx.
+func ImportCardSize(cx *core.Scope, size string) string { return For(cx).ImportCardSize(size) }
+
+// ImportCardSize is the package's ImportCardSize in the language of msgs.
+func (msgs Messages) ImportCardSize(size string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportCardSize(size))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportCardSize; f != nil {
+			return f(size)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + " card"
+		}
+	}
+}
+
+// ImportCardNote says "card"
+// in the language the app shows under cx.
+func ImportCardNote(cx *core.Scope) string { return textFor(cx, textImportCardNote) }
+
+// ImportCardNote is the package's ImportCardNote in the language of msgs.
+func (msgs Messages) ImportCardNote() string { return msgs.text(textImportCardNote) }
+
+// ImportChooseFolder says "Choose Folder…"
+// in the language the app shows under cx.
+func ImportChooseFolder(cx *core.Scope) string { return textFor(cx, textImportChooseFolder) }
+
+// ImportChooseFolder is the package's ImportChooseFolder in the language of msgs.
+func (msgs Messages) ImportChooseFolder() string { return msgs.text(textImportChooseFolder) }
+
+// ImportChooseFolderTitle says "Choose a Folder to Import From"
+// in the language the app shows under cx.
+func ImportChooseFolderTitle(cx *core.Scope) string { return textFor(cx, textImportChooseFolderTitle) }
+
+// ImportChooseFolderTitle is the package's ImportChooseFolderTitle in the language of msgs.
+func (msgs Messages) ImportChooseFolderTitle() string { return msgs.text(textImportChooseFolderTitle) }
+
+// ImportSubfolders says "Include subfolders"
+// in the language the app shows under cx.
+func ImportSubfolders(cx *core.Scope) string { return textFor(cx, textImportSubfolders) }
+
+// ImportSubfolders is the package's ImportSubfolders in the language of msgs.
+func (msgs Messages) ImportSubfolders() string { return msgs.text(textImportSubfolders) }
+
+// ImportEmptyTitle says "Nothing to import from"
+// in the language the app shows under cx.
+func ImportEmptyTitle(cx *core.Scope) string { return textFor(cx, textImportEmptyTitle) }
+
+// ImportEmptyTitle is the package's ImportEmptyTitle in the language of msgs.
+func (msgs Messages) ImportEmptyTitle() string { return msgs.text(textImportEmptyTitle) }
+
+// ImportEmptyHint says "Put a card in, or choose a folder."
+// in the language the app shows under cx.
+func ImportEmptyHint(cx *core.Scope) string { return textFor(cx, textImportEmptyHint) }
+
+// ImportEmptyHint is the package's ImportEmptyHint in the language of msgs.
+func (msgs Messages) ImportEmptyHint() string { return msgs.text(textImportEmptyHint) }
+
+// ImportReading says "Reading {name}…"
+// in the language the app shows under cx.
+func ImportReading(cx *core.Scope, name string) string { return For(cx).ImportReading(name) }
+
+// ImportReading is the package's ImportReading in the language of msgs.
+func (msgs Messages) ImportReading(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportReading(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportReading; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Reading " + msgs.arg(name) + "…"
+		}
+	}
+}
+
+// ImportReadingCount says "{done} of {total} files"
+// in the language the app shows under cx.
+func ImportReadingCount(cx *core.Scope, done string, total string) string {
+	return For(cx).ImportReadingCount(done, total)
+}
+
+// ImportReadingCount is the package's ImportReadingCount in the language of msgs.
+func (msgs Messages) ImportReadingCount(done string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportReadingCount(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportReadingCount; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(done) + " of " + msgs.arg(total) + " files"
+		}
+	}
+}
+
+// ImportCannotRead says "“{name}” can't be read."
+// in the language the app shows under cx.
+func ImportCannotRead(cx *core.Scope, name string) string { return For(cx).ImportCannotRead(name) }
+
+// ImportCannotRead is the package's ImportCannotRead in the language of msgs.
+func (msgs Messages) ImportCannotRead(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportCannotRead(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportCannotRead; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” can't be read."
+		}
+	}
+}
+
+// ImportGone says "“{name}” is no longer connected."
+// in the language the app shows under cx.
+func ImportGone(cx *core.Scope, name string) string { return For(cx).ImportGone(name) }
+
+// ImportGone is the package's ImportGone in the language of msgs.
+func (msgs Messages) ImportGone(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportGone(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportGone; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” is no longer connected."
+		}
+	}
+}
+
+// ImportNothing says "There are no photos or videos in “{name}”."
+// in the language the app shows under cx.
+func ImportNothing(cx *core.Scope, name string) string { return For(cx).ImportNothing(name) }
+
+// ImportNothing is the package's ImportNothing in the language of msgs.
+func (msgs Messages) ImportNothing(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportNothing(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportNothing; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "There are no photos or videos in “" + msgs.arg(name) + "”."
+		}
+	}
+}
+
+// ImportPhotos says "{count, plural, one {# photo} other {# photos}}"
+// in the language the app shows under cx.
+func ImportPhotos(cx *core.Scope, count int) string { return For(cx).ImportPhotos(count) }
+
+// ImportPhotos is the package's ImportPhotos in the language of msgs.
+func (msgs Messages) ImportPhotos(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportPhotos(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportPhotos; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photo")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportVideos says "{count, plural, one {# video} other {# videos}}"
+// in the language the app shows under cx.
+func ImportVideos(cx *core.Scope, count int) string { return For(cx).ImportVideos(count) }
+
+// ImportVideos is the package's ImportVideos in the language of msgs.
+func (msgs Messages) ImportVideos(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportVideos(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportVideos; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" video")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" videos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportCountsBoth says "{photos}, {videos}"
+// in the language the app shows under cx.
+func ImportCountsBoth(cx *core.Scope, photos string, videos string) string {
+	return For(cx).ImportCountsBoth(photos, videos)
+}
+
+// ImportCountsBoth is the package's ImportCountsBoth in the language of msgs.
+func (msgs Messages) ImportCountsBoth(photos string, videos string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportCountsBoth(photos, videos))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportCountsBoth; f != nil {
+			return f(photos, videos)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(photos) + ", " + msgs.arg(videos)
+		}
+	}
+}
+
+// ImportSummarySize says " · {size}"
+// in the language the app shows under cx.
+func ImportSummarySize(cx *core.Scope, size string) string { return For(cx).ImportSummarySize(size) }
+
+// ImportSummarySize is the package's ImportSummarySize in the language of msgs.
+func (msgs Messages) ImportSummarySize(size string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSummarySize(size))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSummarySize; f != nil {
+			return f(size)
+		}
+		switch lang {
+		case "", "en":
+			return " · " + msgs.arg(size)
+		}
+	}
+}
+
+// ImportTileSize says "Tile size"
+// in the language the app shows under cx.
+func ImportTileSize(cx *core.Scope) string { return textFor(cx, textImportTileSize) }
+
+// ImportTileSize is the package's ImportTileSize in the language of msgs.
+func (msgs Messages) ImportTileSize() string { return msgs.text(textImportTileSize) }
+
+// ImportHighlighted says "{count, plural, one {# highlighted} other {# highlighted}}"
+// in the language the app shows under cx.
+func ImportHighlighted(cx *core.Scope, count int) string { return For(cx).ImportHighlighted(count) }
+
+// ImportHighlighted is the package's ImportHighlighted in the language of msgs.
+func (msgs Messages) ImportHighlighted(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportHighlighted(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportHighlighted; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" highlighted")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" highlighted")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportPairBadge says "RAW+J"
+// in the language the app shows under cx.
+func ImportPairBadge(cx *core.Scope) string { return textFor(cx, textImportPairBadge) }
+
+// ImportPairBadge is the package's ImportPairBadge in the language of msgs.
+func (msgs Messages) ImportPairBadge() string { return msgs.text(textImportPairBadge) }
+
+// ImportTo says "TO"
+// in the language the app shows under cx.
+func ImportTo(cx *core.Scope) string { return textFor(cx, textImportTo) }
+
+// ImportTo is the package's ImportTo in the language of msgs.
+func (msgs Messages) ImportTo() string { return msgs.text(textImportTo) }
+
+// ImportPhotosFolder says "Photos"
+// in the language the app shows under cx.
+func ImportPhotosFolder(cx *core.Scope) string { return textFor(cx, textImportPhotosFolder) }
+
+// ImportPhotosFolder is the package's ImportPhotosFolder in the language of msgs.
+func (msgs Messages) ImportPhotosFolder() string { return msgs.text(textImportPhotosFolder) }
+
+// ImportVideosFolder says "Videos"
+// in the language the app shows under cx.
+func ImportVideosFolder(cx *core.Scope) string { return textFor(cx, textImportVideosFolder) }
+
+// ImportVideosFolder is the package's ImportVideosFolder in the language of msgs.
+func (msgs Messages) ImportVideosFolder() string { return msgs.text(textImportVideosFolder) }
+
+// ImportOrganize says "Organize"
+// in the language the app shows under cx.
+func ImportOrganize(cx *core.Scope) string { return textFor(cx, textImportOrganize) }
+
+// ImportOrganize is the package's ImportOrganize in the language of msgs.
+func (msgs Messages) ImportOrganize() string { return msgs.text(textImportOrganize) }
+
+// ImportChoosePhotosTitle says "Choose a Folder to Import Photos Into"
+// in the language the app shows under cx.
+func ImportChoosePhotosTitle(cx *core.Scope) string { return textFor(cx, textImportChoosePhotosTitle) }
+
+// ImportChoosePhotosTitle is the package's ImportChoosePhotosTitle in the language of msgs.
+func (msgs Messages) ImportChoosePhotosTitle() string { return msgs.text(textImportChoosePhotosTitle) }
+
+// ImportChooseVideosTitle says "Choose a Folder to Import Videos Into"
+// in the language the app shows under cx.
+func ImportChooseVideosTitle(cx *core.Scope) string { return textFor(cx, textImportChooseVideosTitle) }
+
+// ImportChooseVideosTitle is the package's ImportChooseVideosTitle in the language of msgs.
+func (msgs Messages) ImportChooseVideosTitle() string { return msgs.text(textImportChooseVideosTitle) }
+
+// ImportWithThePhotos says "With the photos"
+// in the language the app shows under cx.
+func ImportWithThePhotos(cx *core.Scope) string { return textFor(cx, textImportWithThePhotos) }
+
+// ImportWithThePhotos is the package's ImportWithThePhotos in the language of msgs.
+func (msgs Messages) ImportWithThePhotos() string { return msgs.text(textImportWithThePhotos) }
+
+// ImportLayoutYearDate says "By year and date"
+// in the language the app shows under cx.
+func ImportLayoutYearDate(cx *core.Scope) string { return textFor(cx, textImportLayoutYearDate) }
+
+// ImportLayoutYearDate is the package's ImportLayoutYearDate in the language of msgs.
+func (msgs Messages) ImportLayoutYearDate() string { return msgs.text(textImportLayoutYearDate) }
+
+// ImportLayoutDate says "By date"
+// in the language the app shows under cx.
+func ImportLayoutDate(cx *core.Scope) string { return textFor(cx, textImportLayoutDate) }
+
+// ImportLayoutDate is the package's ImportLayoutDate in the language of msgs.
+func (msgs Messages) ImportLayoutDate() string { return msgs.text(textImportLayoutDate) }
+
+// ImportLayoutFolder says "In one folder"
+// in the language the app shows under cx.
+func ImportLayoutFolder(cx *core.Scope) string { return textFor(cx, textImportLayoutFolder) }
+
+// ImportLayoutFolder is the package's ImportLayoutFolder in the language of msgs.
+func (msgs Messages) ImportLayoutFolder() string { return msgs.text(textImportLayoutFolder) }
+
+// ImportFolderName says "Folder name"
+// in the language the app shows under cx.
+func ImportFolderName(cx *core.Scope) string { return textFor(cx, textImportFolderName) }
+
+// ImportFolderName is the package's ImportFolderName in the language of msgs.
+func (msgs Messages) ImportFolderName() string { return msgs.text(textImportFolderName) }
+
+// ImportFolderNamePlaceholder says "Folder name"
+// in the language the app shows under cx.
+func ImportFolderNamePlaceholder(cx *core.Scope) string {
+	return textFor(cx, textImportFolderNamePlaceholder)
+}
+
+// ImportFolderNamePlaceholder is the package's ImportFolderNamePlaceholder in the language of msgs.
+func (msgs Messages) ImportFolderNamePlaceholder() string {
+	return msgs.text(textImportFolderNamePlaceholder)
+}
+
+// ImportFreeOn says "{size} free on {volume}"
+// in the language the app shows under cx.
+func ImportFreeOn(cx *core.Scope, size string, volume string) string {
+	return For(cx).ImportFreeOn(size, volume)
+}
+
+// ImportFreeOn is the package's ImportFreeOn in the language of msgs.
+func (msgs Messages) ImportFreeOn(size string, volume string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportFreeOn(size, volume))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportFreeOn; f != nil {
+			return f(size, volume)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + " free on " + msgs.arg(volume)
+		}
+	}
+}
+
+// ImportFree says "{size} free"
+// in the language the app shows under cx.
+func ImportFree(cx *core.Scope, size string) string { return For(cx).ImportFree(size) }
+
+// ImportFree is the package's ImportFree in the language of msgs.
+func (msgs Messages) ImportFree(size string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportFree(size))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportFree; f != nil {
+			return f(size)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + " free"
+		}
+	}
+}
+
+// ImportNew says "New"
+// in the language the app shows under cx.
+func ImportNew(cx *core.Scope) string { return textFor(cx, textImportNew) }
+
+// ImportNew is the package's ImportNew in the language of msgs.
+func (msgs Messages) ImportNew() string { return msgs.text(textImportNew) }
+
+// ImportAll says "All"
+// in the language the app shows under cx.
+func ImportAll(cx *core.Scope) string { return textFor(cx, textImportAll) }
+
+// ImportAll is the package's ImportAll in the language of msgs.
+func (msgs Messages) ImportAll() string { return msgs.text(textImportAll) }
+
+// ImportRAW says "RAW"
+// in the language the app shows under cx.
+func ImportRAW(cx *core.Scope) string { return textFor(cx, textImportRAW) }
+
+// ImportRAW is the package's ImportRAW in the language of msgs.
+func (msgs Messages) ImportRAW() string { return msgs.text(textImportRAW) }
+
+// ImportJPEG says "JPEG"
+// in the language the app shows under cx.
+func ImportJPEG(cx *core.Scope) string { return textFor(cx, textImportJPEG) }
+
+// ImportJPEG is the package's ImportJPEG in the language of msgs.
+func (msgs Messages) ImportJPEG() string { return msgs.text(textImportJPEG) }
+
+// ImportVideo says "Video"
+// in the language the app shows under cx.
+func ImportVideo(cx *core.Scope) string { return textFor(cx, textImportVideo) }
+
+// ImportVideo is the package's ImportVideo in the language of msgs.
+func (msgs Messages) ImportVideo() string { return msgs.text(textImportVideo) }
+
+// ImportTickAll says "Tick All"
+// in the language the app shows under cx.
+func ImportTickAll(cx *core.Scope) string { return textFor(cx, textImportTickAll) }
+
+// ImportTickAll is the package's ImportTickAll in the language of msgs.
+func (msgs Messages) ImportTickAll() string { return msgs.text(textImportTickAll) }
+
+// ImportUntickAll says "Untick All"
+// in the language the app shows under cx.
+func ImportUntickAll(cx *core.Scope) string { return textFor(cx, textImportUntickAll) }
+
+// ImportUntickAll is the package's ImportUntickAll in the language of msgs.
+func (msgs Messages) ImportUntickAll() string { return msgs.text(textImportUntickAll) }
+
+// ImportTickLabel says "Import {name}"
+// in the language the app shows under cx.
+func ImportTickLabel(cx *core.Scope, name string) string { return For(cx).ImportTickLabel(name) }
+
+// ImportTickLabel is the package's ImportTickLabel in the language of msgs.
+func (msgs Messages) ImportTickLabel(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportTickLabel(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportTickLabel; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Import " + msgs.arg(name)
+		}
+	}
+}
+
+// ImportSomePhotos says "{ticked} of {count, plural, one {# photo} other {# photos}}"
+// in the language the app shows under cx.
+func ImportSomePhotos(cx *core.Scope, ticked string, count int) string {
+	return For(cx).ImportSomePhotos(ticked, count)
+}
+
+// ImportSomePhotos is the package's ImportSomePhotos in the language of msgs.
+func (msgs Messages) ImportSomePhotos(ticked string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSomePhotos(ticked, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSomePhotos; f != nil {
+			return f(ticked, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(ticked))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photo")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" photos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportSomeVideos says "{ticked} of {count, plural, one {# video} other {# videos}}"
+// in the language the app shows under cx.
+func ImportSomeVideos(cx *core.Scope, ticked string, count int) string {
+	return For(cx).ImportSomeVideos(ticked, count)
+}
+
+// ImportSomeVideos is the package's ImportSomeVideos in the language of msgs.
+func (msgs Messages) ImportSomeVideos(ticked string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSomeVideos(ticked, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSomeVideos; f != nil {
+			return f(ticked, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(ticked))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" video")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" videos")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportAlreadyImported says "Imported"
+// in the language the app shows under cx.
+func ImportAlreadyImported(cx *core.Scope) string { return textFor(cx, textImportAlreadyImported) }
+
+// ImportAlreadyImported is the package's ImportAlreadyImported in the language of msgs.
+func (msgs Messages) ImportAlreadyImported() string { return msgs.text(textImportAlreadyImported) }
+
+// ImportNothingNew says "Everything here is already imported"
+// in the language the app shows under cx.
+func ImportNothingNew(cx *core.Scope) string { return textFor(cx, textImportNothingNew) }
+
+// ImportNothingNew is the package's ImportNothingNew in the language of msgs.
+func (msgs Messages) ImportNothingNew() string { return msgs.text(textImportNothingNew) }
+
+// ImportNothingListed says "Nothing here matches these filters"
+// in the language the app shows under cx.
+func ImportNothingListed(cx *core.Scope) string { return textFor(cx, textImportNothingListed) }
+
+// ImportNothingListed is the package's ImportNothingListed in the language of msgs.
+func (msgs Messages) ImportNothingListed() string { return msgs.text(textImportNothingListed) }
+
+// ImportShowAll says "Show All"
+// in the language the app shows under cx.
+func ImportShowAll(cx *core.Scope) string { return textFor(cx, textImportShowAll) }
+
+// ImportShowAll is the package's ImportShowAll in the language of msgs.
+func (msgs Messages) ImportShowAll() string { return msgs.text(textImportShowAll) }
+
+// ImportNothingToImport says "Nothing to import"
+// in the language the app shows under cx.
+func ImportNothingToImport(cx *core.Scope) string { return textFor(cx, textImportNothingToImport) }
+
+// ImportNothingToImport is the package's ImportNothingToImport in the language of msgs.
+func (msgs Messages) ImportNothingToImport() string { return msgs.text(textImportNothingToImport) }
+
+// ImportOptions says "OPTIONS"
+// in the language the app shows under cx.
+func ImportOptions(cx *core.Scope) string { return textFor(cx, textImportOptions) }
+
+// ImportOptions is the package's ImportOptions in the language of msgs.
+func (msgs Messages) ImportOptions() string { return msgs.text(textImportOptions) }
+
+// ImportVerify says "Verify copies"
+// in the language the app shows under cx.
+func ImportVerify(cx *core.Scope) string { return textFor(cx, textImportVerify) }
+
+// ImportVerify is the package's ImportVerify in the language of msgs.
+func (msgs Messages) ImportVerify() string { return msgs.text(textImportVerify) }
+
+// ImportEject says "Eject card when done"
+// in the language the app shows under cx.
+func ImportEject(cx *core.Scope) string { return textFor(cx, textImportEject) }
+
+// ImportEject is the package's ImportEject in the language of msgs.
+func (msgs Messages) ImportEject() string { return msgs.text(textImportEject) }
+
+// ImportCancel says "Cancel"
+// in the language the app shows under cx.
+func ImportCancel(cx *core.Scope) string { return textFor(cx, textImportCancel) }
+
+// ImportCancel is the package's ImportCancel in the language of msgs.
+func (msgs Messages) ImportCancel() string { return msgs.text(textImportCancel) }
+
+// ImportStart says "{count, plural, one {Import # Item} other {Import # Items}}"
+// in the language the app shows under cx.
+func ImportStart(cx *core.Scope, count int) string { return For(cx).ImportStart(count) }
+
+// ImportStart is the package's ImportStart in the language of msgs.
+func (msgs Messages) ImportStart(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportStart(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportStart; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString("Import ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" Item")
+			default:
+				b.WriteString("Import ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" Items")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportStartNothing says "Import"
+// in the language the app shows under cx.
+func ImportStartNothing(cx *core.Scope) string { return textFor(cx, textImportStartNothing) }
+
+// ImportStartNothing is the package's ImportStartNothing in the language of msgs.
+func (msgs Messages) ImportStartNothing() string { return msgs.text(textImportStartNothing) }
+
+// ImportStop says "Stop"
+// in the language the app shows under cx.
+func ImportStop(cx *core.Scope) string { return textFor(cx, textImportStop) }
+
+// ImportStop is the package's ImportStop in the language of msgs.
+func (msgs Messages) ImportStop() string { return msgs.text(textImportStop) }
+
+// ImportStopping says "Stopping…"
+// in the language the app shows under cx.
+func ImportStopping(cx *core.Scope) string { return textFor(cx, textImportStopping) }
+
+// ImportStopping is the package's ImportStopping in the language of msgs.
+func (msgs Messages) ImportStopping() string { return msgs.text(textImportStopping) }
+
+// ImportKeepAwake says "Importing photos"
+// in the language the app shows under cx.
+func ImportKeepAwake(cx *core.Scope) string { return textFor(cx, textImportKeepAwake) }
+
+// ImportKeepAwake is the package's ImportKeepAwake in the language of msgs.
+func (msgs Messages) ImportKeepAwake() string { return msgs.text(textImportKeepAwake) }
+
+// ImportRunCount says "{done} of {total} · {doneSize} of {totalSize}"
+// in the language the app shows under cx.
+func ImportRunCount(cx *core.Scope, done string, total string, doneSize string, totalSize string) string {
+	return For(cx).ImportRunCount(done, total, doneSize, totalSize)
+}
+
+// ImportRunCount is the package's ImportRunCount in the language of msgs.
+func (msgs Messages) ImportRunCount(done string, total string, doneSize string, totalSize string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRunCount(done, total, doneSize, totalSize))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRunCount; f != nil {
+			return f(done, total, doneSize, totalSize)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(done) + " of " + msgs.arg(total) + " · " + msgs.arg(doneSize) + " of " + msgs.arg(totalSize)
+		}
+	}
+}
+
+// ImportRate says "{size}/s"
+// in the language the app shows under cx.
+func ImportRate(cx *core.Scope, size string) string { return For(cx).ImportRate(size) }
+
+// ImportRate is the package's ImportRate in the language of msgs.
+func (msgs Messages) ImportRate(size string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRate(size))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRate; f != nil {
+			return f(size)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(size) + "/s"
+		}
+	}
+}
+
+// ImportRateLeft says "{rate} · {left}"
+// in the language the app shows under cx.
+func ImportRateLeft(cx *core.Scope, rate string, left string) string {
+	return For(cx).ImportRateLeft(rate, left)
+}
+
+// ImportRateLeft is the package's ImportRateLeft in the language of msgs.
+func (msgs Messages) ImportRateLeft(rate string, left string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRateLeft(rate, left))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRateLeft; f != nil {
+			return f(rate, left)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(rate) + " · " + msgs.arg(left)
+		}
+	}
+}
+
+// ImportLeftSoon says "less than a minute left"
+// in the language the app shows under cx.
+func ImportLeftSoon(cx *core.Scope) string { return textFor(cx, textImportLeftSoon) }
+
+// ImportLeftSoon is the package's ImportLeftSoon in the language of msgs.
+func (msgs Messages) ImportLeftSoon() string { return msgs.text(textImportLeftSoon) }
+
+// ImportLeftMinutes says "about {count} min left"
+// in the language the app shows under cx.
+func ImportLeftMinutes(cx *core.Scope, count string) string { return For(cx).ImportLeftMinutes(count) }
+
+// ImportLeftMinutes is the package's ImportLeftMinutes in the language of msgs.
+func (msgs Messages) ImportLeftMinutes(count string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportLeftMinutes(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportLeftMinutes; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			return "about " + msgs.arg(count) + " min left"
+		}
+	}
+}
+
+// ImportLeftHours says "about {count, plural, one {# hour} other {# hours}} left"
+// in the language the app shows under cx.
+func ImportLeftHours(cx *core.Scope, count int) string { return For(cx).ImportLeftHours(count) }
+
+// ImportLeftHours is the package's ImportLeftHours in the language of msgs.
+func (msgs Messages) ImportLeftHours(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportLeftHours(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportLeftHours; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString("about ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" hour")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" hours")
+			}
+			b.WriteString(" left")
+			return b.String()
+		}
+	}
+}
+
+// ImportMarkWaiting says "Waiting"
+// in the language the app shows under cx.
+func ImportMarkWaiting(cx *core.Scope) string { return textFor(cx, textImportMarkWaiting) }
+
+// ImportMarkWaiting is the package's ImportMarkWaiting in the language of msgs.
+func (msgs Messages) ImportMarkWaiting() string { return msgs.text(textImportMarkWaiting) }
+
+// ImportMarkCopying says "Copying"
+// in the language the app shows under cx.
+func ImportMarkCopying(cx *core.Scope) string { return textFor(cx, textImportMarkCopying) }
+
+// ImportMarkCopying is the package's ImportMarkCopying in the language of msgs.
+func (msgs Messages) ImportMarkCopying() string { return msgs.text(textImportMarkCopying) }
+
+// ImportMarkDone says "Copied"
+// in the language the app shows under cx.
+func ImportMarkDone(cx *core.Scope) string { return textFor(cx, textImportMarkDone) }
+
+// ImportMarkDone is the package's ImportMarkDone in the language of msgs.
+func (msgs Messages) ImportMarkDone() string { return msgs.text(textImportMarkDone) }
+
+// ImportMarkFailed says "Failed"
+// in the language the app shows under cx.
+func ImportMarkFailed(cx *core.Scope) string { return textFor(cx, textImportMarkFailed) }
+
+// ImportMarkFailed is the package's ImportMarkFailed in the language of msgs.
+func (msgs Messages) ImportMarkFailed() string { return msgs.text(textImportMarkFailed) }
+
+// ImportDayCopying says "{name} · {pos} of {total}"
+// in the language the app shows under cx.
+func ImportDayCopying(cx *core.Scope, name string, pos string, total string) string {
+	return For(cx).ImportDayCopying(name, pos, total)
+}
+
+// ImportDayCopying is the package's ImportDayCopying in the language of msgs.
+func (msgs Messages) ImportDayCopying(name string, pos string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDayCopying(name, pos, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDayCopying; f != nil {
+			return f(name, pos, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(name) + " · " + msgs.arg(pos) + " of " + msgs.arg(total)
+		}
+	}
+}
+
+// ImportDayCopied says "{counts} · copied"
+// in the language the app shows under cx.
+func ImportDayCopied(cx *core.Scope, counts string) string { return For(cx).ImportDayCopied(counts) }
+
+// ImportDayCopied is the package's ImportDayCopied in the language of msgs.
+func (msgs Messages) ImportDayCopied(counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDayCopied(counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDayCopied; f != nil {
+			return f(counts)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(counts) + " · copied"
+		}
+	}
+}
+
+// ImportDayVerified says "{counts} · copied and verified"
+// in the language the app shows under cx.
+func ImportDayVerified(cx *core.Scope, counts string) string {
+	return For(cx).ImportDayVerified(counts)
+}
+
+// ImportDayVerified is the package's ImportDayVerified in the language of msgs.
+func (msgs Messages) ImportDayVerified(counts string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDayVerified(counts))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDayVerified; f != nil {
+			return f(counts)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(counts) + " · copied and verified"
+		}
+	}
+}
+
+// ImportDaySomeCopied says "{counts} · {done} of {total} copied"
+// in the language the app shows under cx.
+func ImportDaySomeCopied(cx *core.Scope, counts string, done string, total string) string {
+	return For(cx).ImportDaySomeCopied(counts, done, total)
+}
+
+// ImportDaySomeCopied is the package's ImportDaySomeCopied in the language of msgs.
+func (msgs Messages) ImportDaySomeCopied(counts string, done string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDaySomeCopied(counts, done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDaySomeCopied; f != nil {
+			return f(counts, done, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(counts) + " · " + msgs.arg(done) + " of " + msgs.arg(total) + " copied"
+		}
+	}
+}
+
+// ImportDayFailed says "{counts} · {failed} failed"
+// in the language the app shows under cx.
+func ImportDayFailed(cx *core.Scope, counts string, failed string) string {
+	return For(cx).ImportDayFailed(counts, failed)
+}
+
+// ImportDayFailed is the package's ImportDayFailed in the language of msgs.
+func (msgs Messages) ImportDayFailed(counts string, failed string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportDayFailed(counts, failed))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportDayFailed; f != nil {
+			return f(counts, failed)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(counts) + " · " + msgs.arg(failed) + " failed"
+		}
+	}
+}
+
+// ImportCountsAnd says "{photos} and {videos}"
+// in the language the app shows under cx.
+func ImportCountsAnd(cx *core.Scope, photos string, videos string) string {
+	return For(cx).ImportCountsAnd(photos, videos)
+}
+
+// ImportCountsAnd is the package's ImportCountsAnd in the language of msgs.
+func (msgs Messages) ImportCountsAnd(photos string, videos string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportCountsAnd(photos, videos))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportCountsAnd; f != nil {
+			return f(photos, videos)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(photos) + " and " + msgs.arg(videos)
+		}
+	}
+}
+
+// ImportResultImported says "{what} imported"
+// in the language the app shows under cx.
+func ImportResultImported(cx *core.Scope, what string) string {
+	return For(cx).ImportResultImported(what)
+}
+
+// ImportResultImported is the package's ImportResultImported in the language of msgs.
+func (msgs Messages) ImportResultImported(what string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultImported(what))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultImported; f != nil {
+			return f(what)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(what) + " imported"
+		}
+	}
+}
+
+// ImportResultSize says " · {size} in {time}"
+// in the language the app shows under cx.
+func ImportResultSize(cx *core.Scope, size string, time_ string) string {
+	return For(cx).ImportResultSize(size, time_)
+}
+
+// ImportResultSize is the package's ImportResultSize in the language of msgs.
+func (msgs Messages) ImportResultSize(size string, time_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultSize(size, time_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultSize; f != nil {
+			return f(size, time_)
+		}
+		switch lang {
+		case "", "en":
+			return " · " + msgs.arg(size) + " in " + msgs.arg(time_)
+		}
+	}
+}
+
+// ImportResultVerified says " · every copy verified"
+// in the language the app shows under cx.
+func ImportResultVerified(cx *core.Scope) string { return textFor(cx, textImportResultVerified) }
+
+// ImportResultVerified is the package's ImportResultVerified in the language of msgs.
+func (msgs Messages) ImportResultVerified() string { return msgs.text(textImportResultVerified) }
+
+// ImportResultEjected says " · card ejected"
+// in the language the app shows under cx.
+func ImportResultEjected(cx *core.Scope) string { return textFor(cx, textImportResultEjected) }
+
+// ImportResultEjected is the package's ImportResultEjected in the language of msgs.
+func (msgs Messages) ImportResultEjected() string { return msgs.text(textImportResultEjected) }
+
+// ImportResultSome says "{done} of {total}"
+// in the language the app shows under cx.
+func ImportResultSome(cx *core.Scope, done string, total string) string {
+	return For(cx).ImportResultSome(done, total)
+}
+
+// ImportResultSome is the package's ImportResultSome in the language of msgs.
+func (msgs Messages) ImportResultSome(done string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultSome(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultSome; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(done) + " of " + msgs.arg(total)
+		}
+	}
+}
+
+// ImportResultStopped says "Stopped · "
+// in the language the app shows under cx.
+func ImportResultStopped(cx *core.Scope) string { return textFor(cx, textImportResultStopped) }
+
+// ImportResultStopped is the package's ImportResultStopped in the language of msgs.
+func (msgs Messages) ImportResultStopped() string { return msgs.text(textImportResultStopped) }
+
+// ImportResultGone says "“{name}” was disconnected · "
+// in the language the app shows under cx.
+func ImportResultGone(cx *core.Scope, name string) string { return For(cx).ImportResultGone(name) }
+
+// ImportResultGone is the package's ImportResultGone in the language of msgs.
+func (msgs Messages) ImportResultGone(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultGone(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultGone; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” was disconnected · "
+		}
+	}
+}
+
+// ImportResultFull says "“{name}” is full · "
+// in the language the app shows under cx.
+func ImportResultFull(cx *core.Scope, name string) string { return For(cx).ImportResultFull(name) }
+
+// ImportResultFull is the package's ImportResultFull in the language of msgs.
+func (msgs Messages) ImportResultFull(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultFull(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultFull; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” is full · "
+		}
+	}
+}
+
+// ImportResultFailedRun says "The import stopped · "
+// in the language the app shows under cx.
+func ImportResultFailedRun(cx *core.Scope) string { return textFor(cx, textImportResultFailedRun) }
+
+// ImportResultFailedRun is the package's ImportResultFailedRun in the language of msgs.
+func (msgs Messages) ImportResultFailedRun() string { return msgs.text(textImportResultFailedRun) }
+
+// ImportResultFailedOnCard says " · {count} failed, still on the card"
+// in the language the app shows under cx.
+func ImportResultFailedOnCard(cx *core.Scope, count string) string {
+	return For(cx).ImportResultFailedOnCard(count)
+}
+
+// ImportResultFailedOnCard is the package's ImportResultFailedOnCard in the language of msgs.
+func (msgs Messages) ImportResultFailedOnCard(count string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultFailedOnCard(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultFailedOnCard; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			return " · " + msgs.arg(count) + " failed, still on the card"
+		}
+	}
+}
+
+// ImportResultFailedIn says " · {count} failed, still in “{name}”"
+// in the language the app shows under cx.
+func ImportResultFailedIn(cx *core.Scope, count string, name string) string {
+	return For(cx).ImportResultFailedIn(count, name)
+}
+
+// ImportResultFailedIn is the package's ImportResultFailedIn in the language of msgs.
+func (msgs Messages) ImportResultFailedIn(count string, name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportResultFailedIn(count, name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportResultFailedIn; f != nil {
+			return f(count, name)
+		}
+		switch lang {
+		case "", "en":
+			return " · " + msgs.arg(count) + " failed, still in “" + msgs.arg(name) + "”"
+		}
+	}
+}
+
+// ImportSeconds says "{s} s"
+// in the language the app shows under cx.
+func ImportSeconds(cx *core.Scope, s_ string) string { return For(cx).ImportSeconds(s_) }
+
+// ImportSeconds is the package's ImportSeconds in the language of msgs.
+func (msgs Messages) ImportSeconds(s_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSeconds(s_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSeconds; f != nil {
+			return f(s_)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(s_) + " s"
+		}
+	}
+}
+
+// ImportMinutes says "{m} min {s} s"
+// in the language the app shows under cx.
+func ImportMinutes(cx *core.Scope, m string, s_ string) string { return For(cx).ImportMinutes(m, s_) }
+
+// ImportMinutes is the package's ImportMinutes in the language of msgs.
+func (msgs Messages) ImportMinutes(m string, s_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportMinutes(m, s_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportMinutes; f != nil {
+			return f(m, s_)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(m) + " min " + msgs.arg(s_) + " s"
+		}
+	}
+}
+
+// ImportHours says "{h} h {m} min"
+// in the language the app shows under cx.
+func ImportHours(cx *core.Scope, h string, m string) string { return For(cx).ImportHours(h, m) }
+
+// ImportHours is the package's ImportHours in the language of msgs.
+func (msgs Messages) ImportHours(h string, m string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportHours(h, m))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportHours; f != nil {
+			return f(h, m)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(h) + " h " + msgs.arg(m) + " min"
+		}
+	}
+}
+
+// ImportDone says "Done"
+// in the language the app shows under cx.
+func ImportDone(cx *core.Scope) string { return textFor(cx, textImportDone) }
+
+// ImportDone is the package's ImportDone in the language of msgs.
+func (msgs Messages) ImportDone() string { return msgs.text(textImportDone) }
+
+// ImportShowPhotos says "Show Photos"
+// in the language the app shows under cx.
+func ImportShowPhotos(cx *core.Scope) string { return textFor(cx, textImportShowPhotos) }
+
+// ImportShowPhotos is the package's ImportShowPhotos in the language of msgs.
+func (msgs Messages) ImportShowPhotos() string { return msgs.text(textImportShowPhotos) }

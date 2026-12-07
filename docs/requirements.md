@@ -287,6 +287,15 @@ only as they scroll into view.
 - Pica notices cards from the kernel's mount and unmount events, with no timer and no polling. It
   first lists the volumes off the main thread once the first photo shows (or 1.5 s after the window
   opens without one), so launch is unchanged.
+- When a card goes in while Pica runs, and at launch for a card already in (once the watcher
+  reports after the first photo shows), a floating glass pill centered near the top of the stage
+  names it for 8 s with its tile counts (for example `UNTITLED · 430 photos, 14 videos · Import…`,
+  with a dismiss button). Counts run off the main thread from directory listings only using the
+  same skipping, pairing and sidecar rules as the Import window (a RAW and JPEG pair counts as one
+  photo; videos are omitted when there are none; an empty card shows no pill). Clicking **Import…**
+  opens the Import window on that card. Hovering holds the pill open; it vanishes after 8 s, when
+  dismissed, when the card is pulled or ejected, or when the Import window opens. A second card
+  replaces it, no pill shows while the Import window is open, and it takes no focus or keys.
 - Clicking a card's row opens the first folder in its `DCIM` (in Finder's natural order) that holds
   photos, or `DCIM` itself when none does. The row shows selected while the open folder is on the
   card.
@@ -294,6 +303,105 @@ only as they scroll into view.
   leaves the card's folder first, then ejects the card off the main thread. When the card is in use
   and isn't ejected, a brief notice says so; its row stays.
 - Pulling a card without ejecting it leaves its folder if it was open, and its row goes away.
+- **File › Import…** (Shift+Command+I) opens the Import window, a window of its own opened like
+  Settings; opening it again brings the same window forward. A card's row also has an Import button,
+  before Eject, that opens the window with that card as its source. From the menu, the source is the
+  card that is in, else the last folder chosen if it still exists, else nothing: the window then
+  says there is nothing to import from and offers **Choose Folder…**.
+- The window's sidebar has a **From** section: a source popup listing the cards that are in, the last
+  five folders chosen (those that still exist) and **Choose Folder…**, and an **Include subfolders**
+  switch, on by default. Both are remembered between runs (`import.sources`, `import.subfolders`);
+  changing either reads the source again.
+- Below From, a **To** section says where an import goes. **Photos** is a popup of the last five
+  folders chosen (`import.photoDestinations`, most recent first) and **Choose Folder…**; until one is
+  chosen it is a button that asks for one, and the browser still lists the source. **Videos**, shown
+  when the source holds a video, reads **With the photos** until a folder is chosen, then that
+  folder (`import.videoDestination`); its popup can go back to With the photos. **Organize** is by
+  year and date (`2026/2026-12-06`, the default), by date (`2026-12-06`), or in one folder named in
+  a field under it (`import.layout`, `import.folderName`; a slash in the name becomes a dash);
+  photos and videos use the same layout. Under the section, the room left on the destination, read
+  off the main thread: one line per volume when photos and videos go to different ones.
+- After each read, and again whenever a destination or the layout changes, every file is judged
+  off the main thread: already there when its target holds the same content, already imported
+  when its fingerprint is in the import history (a file in the app's data folder) and its target
+  doesn't hold it, and new otherwise. A file in the history counts as there when its target folder
+  holds its name, or its name with a `-N` an earlier import gave it, at its size, so no target of
+  it is opened. A file already imported can be copied again: its target is free, as a new file's.
+  A newer judgement cancels one in flight, and while one runs the list stays as it is. With no
+  Photos folder chosen, or one that can't be read, files are judged by the history alone. Once a
+  Photos folder is chosen, each day's header says where the day lands (`→ 2026/2026-12-05`).
+- Reading a source runs off the main thread and shows its progress (files read of the total). It
+  stops when the source changes or the window closes. A source that can't be read says so plainly,
+  and a card pulled while the window shows it says it is no longer connected; cards going in or out
+  update the popup.
+- The browser lists the source's photos and videos by day, oldest first, under a header per day
+  (a box, its date, how many photos and videos it lists, and where it lands) that stays pinned at
+  the top while its day scrolls. It shows once the first judgement after a read lands. A tile shows
+  the item's thumbnail, a box at its top left, and its file name, with a `RAW+J` badge for a RAW and
+  JPEG pair; a video shows a play mark and its length, or its size when it has none. Thumbnails load
+  only for rows near the screen. A tile-size slider at the left of the bottom bar (80–240 points,
+  128 by default, remembered as `import.tileSize`) sets the tiles' size, and the columns follow the
+  window's width. The bottom bar also says how many tiles are highlighted and what would be
+  imported: the photos and videos ticked and listed and the size of their files (**Nothing to
+  import** when there are none).
+- A filter bar over the browser lists **New** (items with a new file, the default) or **All**, and
+  the kinds **RAW**, **JPEG** (every processed still, HEIF and PNG too) and **Video**, all three on
+  by default; each choice shows how many items it would list under the others. A pair is listed
+  while either of its kinds is. **Tick All** and **Untick All** take what is listed. The filter lasts
+  while the window is open, and changing it never changes a tick; the highlight keeps only the
+  tiles still listed.
+- What is imported is what is ticked and listed and not already there, with the sidecars of what
+  is: with JPEG off, a pair is its RAW alone. Under New only new files are listed, so a file
+  imported before is copied again only when it is ticked under All; that brings back a copy deleted
+  by mistake, or imports a card to a second destination. A read's first judgement ticks everything
+  with a new file. Ticks stay through filter changes and later judgements, but an item found wholly
+  at its target loses its tick; reading the source again (another source, Include subfolders, a
+  card put back) ticks everything new again. Ticks are kept by file content, so files the same to
+  the byte share one. Unticked tiles are dim. Under All, an item with nothing new is dim too and
+  says **Imported**; its box ticks it, to be copied again, unless the item is wholly at its target,
+  where its box doesn't respond. **Tick All** under All ticks everything that can be ticked.
+- A tile's box ticks or unticks it; on a highlighted tile it sets every highlighted tile to the
+  opposite of that tile's state, and Space does the same from the tile the highlight moved to last.
+  A day's box shows all, some or none of what is listed of the day ticked, and ticks it all from
+  none or some and unticks it from all; the day's counts then say how many of each kind are ticked
+  (`3 of 8 photos, 1 video`), counting what can be ticked. With the whole day at its targets the
+  box doesn't respond.
+- Listing New with nothing new in the source, the browser says **Everything here is already
+  imported** and offers **Show All**, which lists All. When the kinds chosen list nothing, it says
+  **Nothing here matches these filters**.
+- Tiles are highlighted as in Finder: a click highlights one, Shift-click a range from the last one
+  clicked, Command-click adds or removes one; the arrow keys move the highlight (up and down keep
+  the column across days) and keep it in view, Shift-arrows extend it, Command-A highlights all and
+  Escape clears it. Letters and digits do nothing. A double-click or Command-Y opens Quick Look on
+  the listed items, starting at the highlighted one; for a RAW and JPEG pair it shows the RAW.
+- Below To, an **Options** section: **Verify copies** (`import.verify`, on by default) reads each
+  copy back, bypassing the cache, and compares it with the source's checksum before it counts as
+  imported; **Eject card when done** (`import.eject`, on by default) shows while the source is on a
+  card.
+- The bottom bar ends with **Cancel**, which closes the window, and **Import N Items**, the default
+  button (Return), N being the tiles that would be imported. Import is off while nothing would be
+  imported, while no Photos folder is chosen, and while the source is read or judged.
+- An import copies what would be imported off the main thread. Each file is written beside its
+  target under a temporary name, verified when Verify copies is on, renamed into place, and added
+  to the import history. While it runs, the Mac doesn't sleep (the display may), the sidebar, the
+  filter bar and the boxes are locked, and the browser keeps listing what it listed when the import
+  started until the filter changes. Each tile's mark says it is waiting (a ring), being copied (a
+  filling circle), copied (a tick) or failed; each day's header names the file being copied and its
+  place in the day (`DSC01702.ARW · 4 of 94`), then how much of the day is copied (`5 of 6 copied`,
+  `copied and verified`, `2 failed`). The bottom bar shows the items and the size copied of the
+  whole, a progress bar, the speed and the time left once a second has passed, and **Stop**.
+- The window can close while an import runs: the import goes on, and opening the window again shows
+  it as it is, or how it ended. Closing the window after it ended starts the next one afresh.
+- **Stop**, the source going away, a destination going away, or a full destination ends the import:
+  what was copied stays, the file being copied is removed, and the bottom bar says what happened
+  (`Stopped · 3 of 13 imported`, `“UNTITLED” was disconnected · …`, `“Photos” is full · …`).
+- Once it ends, the bottom bar says what was imported, its size and how long it took, that every
+  copy was verified when it was, and that the card was ejected (`156 photos and 5 videos imported ·
+  15.9 GB in 5 min 20 s · every copy verified · card ejected`), or how many failed (`3 failed, still
+  on the card`). The files are judged again. **Done** closes the window; **Show Photos** opens the
+  folder of the newest day imported (photos before videos) in the main window's grid and closes the
+  window. With Eject card when done on and nothing failed, the card is ejected as from the sidebar,
+  and an eject that fails says so in the main window.
 
 ### Settings
 
@@ -374,6 +482,10 @@ an M5 Pro on 2026-11-26.
 | CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
+| Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 1–14 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 128–144 ms from choosing a layout in the Organize popup to the plan landing, its ticks taken and the list listed again. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
+| Import: copying | where the card or the network is the limit, an import without verification is at least 90 % of `cp -p`; verification reads every copy back, so it costs about as much again | to a share over gigabit Ethernet, 81.6 MB/s without verification and 43.8 MB/s with it, against 64.6 MB/s for `cp -p`; to the internal SSD, where neither is the limit, 817 and 649 MB/s against 1,889 MB/s. 80 files (629 MB) from an exFAT disk image. On a share, verification reads from the server: reading back a 128 MiB copy received 133.9 MiB, where reopening it without bypassing the cache received none. `TestImportSpeedOnVolume` on 2026-12-07 |
+| Import: scrolling the browser | the display's frame rate | 59.4–59.7 fps at 60 Hz over 2,000 tiles with their boxes across 20 days (p95 19.3–19.5 ms, 0.8–1.5% of frames dropped). `TestImportScrollingOnMac`, same VM and date |
 | Download size (macOS) | ≤ 30 MB (including GPU-accelerated RAW engine) | 13.2 MB base app (~4 MB DMG) + ~16 MB `libpica_raw.dylib` (~7.6 MB compressed) |
 
 Camera RAW photos are measured with `TestRawMasterSpeedOnRAWs` (headless, the viewer's own

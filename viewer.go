@@ -261,7 +261,27 @@ type viewer struct {
 	volumeStop         func()
 	volumeWatchStarted bool
 	volumeWatchTimer   func() bool
-	ejecting           map[string]bool // mount points being ejected
+	ejecting           map[string]bool    // mount points being ejected
+	volumesListed      *core.Signal[bool] // the watcher has reported once
+
+	// Stage card-detected pill (devices.go).
+	cardPill        *core.Signal[cardPillState]
+	cardPillVisible *core.Signal[bool]
+	cardPillPending string // card root currently being counted off the main thread
+	cardPillHover   bool
+	cardPillStop    func() bool
+	cardPillUnmount func() bool
+	cardPillCancel  context.CancelFunc
+	cardPillGen     uint64
+
+	// The Import window (import.go): its state while it is open, the
+	// source it opens on, and its dialog where no window opens.
+	imp         *importWindow
+	importStart string
+	// gridOpening is the opening (opening's count) that shows its folder
+	// as a grid once listed.
+	gridOpening uint64
+	importModal *core.Signal[bool]
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -304,6 +324,7 @@ func newViewer(cx *core.Scope) *viewer {
 		cacheStats:          core.NewSignal(cx, thumbcache.Stats{}),
 		cacheStatsLoaded:    core.NewSignal(cx, false),
 		settingsModal:       core.NewSignal(cx, false),
+		importModal:         core.NewSignal(cx, false),
 		releaseNotesModal:   core.NewSignal(cx, false),
 
 		toolbarPinned:     core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
@@ -395,10 +416,20 @@ func (v *viewer) openDir(dir string) {
 				mark("listed")
 				v.openedDir, v.openedSubdirs = clean, f.Subdirs
 				v.show(&f, 0)
+				if v.gridOpening == n {
+					v.gridShown.Set(true)
+				}
 			}
 			v.syncNeighbors()
 		})
 	}()
+}
+
+// openDirInGrid opens dir as openDir does, showing it as a grid once it
+// is listed.
+func (v *viewer) openDirInGrid(dir string) {
+	v.openDir(dir)
+	v.gridOpening = v.opening
 }
 
 // openPath opens path; when quiet is true (used for automatic startup folders),
@@ -1025,6 +1056,11 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncRawReady)
 	v.cx.Effect(v.syncProfileBrowser)
 	v.cx.Effect(v.syncHistogram)
+	v.cx.Effect(func() {
+		if v.importModal.Get() {
+			v.dismissCardPill()
+		}
+	})
 	return core.View{
 		StyleFunc: func() core.Style {
 			s := core.Style{FlexGrow: 1}
@@ -1054,11 +1090,13 @@ func (v *viewer) view() core.Node {
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoShown.Get() }, Then: v.closedRightSidebarToggle},
 					core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
+					core.Show{When: func() bool { return v.cardPill.Get().path != "" }, Then: v.cardPillView},
 				}},
 				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.rightSidebar},
 			}},
 			v.settingsDialog(v.cx),
 			v.releaseNotesDialog(v.cx),
+			v.importDialog(v.cx),
 		}}
 }
 
@@ -1378,6 +1416,11 @@ func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 		{Label: tr.MenuFile(), Items: []desktop.MenuItem{
 			{Label: tr.MenuOpen(), Shortcut: "mod+o", OnSelect: v.pick},
 			{Label: tr.MenuOpenFolder(), Shortcut: "mod+shift+o", OnSelect: v.pickFolder},
+			{Separator: true},
+			{Label: tr.MenuImport(), Shortcut: "mod+shift+i", OnSelect: func() {
+				v.dismissCardPill()
+				v.openImport("")
+			}},
 			{Separator: true},
 			{Role: desktop.MenuClose},
 		}},

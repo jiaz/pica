@@ -66,18 +66,56 @@ they keep compiling.
   (folder sidebar and parent/sibling/subfolder navigation), `titlebar.go` (Windows 11 title bar and
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
-  in the sidebar's Devices section: watching volumes, opening and ejecting a card).
+  in the sidebar's Devices section and the stage card-detected pill: watching volumes, counting
+  tiles off the main thread, opening and ejecting a card).
+- The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
+  or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
+  thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks
+  (`pick.Marks`, `DefaultMarks` on a read's first plan) and the highlight (`pick.Highlight` by main
+  file), Quick Look; the hooks `importScan`, `quickLook` and `closeImportWindow`, the last since a
+  headless second window records a close and stays open), `import_view.go` (the window: the
+  sidebar's From section, the pane's messages, the bottom bar; the state lives in a scope of the
+  viewer's own, `viewer.imp`, kept while an import runs or its result shows with the window closed),
+  `import_to.go` (the sidebar's To section: the Photos and Videos folders, the layout and the room
+  left; the import history, loaded once off the main thread; and `importer.Plan` run off the main
+  thread after each read and each change of destination or layout, a newer plan cancelling one in
+  flight; the hooks `importPlan`, `importHistoryPath` and `importToday`), `import_pick.go` (the
+  filter bar, the tiles' boxes, the nothing-new state and the bottom bar's summary of
+  `pick.ImportSet`), `import_run.go` (the Options section; Import and Cancel; the run:
+  `importer.Run` off the main thread on the import set, its progress events taken on the main thread
+  a post at a time into `runProg`, the tiles' marks and the days' texts, `KeepAwake` while it runs,
+  Stop; `runPhase` idle, running, stopping or ended; the result in `outcome`, Show Photos, the
+  eject; the hook `importRun`) and `import_browser.go` (the browser: day-header and tile rows in a
+  `core.List` with sticky headers, the day and tile boxes, the tiles, their thumbnails and keys).
+  `import_test.go`, `import_to_test.go`, `import_pick_test.go` and `import_run_test.go` (an import
+  held by the test: its marks, progress, Stop, endings, result, eject, closing and opening during
+  it) test it headless on fake volumes; `import_run_darwin_test.go` has `TestImportFromCardOnMac` (a
+  fake card's mount to verified copies on disk, the eject and Show Photos; with `PICA_EVIDENCE_DIR`
+  it slows the import to record it); `import_darwin_test.go` has `TestImportWindowOnMac` (a fake
+  card in a real window: thumbnails, a pinned header, highlighting, Quick Look, where days land;
+  with `PICA_EVIDENCE_DIR` it records the PR evidence), `TestImportPickingOnMac` (ticking by a day's
+  box, a highlighted range's box and Space, a kind turned off, All and nothing new; with
+  `PICA_EVIDENCE_DIR` it records their evidence), and `TestImportReadingSpeedOnMac`,
+  `TestImportPlanningSpeedOnMac` and `TestImportScrollingOnMac` (the reading, planning and scrolling
+  targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their measurements are
+  appended to, since target runs don't print logs). `onImportListed` and `onImportPlanned`
+  (`perf_hooks.go`) report the browser first showing rows after each read and each plan landing.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
-  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` (`devices_darwin_test.go`) mounts one
-  in a real window, opens it from the sidebar and ejects it.
+  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` and `TestCardPillOnMac`
+  (`devices_darwin_test.go`) mount one in a real window to verify the sidebar row, the stage pill
+  and Import… action, browsing and ejecting.
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
-  fingerprints, EXIF wall-clock days, and MP4/MOV lengths), plans dated non-overwriting targets,
+  fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings
+  only (`Count`), plans dated non-overwriting targets,
   copies and verifies files (`F_NOCACHE` on darwin), and appends to the import history.
   `TestImportSpeedOnVolume` (`speed_darwin_test.go`) times scan and copy against `cp -p` when
   `PICA_IMPORT_BENCH=<source dir>:<dest dir>` is set.
+- `internal/pick`: pure import-browser selection model (`Marks` keyed by main-file fingerprint,
+  pluggable `Facet`/`Filter` with cross-facet counts, `ImportSet`, `GroupByDay`, and generic grid
+  multi-select `Highlight[T]`).
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
 - `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
   stage; `profile_browser.go`: the profile browser's state for the current RAW photo (the
@@ -152,6 +190,7 @@ go tool nsgo test -target macos                      # the same tests directly o
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
 ./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse
+./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)
 ./scripts/fake-card.sh detach card.dmg               # unmount it and detach the image
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```

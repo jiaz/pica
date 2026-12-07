@@ -622,8 +622,8 @@ func TestPlanLayoutsHistoryAlreadyThereAndCollisions(t *testing.T) {
 	if got := byName["DSC00002.JPG"][0].Files[0].Status; got != StatusAlreadyThere {
 		t.Errorf("DSC00002 status = %v, want already_there", got)
 	}
-	if got := byName["DSC00003.JPG"][0].Files[0].Status; got != StatusAlreadyImported {
-		t.Errorf("DSC00003 status = %v, want already_imported", got)
+	if got := byName["DSC00003.JPG"][0].Files[0]; got.Status != StatusAlreadyThere || got.Target != histDestPath {
+		t.Errorf("DSC00003 = %v at %s, want already there at %s", got.Status, got.Target, histDestPath)
 	}
 	p4 := byName["DSC00004.JPG"][0].Files[0]
 	if filepath.Base(p4.Target) != "DSC00004-2.JPG" || p4.Status != StatusNew || !p4.Renamed {
@@ -1104,22 +1104,242 @@ func TestEdgeCasesPartialPairDotRootAndSonyClipFlat(t *testing.T) {
 		t.Errorf("JPG = (%v, renamed=%v, %s), want new false DSC00010.JPG", pfJpg.Status, pfJpg.Renamed, pfJpg.Target)
 	}
 
-	// Rename-time collision on a pair keeps both files on the same -2 suffix.
+	// Passing the half-imported pair to Run skips DSC00010.ARW (already there)
+	// and copies only DSC00010.JPG (renamed to -2 because of the late file).
 	writeTestFile(t, filepath.Join(destDay, "DSC00010.JPG"), []byte("late-jpg"), dayTime)
 	res, err := Run(context.Background(), planned[0].Files, DefaultRunOptions(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(res.Copied[0].Target) != "DSC00010-2.ARW" || filepath.Base(res.Copied[1].Target) != "DSC00010-2.JPG" {
-		t.Fatalf("pair rename targets = %s, %s; want -2 for both", res.Copied[0].Target, res.Copied[1].Target)
+	if len(res.Copied) != 1 || filepath.Base(res.Copied[0].Target) != "DSC00010-2.JPG" {
+		t.Fatalf("half-imported pair Run copied = %+v, want only DSC00010-2.JPG", res.Copied)
+	}
+	if _, err := os.Stat(filepath.Join(destDay, "DSC00010-2.ARW")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already-there RAW should not have been copied to -2: %v", err)
 	}
 	assertNoPartFiles(t, dst)
+
+	// Rename-time collision on a fully new pair keeps both files on the same -2 suffix.
+	srcNew := t.TempDir()
+	dstNew := t.TempDir()
+	writeTestFile(t, filepath.Join(srcNew, "DSC00011.ARW"), []byte("new-raw"), dayTime)
+	writeTestFile(t, filepath.Join(srcNew, "DSC00011.JPG"), []byte("new-jpg"), dayTime)
+	newPairItems, err := Scan(context.Background(), srcNew, ScanOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPlanned, err := Plan(context.Background(), newPairItems, Destinations{Photos: dstNew}, Layout{Kind: LayoutDate}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dstNewDay := filepath.Join(dstNew, "2026-12-06")
+	writeTestFile(t, filepath.Join(dstNewDay, "DSC00011.ARW"), []byte("late-raw"), dayTime)
+	writeTestFile(t, filepath.Join(dstNewDay, "DSC00011.JPG"), []byte("late-jpg"), dayTime)
+	resNew, err := Run(context.Background(), newPlanned[0].Files, DefaultRunOptions(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resNew.Copied) != 2 || filepath.Base(resNew.Copied[0].Target) != "DSC00011-2.ARW" || filepath.Base(resNew.Copied[1].Target) != "DSC00011-2.JPG" {
+		t.Fatalf("pair rename targets = %+v; want -2 for both", resNew.Copied)
+	}
+	assertNoPartFiles(t, dstNew)
 
 	// Cancelled Scan returns context.Canceled immediately.
 	cctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := Scan(cctx, src, ScanOptions{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Scan err = %v, want context.Canceled", err)
+	}
+}
+
+func TestRunCopiesWhatIsNotThereAndSkipsWhatIs(t *testing.T) {
+	src := t.TempDir()
+	dst := t.TempDir()
+	dayTime := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
+	destDay := filepath.Join(dst, "2026-12-06")
+
+	oldHist := []byte("already-in-history-bytes")
+	oldThere := []byte("already-on-disk-bytes-12345")
+	brandNew := []byte("fresh-photo")
+	histThere := []byte("imported-and-still-there")
+	writeTestFile(t, filepath.Join(src, "DSC00001.JPG"), oldHist, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00002.JPG"), oldThere, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00003.JPG"), brandNew, dayTime)
+	writeTestFile(t, filepath.Join(src, "DSC00004.JPG"), histThere, dayTime)
+	writeTestFile(t, filepath.Join(destDay, "DSC00002.JPG"), oldThere, dayTime)
+	writeTestFile(t, filepath.Join(destDay, "DSC00004.JPG"), histThere, dayTime)
+
+	items, err := Scan(context.Background(), src, ScanOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err := LoadHistory(filepath.Join(t.TempDir(), "history.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 3} {
+		if err := hist.Add(items[i].Fingerprint()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	planned, err := Plan(context.Background(), items, Destinations{Photos: dst}, Layout{Kind: LayoutDate}, hist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Imported before and missing now; there but never imported; new;
+	// imported before and still there.
+	mixed := []PlannedFile{planned[0].Files[0], planned[1].Files[0], planned[2].Files[0], planned[3].Files[0]}
+	want := []Status{StatusAlreadyImported, StatusAlreadyThere, StatusNew, StatusAlreadyThere}
+	for i, pf := range mixed {
+		if pf.Status != want[i] {
+			t.Fatalf("%s = %v, want %v", pf.File.Name, pf.Status, want[i])
+		}
+	}
+
+	var events []RunProgress
+	opts := DefaultRunOptions()
+	opts.History = hist
+	opts.SourceRoot = src
+	opts.DestRoots = []string{dst}
+	res, err := Run(context.Background(), mixed, opts, func(p RunProgress) {
+		events = append(events, p)
+	})
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+	if len(res.Copied) != 2 || res.Copied[0].File.File.Name != "DSC00001.JPG" || res.Copied[1].File.File.Name != "DSC00003.JPG" || len(res.Failed) != 0 {
+		t.Fatalf("unexpected result: copied=%+v failed=%+v", res.Copied, res.Failed)
+	}
+	wantBytes := int64(len(oldHist) + len(brandNew))
+	if res.BytesDone != wantBytes {
+		t.Fatalf("BytesDone = %d, want %d", res.BytesDone, wantBytes)
+	}
+	for _, ev := range events {
+		if ev.FilesTotal != 2 || ev.BytesTotal != wantBytes {
+			t.Fatalf("event totals = %d files / %d bytes, want 2 / %d", ev.FilesTotal, ev.BytesTotal, wantBytes)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(destDay, "DSC00001.JPG")); err != nil || string(got) != string(oldHist) {
+		t.Fatalf("the file imported before was not copied again: %q, %v", got, err)
+	}
+	for _, name := range []string{"DSC00002-2.JPG", "DSC00004-2.JPG"} {
+		if _, err := os.Stat(filepath.Join(destDay, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a file already there was copied again as %s: %v", name, err)
+		}
+	}
+	if hist.Has(items[1].Fingerprint()) || !hist.Has(items[2].Fingerprint()) {
+		t.Fatal("history should gain only the newly copied file")
+	}
+
+	// A list of files all already there does nothing, emits no events, and
+	// creates no directories.
+	unusedDst := filepath.Join(t.TempDir(), "unused")
+	onlyThere := []PlannedFile{mixed[1], mixed[3]}
+	onlyThere[0].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00002.JPG")
+	onlyThere[1].Target = filepath.Join(unusedDst, "2026-12-06", "DSC00004.JPG")
+	called := false
+	resThere, err := Run(context.Background(), onlyThere, DefaultRunOptions(), func(RunProgress) { called = true })
+	if err != nil || called || len(resThere.Copied) != 0 || len(resThere.Failed) != 0 || resThere.BytesDone != 0 {
+		t.Fatalf("all-there Run = %+v, %v, called=%v", resThere, err, called)
+	}
+	if _, err := os.Stat(unusedDst); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("all-there Run created target folder: %v", err)
+	}
+}
+
+func TestCountMatchesScanWithoutReadingFiles(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local)
+
+	// Build several distinct trees: empty, dot/orphan/skipped-only, rich mixed card.
+	empty := t.TempDir()
+
+	ignoredOnly := t.TempDir()
+	writeTestFile(t, filepath.Join(ignoredOnly, ".DS_Store"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, ".hidden", "IMG_0001.JPG"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.XMP"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.THM"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHAN.WAV"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "DCIM", "100MSDCF", "ORPHANM01.XML"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "PRIVATE", "M4ROOT", "THMBNL", "C0001T01.JPG"), []byte("x"), t0)
+	writeTestFile(t, filepath.Join(ignoredOnly, "PRIVATE", "M4ROOT", "SUB", "C0001S01.MP4"), []byte("x"), t0)
+
+	rich := t.TempDir()
+	writeTestFile(t, filepath.Join(rich, "ROOT_1.JPG"), []byte("j"), t0)
+	writeTestFile(t, filepath.Join(rich, "._ROOT_1.JPG"), []byte("dot"), t0)
+	dcim := filepath.Join(rich, "DCIM", "100MSDCF")
+	// RAW+JPEG pair + XMP -> 1 photo on darwin (1 JPEG on !darwin).
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.ARW"), []byte("raw1"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.JPG"), []byte("jpg1"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.XMP"), []byte("xmp1"), t0)
+	// Same-stem PNG does not pair with the RAW+JPEG.
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.PNG"), []byte("png1"), t0)
+	// Second RAW sharing stem becomes its own tile on darwin.
+	writeTestFile(t, filepath.Join(dcim, "DSC00001.DNG"), []byte("dng1"), t0)
+	// Unpaired JPEG + unpaired RAW.
+	writeTestFile(t, filepath.Join(dcim, "DSC00002.JPG"), []byte("jpg2"), t0)
+	writeTestFile(t, filepath.Join(dcim, "DSC00003.ARW"), []byte("raw3"), t0)
+	// Videos with sidecars and skipped Sony folders.
+	m4 := filepath.Join(rich, "PRIVATE", "M4ROOT")
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001.MP4"), []byte("mp4"), t0)
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001M01.XML"), []byte("xml"), t0)
+	writeTestFile(t, filepath.Join(m4, "CLIP", "C0001.WAV"), []byte("wav"), t0)
+	writeTestFile(t, filepath.Join(m4, "THMBNL", "C0001T01.JPG"), []byte("thumb"), t0)
+	writeTestFile(t, filepath.Join(m4, "SUB", "C0001S01.MP4"), []byte("proxy"), t0)
+	writeTestFile(t, filepath.Join(dcim, "MVI_0002.MOV"), []byte("mov"), t0)
+	writeTestFile(t, filepath.Join(dcim, "MVI_0002.THM"), []byte("thm"), t0)
+
+	for _, tc := range []struct {
+		name string
+		root string
+	}{
+		{"empty", empty},
+		{"ignored_only", ignoredOnly},
+		{"rich", rich},
+	} {
+		for _, sub := range []bool{false, true} {
+			var opens atomic.Int32
+			spy := &faultFS{onOpen: func(string) { opens.Add(1) }}
+			got, err := Count(context.Background(), tc.root, ScanOptions{Subfolders: sub, fs: spy})
+			if err != nil {
+				t.Fatalf("%s sub=%v: Count error: %v", tc.name, sub, err)
+			}
+			if opens.Load() != 0 {
+				t.Fatalf("%s sub=%v: Count opened %d files, want 0", tc.name, sub, opens.Load())
+			}
+			items, err := Scan(context.Background(), tc.root, ScanOptions{Subfolders: sub}, nil)
+			if err != nil {
+				t.Fatalf("%s sub=%v: Scan error: %v", tc.name, sub, err)
+			}
+			var want Counts
+			for _, it := range items {
+				if it.Kind == KindVideo {
+					want.Videos++
+				} else {
+					want.Photos++
+				}
+			}
+			if got != want || got.Total() != len(items) {
+				t.Fatalf("%s sub=%v: Count = %+v, want %+v (len %d)", tc.name, sub, got, want, len(items))
+			}
+		}
+	}
+
+	// Verify expected rich darwin totals explicitly (pair collapses ARW+JPG to 1 photo).
+	if runtime.GOOS == "darwin" {
+		got, err := Count(context.Background(), rich, DefaultScanOptions())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (Counts{Photos: 6, Videos: 2}); got != want {
+			t.Fatalf("rich darwin Count = %+v, want %+v", got, want)
+		}
+	}
+
+	// Cancelled context returns immediately.
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Count(cctx, rich, DefaultScanOptions()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Count err = %v, want context.Canceled", err)
 	}
 }
 

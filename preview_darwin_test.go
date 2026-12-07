@@ -41,10 +41,13 @@ type previewMediaEntry struct {
 // previewRecorder captures real window frames via CapturePNG and encodes them
 // into an H.264 MP4 with accurate step durations via ffmpeg's concat demuxer.
 type previewRecorder struct {
-	t      *testing.T
-	app    *nsgotest.App
-	dir    string
-	frames []recordedFrame
+	t   *testing.T
+	app *nsgotest.App
+	// capture takes a frame, when set: another window's, or several
+	// windows' on one canvas. Else frames are the app's window.
+	capture func() []byte
+	dir     string
+	frames  []recordedFrame
 }
 
 type recordedFrame struct {
@@ -63,7 +66,12 @@ func newPreviewRecorder(t *testing.T, app *nsgotest.App) *previewRecorder {
 
 func (r *previewRecorder) frame(hold time.Duration) {
 	r.t.Helper()
-	pngBytes := r.app.CapturePNG()
+	var pngBytes []byte
+	if r.capture != nil {
+		pngBytes = r.capture()
+	} else {
+		pngBytes = r.app.CapturePNG()
+	}
 	name := fmt.Sprintf("f%04d.png", len(r.frames)+1)
 	p := filepath.Join(r.dir, name)
 	if err := os.WriteFile(p, pngBytes, 0o644); err != nil {

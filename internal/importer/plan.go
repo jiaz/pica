@@ -54,6 +54,18 @@ func (p PlannedItem) HasNew() bool {
 	return false
 }
 
+// CanCopy reports whether any of the item's main (non-sidecar) files is not
+// already at its target: new, or imported before and missing from its target
+// now. Only such an item can be ticked; sidecars travel with a main file.
+func (p PlannedItem) CanCopy() bool {
+	for _, f := range p.Files {
+		if !f.File.Role.IsSidecar() && f.Status != StatusAlreadyThere {
+			return true
+		}
+	}
+	return false
+}
+
 // Status summarizes the item's status: StatusNew if any file is new, else
 // StatusAlreadyImported if any file is in history, else StatusAlreadyThere.
 func (p PlannedItem) Status() Status {
@@ -76,6 +88,14 @@ func (p PlannedItem) Status() Status {
 // dest, layout, and history. Destination directory listings and same-size
 // fingerprint checks run with bounded concurrency so planning stays gentle on
 // network shares and cheap to repeat when destination or layout changes.
+// A file whose content already sits at its target is StatusAlreadyThere, and
+// one in history that is missing from its target is StatusAlreadyImported:
+// it can be copied again, so it gets a free target like a new file. A file in
+// history counts as there when its target folder holds its name, or its name
+// with a -N suffix an earlier import gave it, at its size; its target is never
+// opened. Items whose kind has no destination root (dest.For returns "") are
+// judged by history alone: no folder is read for them, and their files get no
+// Target.
 func Plan(ctx context.Context, items []Item, dest Destinations, layout Layout, history *History) ([]PlannedItem, error) {
 	return planWithFS(ctx, items, dest, layout, history, osFS{})
 }
@@ -98,20 +118,15 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 	dirSet := make(map[string]struct{})
 	var uniqueDirs []string
 	for i, it := range items {
-		dir := filepath.Join(dest.For(it.Kind), layout.Subdir(it.Day))
-		itemDirs[i] = dir
-		needDir := false
-		for _, f := range it.Files {
-			if !history.Has(f.Fingerprint) {
-				needDir = true
-				break
-			}
+		root := dest.For(it.Kind)
+		if root == "" {
+			continue
 		}
-		if needDir {
-			if _, ok := dirSet[dir]; !ok {
-				dirSet[dir] = struct{}{}
-				uniqueDirs = append(uniqueDirs, dir)
-			}
+		dir := filepath.Join(root, layout.Subdir(it.Day))
+		itemDirs[i] = dir
+		if _, ok := dirSet[dir]; !ok {
+			dirSet[dir] = struct{}{}
+			uniqueDirs = append(uniqueDirs, dir)
 		}
 	}
 
@@ -157,6 +172,10 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 
 	out := make([]PlannedItem, len(items))
 	for i, it := range items {
+		if dest.For(it.Kind) == "" {
+			out[i] = historyOnly(i, it, history)
+			continue
+		}
 		dir := itemDirs[i]
 		entries := dirIndex[dir]
 		pfiles := make([]PlannedFile, len(it.Files))
@@ -171,7 +190,18 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 				Target:    filepath.Join(dir, f.Name),
 			}
 			if history.Has(f.Fingerprint) {
+				if there, ok := importedThere(entries, f); ok {
+					pf.Status = StatusAlreadyThere
+					pf.Target = there
+					pf.Renamed = filepath.Base(there) != f.Name
+					pfiles[j] = pf
+					continue
+				}
 				pf.Status = StatusAlreadyImported
+				key := reserveKey(dir, f.Name)
+				if _, taken := entries[strings.ToLower(f.Name)]; taken || reserved[key] {
+					collision = true
+				}
 				pfiles[j] = pf
 				continue
 			}
@@ -204,7 +234,7 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 			for {
 				free := true
 				for j := range pfiles {
-					if pfiles[j].Status != StatusNew {
+					if pfiles[j].Status == StatusAlreadyThere {
 						continue
 					}
 					cand := withSuffix(pfiles[j].File.Name, suffix)
@@ -223,7 +253,7 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 				suffix++
 			}
 			for j := range pfiles {
-				if pfiles[j].Status != StatusNew {
+				if pfiles[j].Status == StatusAlreadyThere {
 					continue
 				}
 				cand := withSuffix(pfiles[j].File.Name, suffix)
@@ -233,13 +263,45 @@ func planWithFS(ctx context.Context, items []Item, dest Destinations, layout Lay
 		}
 
 		for _, pf := range pfiles {
-			if pf.Status == StatusNew || pf.Status == StatusAlreadyThere {
-				reserved[reserveKey(dir, filepath.Base(pf.Target))] = true
-			}
+			reserved[reserveKey(dir, filepath.Base(pf.Target))] = true
 		}
 		out[i] = PlannedItem{Item: it, Files: pfiles}
 	}
 	return out, nil
+}
+
+// importedThere looks in a target folder's entries for a file in history: its
+// name, then its name with each -N suffix while one exists, at its size.
+func importedThere(entries map[string]existingEntry, f File) (string, bool) {
+	name := f.Name
+	for suffix := 1; ; suffix++ {
+		if suffix > 1 {
+			name = withSuffix(f.Name, suffix)
+		}
+		ex, ok := entries[strings.ToLower(name)]
+		if !ok {
+			if suffix > 1 {
+				return "", false
+			}
+			continue
+		}
+		if ex.size == f.Size {
+			return ex.path, true
+		}
+	}
+}
+
+// historyOnly plans the item at index i with no destination: a file is
+// already imported when history holds it, and new otherwise.
+func historyOnly(i int, it Item, history *History) PlannedItem {
+	pfiles := make([]PlannedFile, len(it.Files))
+	for j, f := range it.Files {
+		pfiles[j] = PlannedFile{ItemIndex: i, File: f, Kind: it.Kind, Day: it.Day, Status: StatusNew}
+		if history.Has(f.Fingerprint) {
+			pfiles[j].Status = StatusAlreadyImported
+		}
+	}
+	return PlannedItem{Item: it, Files: pfiles}
 }
 
 func readTargetDirs(ctx context.Context, fsys fileSystem, dirs []string) (map[string]map[string]existingEntry, error) {

@@ -90,8 +90,18 @@ On Windows and Linux, use `Ctrl` in place of `⌘` and `Alt` in place of `⌥`.
 | Action | Shortcut |
 | --- | --- |
 | Open Photo / Open Folder | `⌘O` / `⇧⌘O` |
+| Import… (the [Import window](./importing.md)) | `⇧⌘I` |
 | Copy Photo & File | `⌘C` |
 | Copy File Path | `⌥⌘C` |
 | Move to Trash | `⌘⌫` |
 | Settings | `⌘,` |
 | Close Window | `⌘W` |
+
+### Import Window
+
+| Action | Shortcut |
+| --- | --- |
+| Move / extend the highlight | Arrow keys / `⇧` + arrow keys |
+| Highlight a range / add or remove a tile | `⇧`-click / `⌘`-click |
+| Highlight all / clear | `⌘A` / `Esc` |
+| Quick Look | `⌘Y` or double-click |

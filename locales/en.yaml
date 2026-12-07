@@ -16,6 +16,7 @@ ok: OK
 menuFile: File
 menuOpen: Open…
 menuOpenFolder: Open Folder…
+menuImport: Import…
 menuEdit: Edit
 menuView: View
 menuActualSize: Actual Size
@@ -162,6 +163,11 @@ sidebarParentName: "Up to {name}"
 sidebarDevices: DEVICES
 sidebarEject: Eject
 sidebarEjectName: "Eject “{name}”"
+sidebarImport: Import…
+sidebarImportName: "Import from “{name}”"
+cardPillCounts: "· {counts}"
+cardPillLabel: "{name} · {counts}"
+cardPillDismiss: Dismiss
 sidebarPlaces: PLACES
 sidebarNavigation: NAVIGATION
 sidebarSiblings: Sibling Folders
@@ -219,3 +225,96 @@ releaseNotesVersion: "Version {version}"
 releaseNotesAll: All
 releaseNotesOpenWeb: View on Web
 releaseNotesClose: Done
+importTitle: Import
+importFrom: FROM
+importNoSource: No source
+importSourceLabel: Import from
+importCardSize: "{size} card"
+importCardNote: card
+importChooseFolder: Choose Folder…
+importChooseFolderTitle: Choose a Folder to Import From
+importSubfolders: Include subfolders
+importEmptyTitle: Nothing to import from
+importEmptyHint: Put a card in, or choose a folder.
+importReading: "Reading {name}…"
+importReadingCount: "{done} of {total} files"
+importCannotRead: "“{name}” can't be read."
+importGone: "“{name}” is no longer connected."
+importNothing: "There are no photos or videos in “{name}”."
+importPhotos: "{count, plural, one {# photo} other {# photos}}"
+importVideos: "{count, plural, one {# video} other {# videos}}"
+importCountsBoth: "{photos}, {videos}"
+importSummarySize: " · {size}"
+importTileSize: Tile size
+importHighlighted: "{count, plural, one {# highlighted} other {# highlighted}}"
+importPairBadge: RAW+J
+importTo: TO
+importPhotosFolder: Photos
+importVideosFolder: Videos
+importOrganize: Organize
+importChoosePhotosTitle: Choose a Folder to Import Photos Into
+importChooseVideosTitle: Choose a Folder to Import Videos Into
+importWithThePhotos: With the photos
+importLayoutYearDate: By year and date
+importLayoutDate: By date
+importLayoutFolder: In one folder
+importFolderName: Folder name
+importFolderNamePlaceholder: Folder name
+importFreeOn: "{size} free on {volume}"
+importFree: "{size} free"
+importNew: New
+importAll: All
+importRAW: RAW
+importJPEG: JPEG
+importVideo: Video
+importTickAll: Tick All
+importUntickAll: Untick All
+importTickLabel: "Import {name}"
+importSomePhotos: "{ticked} of {count, plural, one {# photo} other {# photos}}"
+importSomeVideos: "{ticked} of {count, plural, one {# video} other {# videos}}"
+importAlreadyImported: Imported
+importNothingNew: Everything here is already imported
+importNothingListed: Nothing here matches these filters
+importShowAll: Show All
+importNothingToImport: Nothing to import
+importOptions: OPTIONS
+importVerify: Verify copies
+importEject: Eject card when done
+importCancel: Cancel
+importStart: "{count, plural, one {Import # Item} other {Import # Items}}"
+importStartNothing: Import
+importStop: Stop
+importStopping: Stopping…
+importKeepAwake: Importing photos
+importRunCount: "{done} of {total} · {doneSize} of {totalSize}"
+importRate: "{size}/s"
+importRateLeft: "{rate} · {left}"
+importLeftSoon: less than a minute left
+importLeftMinutes: "about {count} min left"
+importLeftHours: "about {count, plural, one {# hour} other {# hours}} left"
+importMarkWaiting: Waiting
+importMarkCopying: Copying
+importMarkDone: Copied
+importMarkFailed: Failed
+importDayCopying: "{name} · {pos} of {total}"
+importDayCopied: "{counts} · copied"
+importDayVerified: "{counts} · copied and verified"
+importDaySomeCopied: "{counts} · {done} of {total} copied"
+importDayFailed: "{counts} · {failed} failed"
+importCountsAnd: "{photos} and {videos}"
+importResultImported: "{what} imported"
+importResultSize: " · {size} in {time}"
+importResultVerified: " · every copy verified"
+importResultEjected: " · card ejected"
+importResultSome: "{done} of {total}"
+importResultStopped: "Stopped · "
+importResultGone: "“{name}” was disconnected · "
+importResultFull: "“{name}” is full · "
+importResultFailedRun: "The import stopped · "
+importResultFailedOnCard: " · {count} failed, still on the card"
+importResultFailedIn: " · {count} failed, still in “{name}”"
+importSeconds: "{s} s"
+importMinutes: "{m} min {s} s"
+importHours: "{h} h {m} min"
+importDone: Done
+importShowPhotos: Show Photos

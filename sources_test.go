@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -487,11 +488,36 @@ func sourcesShowRAFPreview(t *testing.T, path string, preview []byte, engine boo
 	}
 }
 
+// newQueueTestSources builds a sources instance without launching background
+// thumbWorker goroutines so queue-order and scheduling unit tests inspect
+// internal queues deterministically without racing workers.
+func newQueueTestSources(cx *core.Scope) *sources {
+	s := &sources{
+		cx:                 cx,
+		upgradeDelay:       defaultUpgradeDelay,
+		scrollUpgradeDelay: defaultScrollUpgradeDelay,
+		maxUpgradeWorkers:  defaultMaxUpgradeWorkers,
+		changed:            core.NewSignal(cx, uint64(0)),
+		signals:            map[sourceKey]*core.Signal[uint64]{},
+		kept:               map[sourceKey]core.ImageSource{},
+		previews:           map[string]core.ImageSource{},
+		pending:            map[sourceKey]bool{},
+		persisted:          map[string]bool{},
+		engineOnly:         map[string]bool{},
+		watched:            map[sourceKey]int{},
+		queued:             map[thumbJob]bool{},
+		diskTried:          map[sourceKey]bool{},
+		gridVisible:        map[string]bool{},
+	}
+	s.cond = sync.NewCond(&s.mu)
+	cx.Cleanup(s.close)
+	return s
+}
+
 func TestSourcesGridFastQueuePrioritizesVisibleFIFOAndOffscreenLIFO(t *testing.T) {
 	var s *sources
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s = newSources(cx)
-		s.setHeroBusy(true)
+		s = newQueueTestSources(cx)
 		off1 := sourceKey{"/tmp/off1.jpg", sourceGrid}
 		off2 := sourceKey{"/tmp/off2.jpg", sourceGrid}
 		vis1 := sourceKey{"/tmp/vis1.jpg", sourceGrid}
@@ -602,8 +628,7 @@ func TestSourcesGridSkipsOffscreenUpgradesAndUpgradesWhenVisible(t *testing.T) {
 func TestSourcesUpgradeCapPreservesFastWorkersDuringActiveUpgrades(t *testing.T) {
 	var s *sources
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s = newSources(cx)
-		s.setHeroBusy(true)
+		s = newQueueTestSources(cx)
 		s.maxUpgradeWorkers = 2
 		s.upgradeDelay = 0
 		s.scrollUpgradeDelay = 0
@@ -642,8 +667,7 @@ func TestSourcesUpgradeCapPreservesFastWorkersDuringActiveUpgrades(t *testing.T)
 func TestSourcesOffscreenFastEnqueueDoesNotDeferVisibleUpgrades(t *testing.T) {
 	var s *sources
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s = newSources(cx)
-		s.setHeroBusy(true)
+		s = newQueueTestSources(cx)
 		s.upgradeDelay = 500 * time.Millisecond
 
 		vis := sourceKey{"/tmp/vis.jpg", sourceGrid}
