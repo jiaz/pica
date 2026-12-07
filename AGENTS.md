@@ -67,6 +67,11 @@ they keep compiling.
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs).
 - `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
+- `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
+  fingerprints, EXIF wall-clock days, and MP4/MOV lengths), plans dated non-overwriting targets,
+  copies and verifies files (`F_NOCACHE` on darwin), and appends to the import history.
+  `TestImportSpeedOnVolume` (`speed_darwin_test.go`) times scan and copy against `cp -p` when
+  `PICA_IMPORT_BENCH=<source dir>:<dest dir>` is set.
 - `internal/viewport`: zoom and pan math (fit, actual size, zoom around a point, clamping, steps).
 - `sources.go`: what each photo's views show; `raw.go`: progressive RAW upgrade orchestration on the
   stage; `profile_browser.go`: the profile browser's state for the current RAW photo (the
