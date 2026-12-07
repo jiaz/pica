@@ -150,13 +150,23 @@ func (v *viewer) cancelCopyNotice() {
 
 // showCopyNotice briefly displays the floating glass confirmation pill after
 // copying a file or folder path.
-func (v *viewer) showCopyNotice(kind copyNoticeKind) {
+func (v *viewer) showCopyNotice(kind copyNoticeKind) { v.showNotice(kind, "") }
+
+// showNotice briefly displays the floating glass notice pill, naming name
+// where its kind says something of a card; one saying something failed
+// stays longer.
+func (v *viewer) showNotice(kind copyNoticeKind, name string) {
 	v.cancelCopyNotice()
 	v.cx.Batch(func() {
 		v.copyNoticeKind.Set(kind)
+		v.copyNoticeName.Set(name)
 		v.copyNoticeVisible.Set(true)
 	})
-	v.copyNoticeStop = v.cx.AfterFunc(copyNoticeDuration, func() {
+	d := copyNoticeDuration
+	if kind.failed() {
+		d = ejectNoticeDuration
+	}
+	v.copyNoticeStop = v.cx.AfterFunc(d, func() {
 		v.copyNoticeStop = nil
 		v.copyNoticeVisible.Set(false)
 	})

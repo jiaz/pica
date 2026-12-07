@@ -49,6 +49,8 @@ var Parameters = map[string][]string{
 	"NoPictures":                     {"name"},
 	"CannotTrash":                    {"name"},
 	"MenuSwitchToProcessed":          {"format"},
+	"ToastEjectBusy":                 {"name"},
+	"ToastEjectFailed":               {"name"},
 	"GridCount":                      {"count"},
 	"ToolbarPosition":                {"current", "total"},
 	"ToolbarPercent":                 {"percent"},
@@ -66,6 +68,7 @@ var Parameters = map[string][]string{
 	"InfoSeconds":                    {"s_"},
 	"InfoEV":                         {"ev"},
 	"SidebarParentName":              {"name"},
+	"SidebarEjectName":               {"name"},
 	"SettingsCacheSummary":           {"size", "count"},
 	"SettingsCacheSizeMB":            {"mb"},
 	"SettingsCacheSizeGB":            {"gb"},
@@ -84,6 +87,8 @@ type Translation struct {
 	NoPictures                     func(name string) string
 	CannotTrash                    func(name string) string
 	MenuSwitchToProcessed          func(format string) string
+	ToastEjectBusy                 func(name string) string
+	ToastEjectFailed               func(name string) string
 	GridCount                      func(count int) string
 	ToolbarPosition                func(current string, total string) string
 	ToolbarPercent                 func(percent string) string
@@ -101,6 +106,7 @@ type Translation struct {
 	InfoSeconds                    func(s_ string) string
 	InfoEV                         func(ev string) string
 	SidebarParentName              func(name string) string
+	SidebarEjectName               func(name string) string
 	SettingsCacheSummary           func(size string, count int) string
 	SettingsCacheSizeMB            func(mb string) string
 	SettingsCacheSizeGB            func(gb string) string
@@ -244,6 +250,8 @@ const (
 	textWindowClose
 	textSidebarTitle
 	textSidebarParent
+	textSidebarDevices
+	textSidebarEject
 	textSidebarPlaces
 	textSidebarNavigation
 	textSidebarSiblings
@@ -432,6 +440,8 @@ var keyOfText = [numTexts]string{
 	"windowClose",
 	"sidebarTitle",
 	"sidebarParent",
+	"sidebarDevices",
+	"sidebarEject",
 	"sidebarPlaces",
 	"sidebarNavigation",
 	"sidebarSiblings",
@@ -618,6 +628,8 @@ var textsEn = i18n.NewTexts(""+
 	"Close"+
 	"Folders"+
 	"Parent Folder"+
+	"DEVICES"+
+	"Eject"+
 	"PLACES"+
 	"NAVIGATION"+
 	"Sibling Folders"+
@@ -801,6 +813,8 @@ var textsEn = i18n.NewTexts(""+
 		5,
 		7,
 		13,
+		7,
+		5,
 		6,
 		10,
 		15,
@@ -920,6 +934,12 @@ func Supply(lang string, t Translation) {
 	if t.MenuSwitchToProcessed != nil {
 		s.MenuSwitchToProcessed = t.MenuSwitchToProcessed
 	}
+	if t.ToastEjectBusy != nil {
+		s.ToastEjectBusy = t.ToastEjectBusy
+	}
+	if t.ToastEjectFailed != nil {
+		s.ToastEjectFailed = t.ToastEjectFailed
+	}
 	if t.GridCount != nil {
 		s.GridCount = t.GridCount
 	}
@@ -970,6 +990,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SidebarParentName != nil {
 		s.SidebarParentName = t.SidebarParentName
+	}
+	if t.SidebarEjectName != nil {
+		s.SidebarEjectName = t.SidebarEjectName
 	}
 	if t.SettingsCacheSummary != nil {
 		s.SettingsCacheSummary = t.SettingsCacheSummary
@@ -1394,6 +1417,46 @@ func ToastFolderPathCopied(cx *core.Scope) string { return For(cx).ToastFolderPa
 
 // ToastFolderPathCopied is the package's ToastFolderPathCopied in the language of msgs.
 func (msgs Messages) ToastFolderPathCopied() string { return msgs.text(textToastFolderPathCopied) }
+
+// ToastEjectBusy says "“{name}” is in use and wasn't ejected"
+// in the language the app shows under cx.
+func ToastEjectBusy(cx *core.Scope, name string) string { return For(cx).ToastEjectBusy(name) }
+
+// ToastEjectBusy is the package's ToastEjectBusy in the language of msgs.
+func (msgs Messages) ToastEjectBusy(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ToastEjectBusy(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ToastEjectBusy; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” is in use and wasn't ejected"
+		}
+	}
+}
+
+// ToastEjectFailed says "“{name}” wasn't ejected"
+// in the language the app shows under cx.
+func ToastEjectFailed(cx *core.Scope, name string) string { return For(cx).ToastEjectFailed(name) }
+
+// ToastEjectFailed is the package's ToastEjectFailed in the language of msgs.
+func (msgs Messages) ToastEjectFailed(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ToastEjectFailed(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ToastEjectFailed; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "“" + msgs.arg(name) + "” wasn't ejected"
+		}
+	}
+}
 
 // PairFormatRaw says "RAW"
 // in the language the app shows under cx.
@@ -2402,6 +2465,40 @@ func (msgs Messages) SidebarParentName(name string) string {
 		switch lang {
 		case "", "en":
 			return "Up to " + msgs.arg(name)
+		}
+	}
+}
+
+// SidebarDevices says "DEVICES"
+// in the language the app shows under cx.
+func SidebarDevices(cx *core.Scope) string { return For(cx).SidebarDevices() }
+
+// SidebarDevices is the package's SidebarDevices in the language of msgs.
+func (msgs Messages) SidebarDevices() string { return msgs.text(textSidebarDevices) }
+
+// SidebarEject says "Eject"
+// in the language the app shows under cx.
+func SidebarEject(cx *core.Scope) string { return For(cx).SidebarEject() }
+
+// SidebarEject is the package's SidebarEject in the language of msgs.
+func (msgs Messages) SidebarEject() string { return msgs.text(textSidebarEject) }
+
+// SidebarEjectName says "Eject “{name}”"
+// in the language the app shows under cx.
+func SidebarEjectName(cx *core.Scope, name string) string { return For(cx).SidebarEjectName(name) }
+
+// SidebarEjectName is the package's SidebarEjectName in the language of msgs.
+func (msgs Messages) SidebarEjectName(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SidebarEjectName(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SidebarEjectName; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Eject “" + msgs.arg(name) + "”"
 		}
 	}
 }

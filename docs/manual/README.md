@@ -42,7 +42,7 @@ Repeat once for each file extension you want Pica to open by default (for exampl
 
 ## Manual Chapters
 
-1. [Browsing, Views & Folder Management](./browsing-and-viewing.md) — Opening files and folders, floating HUD, Folders sidebar & Pinned Places, Filmstrip, All Photos grid, zoom & pan, RAW + JPEG pair grouping, and quick actions.
+1. [Browsing, Views & Folder Management](./browsing-and-viewing.md) — Opening files and folders, floating HUD, Folders sidebar & Pinned Places, camera cards under Devices, Filmstrip, All Photos grid, zoom & pan, RAW + JPEG pair grouping, and quick actions.
 2. [RAW Engine, Color Profiles & Lens Correction](./raw-and-lens-correction.md) — Three-stage GPU RAW pipeline, 4096 px disk master cache (~40 ms revisits), Adobe / Camera Matching / custom profiles, automatic lens correction, and **Lightroom vs. Camera distortion alignment**.
 3. [Inspector, Live Histogram & Clipping](./inspector-and-histogram.md) — Extensible right sidebar, additive 7-color RGB histogram, five tonal zones, live RGB pixel probe, shadow/highlight clipping overlays (`J`), and EXIF / ICC metadata.
 4. [Performance, Caching & NAS Workflows](./performance-and-nas.md) — How Pica keeps local and SMB/NAS photo libraries responsive at 60 fps, tuning thumbnail & RAW master caches, and measured benchmarks.
