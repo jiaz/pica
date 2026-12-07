@@ -374,7 +374,9 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 		TestID:    "import-tile",
 		Role:      core.RoleButton,
 		LabelFunc: func() string { return validUTF8(item().Name) },
-		Selected:  lit,
+		// A failed tile says why, as its mark's tooltip does.
+		AccessibilityDescriptionFunc: func() string { return w.failReason(cx, planned()) },
+		Selected:                     lit,
 		OnPress: func(e core.PressEvent) {
 			i := core.Untracked(cx, index)
 			if e.Clicks >= 2 {

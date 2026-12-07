@@ -137,7 +137,30 @@ If some files couldn't be copied, the bottom bar says how many failed and that t
 
 ![An import with two photos failed: the Failed chip chosen in the filter bar, the two photos marked with an exclamation point, and the bottom bar saying 6 of 8 imported and 2 failed, still on the card, with Done and Try Again](./images/importing-failed.webp)
 
+Hold the pointer over a failed tile's mark to see why it failed: the copy didn't match the original when it was checked, Pica couldn't read it or write it to its folder (or isn't allowed to), there was no room left for it, or its card or folder was disconnected. VoiceOver reads the same reason on the tile.
+
 Everything you imported is in Pica's import history, so the next time you open this card, **New** lists only what was shot since.
+
+## While an Import Runs
+
+You can close the Import window and go on looking at photos. The card's row under **Devices** in the sidebar keeps count of the items done out of all of them, with a ring that fills as they go, in place of the Import and Eject buttons. Click the row to bring the Import window back. The card can't be ejected until the import ends.
+
+![The main window during an import: the card's row under Devices saying 6 / 13 with a ring a little under half full, in place of the Import and Eject buttons](./images/importing-row.webp)
+
+When the import ends with the Import window closed, a pill at the top of the main window says so for a few seconds, like the one that announces a card. Click **Show** to open the newest day you imported in the grid. If the import was stopped, lost its card or destination, ran out of room or had failures, the pill says what happened, as the Import window would, and **Open Import** opens the window to see it. The row goes back to its buttons, or goes away with the card if it was ejected.
+
+![The pill at the top of the main window after an import: Imported 12 photos and 1 video, with Show and a close button](./images/importing-finished.webp)
+
+### Quitting During an Import
+
+If you quit Pica (**Pica → Quit Pica**, `⌘Q`, or closing its last window) while an import runs, Pica asks first, saying how much is copied:
+
+- **Keep Importing** (or `Return` or `Esc`) goes on with the import.
+- **Stop and Quit** stops the import as **Stop** does, so what's copied stays and no half-written file is left behind, then quits.
+
+![The question shown when quitting during an import: An import is running, 6 of 13 items are copied, stopping keeps them and the rest stay on the card, with Keep Importing and Stop and Quit](./images/importing-quit.webp)
+
+If your Mac logs out or shuts down during an import, Pica stops it the same way without asking.
 
 ## Speed
 

@@ -282,6 +282,10 @@ type viewer struct {
 	// as a grid once listed.
 	gridOpening uint64
 	importModal *core.Signal[bool]
+	// importing is the import running, as the main window shows it, and
+	// quitAfterImport the quit waiting for it to stop (import_follow.go).
+	importing       *core.Signal[importFollow]
+	quitAfterImport func(quit bool)
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -347,6 +351,7 @@ func newViewer(cx *core.Scope) *viewer {
 	v.initInspector()
 	v.initHistogram()
 	v.initDevices()
+	v.initImportFollow()
 	cx.Cleanup(v.cancelToolbarHide)
 	cx.Cleanup(v.cancelCopyNotice)
 	cx.Cleanup(v.cancelScrubSettle)
@@ -1090,7 +1095,7 @@ func (v *viewer) view() core.Node {
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoShown.Get() }, Then: v.closedRightSidebarToggle},
 					core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
-					core.Show{When: func() bool { return v.cardPill.Get().path != "" }, Then: v.cardPillView},
+					core.Show{When: func() bool { return v.cardPill.Get().shown() }, Then: v.cardPillView},
 				}},
 				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.rightSidebar},
 			}},

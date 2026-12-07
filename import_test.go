@@ -132,7 +132,7 @@ func importFolder(t *testing.T, app *nsgotest.App, name string, n int) string {
 }
 
 // startImport starts the app with the card in and its row in the sidebar.
-func startImport(t *testing.T, storage map[string]string) (*nsgotest.App, *fakeVolumes) {
+func startImport(t *testing.T, storage map[string]string, opts ...nsgotest.Option) (*nsgotest.App, *fakeVolumes) {
 	t.Helper()
 	useTempThumbs(t)
 	f := useFakeVolumes(t)
@@ -140,8 +140,9 @@ func startImport(t *testing.T, storage map[string]string) (*nsgotest.App, *fakeV
 		storage = map[string]string{}
 	}
 	storage["sidebar.shown"] = persistedJSON(t, true)
-	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640),
-		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}), nsgotest.Storage(storage))
+	opts = append([]nsgotest.Option{nsgotest.Size(1000, 640),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}), nsgotest.Storage(storage)}, opts...)
+	app := nsgotest.Start(t, Root, opts...)
 	app.WaitFor("id:sidebar", time.Second)
 	app.Advance(volumeWatchDelay)
 	app.WaitUntil(time.Second, f.started)
