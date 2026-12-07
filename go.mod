@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
-	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207113059-33bd90aee99b
+	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207174653-bc227185f0ab
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.50.0
 )
@@ -52,3 +52,10 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     https://github.com/evanoberholster/imagemeta/issues/86): the lens of every
 //     Sony ARW read as junk, and some ILCE-7M5 ARWs failed to decode.
 replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203
+
+// Temporary soft fork on jiaz/nsgo (branch pica: upstream main plus pending
+// upstream fixes); drop once merged upstream and Pica upgrades:
+//   - A macOS view that stops hearing hovers while the pointer is over it leaves
+//     (branch fix-macos-hover-leave): a nav segment that lost its hover style
+//     when selected kept its hover background after it was deselected.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.0-20261207175328-10eabe19aec9
