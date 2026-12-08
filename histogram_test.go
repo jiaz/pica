@@ -258,6 +258,17 @@ func (e *colorShiftRawEngine) Render(_ context.Context, req rawengine.Request) (
 	}, nil
 }
 
+// probeText is the stage probe's readout for channel ("r", "g" or "b"), or ""
+// while the probe isn't showing: it shows once the photo's histogram arrives,
+// which can be after the first poll on a slow machine.
+func probeText(app *nsgotest.App, channel string) string {
+	vs := app.Query("id:histogram-probe-" + channel)
+	if len(vs) == 0 {
+		return ""
+	}
+	return vs[0].Text
+}
+
 func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("headless RAW profile histogram test")
@@ -302,9 +313,7 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width * 0.5, Y: stage.Frame.Size.Height * 0.5})
 	// Adobe Color renders reddish (R ~94%, B ~16%).
 	app.WaitUntil(2*time.Second, func() bool {
-		r := app.Find("id:histogram-probe-r")
-		b := app.Find("id:histogram-probe-b")
-		return r != nil && b != nil && strings.HasPrefix(r.Text, "94.") && strings.HasPrefix(b.Text, "15.")
+		return strings.HasPrefix(probeText(app, "r"), "94.") && strings.HasPrefix(probeText(app, "b"), "15.")
 	})
 
 	// Switch to Camera Vivid -> histogram sample recomputes to bluish (R ~12%, B ~96%).
@@ -322,9 +331,7 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	// Re-probe the stage after the new RAW frame & histogram arrive.
 	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width*0.5 + 1, Y: stage.Frame.Size.Height * 0.5})
 	app.WaitUntil(2*time.Second, func() bool {
-		r := app.Find("id:histogram-probe-r")
-		b := app.Find("id:histogram-probe-b")
-		return r != nil && b != nil && strings.HasPrefix(r.Text, "11.") && strings.HasPrefix(b.Text, "96.")
+		return strings.HasPrefix(probeText(app, "r"), "11.") && strings.HasPrefix(probeText(app, "b"), "96.")
 	})
 }
 
