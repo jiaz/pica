@@ -14,7 +14,7 @@ Open images in whichever way fits your workflow:
 
 - **Finder / File Manager**: Double-click any supported photo, or right-click and choose **Open With → Pica**.
 - **Drag and Drop**: Drag a single photo or an entire folder onto the Pica window or Dock icon.
-- **File Menu & Shortcuts**: Press `⌘O` (**File → Open…**) to pick a photo, or `⇧⌘O` (**File → Open Folder…**) to open a directory.
+- **File Menu & Shortcuts**: Press `⌘O` (**File → Open…**, or **Open…** in an empty window) to pick a photo, or on a Mac a video clip, or `⇧⌘O` (**File → Open Folder…**) to open a directory.
 - **Command Line**: Run `open -a Pica /path/to/photo.arw` or `open -a Pica /path/to/folder`.
 
 When you open a single photo, Pica automatically loads all supported photos in its folder in **Finder's natural sort order** (`IMG_2` comes before `IMG_10`, case-insensitive). Two neighboring photos on each side are decoded ahead of time so stepping with arrow keys never flashes a blank frame.
@@ -93,7 +93,7 @@ On a Mac, a folder's video clips sit among its photos in name order, so a card's
 
 - **Arriving at a clip** shows its first frame, paused: the photo before it stays on screen until the frame is ready (about a tenth of a second for a 4K HEVC clip), so nothing flashes and nothing starts playing on its own.
 - **Play and pause** with `Space`, a click on the picture, or **Play** in the bottom toolbar, which over a clip holds Play/Pause, the time played, a scrubber, the clip's length and **Mute** (`M`) in place of zoom and rotate. The toolbar fades 2 seconds after playing starts; move the pointer to bring it back.
-- **Scrub** by dragging the scrubber: the picture follows, and a playing clip plays on from where you let go.
+- **Scrub** by dragging the scrubber: the picture follows, and a playing clip plays on from where you let go. The scrubber takes half the stage's width (the window beside its sidebars), so the wider the window, the finer you can place a long clip.
 - **The end** leaves the clip paused on its last frame; play it again to start over.
 - **Mute** holds for every clip, and between runs.
 - **Stepping**: `→` / `←`, `Home` / `End` and `⇧Space` step from a clip as from a photo, playing or not; leaving a clip stops its picture and sound.

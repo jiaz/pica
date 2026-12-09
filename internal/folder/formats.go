@@ -43,6 +43,22 @@ func Extensions() []string {
 	return out
 }
 
+// ListedExtensions returns the extensions Listed takes, without dots: the
+// pictures', and the clips' where a folder lists clips. File › Open offers
+// them.
+func ListedExtensions() []string {
+	out := Extensions()
+	if listsClips {
+		for ext := range videos {
+			out = append(out, ext)
+		}
+	}
+	return out
+}
+
+// ListsClips says whether a folder lists clips on this platform.
+func ListsClips() bool { return listsClips }
+
 // videos are the clips cameras write: MP4 and QuickTime (mp4, mov, m4v),
 // AVCHD (mts, m2ts), AVI, MXF and Canon's Cinema RAW Light (crm).
 var videos = set([]string{"mp4", "mov", "m4v", "mts", "m2ts", "avi", "mxf", "crm"})

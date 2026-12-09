@@ -128,12 +128,17 @@ Each file is written beside its destination under a temporary name and renamed i
 
 When it's done, the bottom bar says what was imported, its size and how long it took, that every copy was verified, and that the card was ejected:
 
-![An import done: every tile ticked, each day copied and verified, and the bottom bar saying 12 photos and 1 video imported, verified and the card ejected, with Done and Show Photos](./images/importing-done.webp)
+![An import done: every tile ticked, each day copied and verified, and the bottom bar saying 12 photos and 1 video imported, verified and the card ejected, with Done, Show Videos and Show Photos](./images/importing-done.webp)
 
-- **Show Photos** opens the newest day you imported in the main window's grid and closes the Import window. The thumbnails you saw in the Import window come along with the photos, so the grid shows them at once.
+- **Show** opens the newest day you imported in the main window's grid and closes the Import window, and says what it opens:
+  - **Show Photos** after an import of only photos, and **Show Videos** after one of only videos.
+  - **Show Photos and Videos** when videos go in the same folders as photos: it opens whichever day is newer, a clip's or a photo's.
+  - **Show Videos** and **Show Photos** when videos have a folder of their own, each opening its own newest day.
+
+  The thumbnails you saw in the Import window come along with the photos and videos, so the grid shows them at once, and the clips play there.
 - **Done** closes the window.
 
-If some files couldn't be copied, the bottom bar says how many failed and that they're still on the card, and the card isn't ejected. A **Failed** chip joins the filter bar, chosen, so the browser lists just those items, each marked; turn it off to see the rest again. Click **Try Again** to copy only the files that failed. Once they're all imported, the chip goes, the card is ejected if **Eject card when done** is on, and **Show Photos** is back.
+If some files couldn't be copied, the bottom bar says how many failed and that they're still on the card, and the card isn't ejected. A **Failed** chip joins the filter bar, chosen, so the browser lists just those items, each marked; turn it off to see the rest again. Click **Try Again** to copy only the files that failed. Once they're all imported, the chip goes, the card is ejected if **Eject card when done** is on, and the Show is back.
 
 ![An import with two photos failed: the Failed chip chosen in the filter bar, the two photos marked with an exclamation point, and the bottom bar saying 6 of 8 imported and 2 failed, still on the card, with Done and Try Again](./images/importing-failed.webp)
 
@@ -147,9 +152,9 @@ You can close the Import window and go on looking at photos. When you import fro
 
 ![The main window during an import: the card's row under Devices saying 6 / 13 with a ring a little under half full, in place of the Import and Eject buttons](./images/importing-row.webp)
 
-When the import ends with the Import window closed, a pill at the top of the main window says so for a few seconds, like the one that announces a card. Click **Show** to open the newest day you imported in the grid. If the import was stopped, lost its card or destination, ran out of room or had failures, the pill says what happened, as the Import window would, and **Open Import** opens the window to see it. The row goes back to its buttons, or goes away with the card if it was ejected.
+When the import ends with the Import window closed, a pill at the top of the main window says so for a few seconds, like the one that announces a card. Click **Show** to open the newest day you imported in the grid, or **Show Videos** or **Show Photos** when videos went to a folder of their own. If the import was stopped, lost its card or destination, ran out of room or had failures, the pill says what happened, as the Import window would, and **Open Import** opens the window to see it. The row goes back to its buttons, or goes away with the card if it was ejected.
 
-![The pill at the top of the main window after an import: Imported 12 photos and 1 video, with Show and a close button](./images/importing-finished.webp)
+![The pill at the top of the main window after an import: Imported 12 photos and 1 video, with Show Videos, Show Photos and a close button](./images/importing-finished.webp)
 
 ### Quitting During an Import
 

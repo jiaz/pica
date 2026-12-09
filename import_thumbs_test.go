@@ -211,7 +211,7 @@ func TestImportGivesClipsTheirThumbnails(t *testing.T) {
 	r := runs.last()
 	r.copiedOnDisk(t, "C0001.MP4", "C0002.MP4", "C0003.MP4", "DSC00001.JPG")
 	r.finish(nil)
-	imp.WaitFor("id:import-show-photos", time.Second)
+	imp.WaitFor("id:import-show-both", time.Second)
 
 	// The copies of C0001 and C0002 have thumbnails with their lengths:
 	// the camera's, and the one Pica had. C0003's is made when it shows.
@@ -227,7 +227,7 @@ func TestImportGivesClipsTheirThumbnails(t *testing.T) {
 
 	// The grid of where they went shows the two lengths from the cache,
 	// and C0003, whose copy has no frame, its size.
-	imp.Press("id:import-show-photos")
+	imp.Press("id:import-show-both")
 	app.WaitFor("id:grid", time.Second)
 	app.WaitUntil(2*time.Second, func() bool {
 		var got []string

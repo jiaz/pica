@@ -99,10 +99,69 @@ type importOutcome struct {
 	err   error
 	where string // the card, folder or volume err is about
 	card  bool   // the source is on a card
-	// newest is the folder the newest day's photos went to, which Show
-	// Photos opens; "" when nothing was copied.
-	newest  string
+	// shown are where Show opens (see shows): the folder of the newest
+	// day of photos or videos copied, or one of each; none when nothing
+	// was copied. An array, so an outcome compares.
+	shown   [2]importShow
 	ejected bool
+}
+
+// shows are the places the outcome's Show opens, in the bar's order.
+func (o importOutcome) shows() []importShow {
+	var out []importShow
+	for _, s := range o.shown {
+		if s.dir != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// importShowWhat is what a Show opens: photos, videos, or both.
+type importShowWhat int
+
+const (
+	showPhotos importShowWhat = iota
+	showVideos
+	showBoth
+)
+
+// importShow is a folder an import's Show opens in the main window's grid,
+// and what of the import it holds.
+type importShow struct {
+	what importShowWhat
+	dir  string
+}
+
+// importNewest is the folder of the newest day an import copied a kind of
+// item to.
+type importNewest struct {
+	dir string
+	day importer.Day
+}
+
+// importShows are where Show goes after an import that copied photos to
+// the folder photos names and videos to videos's, the newest of each
+// (zero when it copied none): one Show for each kind copied, and a single
+// one when videos went with the photos, to the newer of the two, so a
+// clip is a step away wherever it went.
+func importShows(photos, videos importNewest, together bool) [2]importShow {
+	switch {
+	case photos.dir == "" && videos.dir == "":
+		return [2]importShow{}
+	case videos.dir == "":
+		return [2]importShow{{showPhotos, photos.dir}}
+	case photos.dir == "":
+		return [2]importShow{{showVideos, videos.dir}}
+	case together:
+		dir := photos.dir
+		if videos.day.Compare(photos.day) > 0 {
+			dir = videos.dir
+		}
+		return [2]importShow{{showBoth, dir}}
+	}
+	// Show Photos last, at the bar's end, as the one that matters most.
+	return [2]importShow{{showVideos, videos.dir}, {showPhotos, photos.dir}}
 }
 
 // importDayRun is a day's items in an import.
@@ -579,14 +638,19 @@ func (w *importWindow) endRun(res importer.RunResult, err error) {
 			it.mark = importMarkNone
 		}
 	}
-	newestPhoto := false
-	var newestDay importer.Day
+	var newest [2]importNewest // photos', videos'
 	for _, c := range res.Copied {
-		photo := c.File.Kind != importer.KindVideo
-		if out.newest == "" || photo && !newestPhoto || photo == newestPhoto && c.File.Day.Compare(newestDay) >= 0 {
-			out.newest, newestDay, newestPhoto = filepath.Dir(c.Target), c.File.Day, photo
+		k := 0
+		if c.File.Kind == importer.KindVideo {
+			k = 1
+		}
+		if newest[k].dir == "" || c.File.Day.Compare(newest[k].day) >= 0 {
+			newest[k] = importNewest{filepath.Dir(c.Target), c.File.Day}
 		}
 	}
+	dest := core.Untracked(w.cx, w.importDests)
+	together := dest.Videos == "" || filepath.Clean(dest.Videos) == filepath.Clean(dest.Photos)
+	out.shown = importShows(newest[0], newest[1], together)
 	switch {
 	case errors.Is(err, importer.ErrSourceGone):
 		out.where = w.sourceName(w.source.GetUntracked())
@@ -729,15 +793,37 @@ func (w *importWindow) destName(res importer.RunResult) string {
 	return validUTF8(filepath.Base(root))
 }
 
-// showPhotos opens the folder the newest photos went to in the main
-// window's grid, and closes the window.
-func (w *importWindow) showPhotos() {
-	dir := w.outcome.GetUntracked().newest
-	if dir == "" {
+// show opens the folder of the import's i-th Show in the main window's
+// grid, and closes the window.
+func (w *importWindow) show(i int) {
+	shows := w.outcome.GetUntracked().shows()
+	if i >= len(shows) {
 		return
 	}
-	w.v.openDirInGrid(dir)
+	w.v.openDirInGrid(shows[i].dir)
 	w.close()
+}
+
+// importShowText is the words on a Show that opens what.
+func importShowText(cx *core.Scope, what importShowWhat) string {
+	switch what {
+	case showVideos:
+		return locales.ImportShowVideos(cx)
+	case showBoth:
+		return locales.ImportShowBoth(cx)
+	}
+	return locales.ImportShowPhotos(cx)
+}
+
+// importShowID is the test ID of a Show that opens what, after prefix.
+func importShowID(prefix string, what importShowWhat) string {
+	switch what {
+	case showVideos:
+		return prefix + "-videos"
+	case showBoth:
+		return prefix + "-both"
+	}
+	return prefix + "-photos"
 }
 
 // runMark is the mark of a tile in the import, following it.
@@ -1020,7 +1106,7 @@ func importRateText(cx *core.Scope, p importProgress) string {
 }
 
 // resultBar is the bottom bar once an import ends: what it imported, or
-// what stopped it, and Done and Show Photos.
+// what stopped it, and Done and a Show for each place it went.
 func (w *importWindow) resultBar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	whole := func() bool { o := w.outcome.Get(); return o.err == nil && o.failed == 0 }
@@ -1072,14 +1158,25 @@ func (w *importWindow) resultBar(cx *core.Scope) core.Node {
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return core.Show{When: func() bool { return w.outcome.Get().newest != "" }, Then: func(cx *core.Scope) core.Node {
-						return ui.Button{
-							TestID:   "import-show-photos",
-							TextFunc: func() string { return locales.ImportShowPhotos(cx) },
-							Variant:  ui.ButtonPrimary,
-							OnPress:  w.showPhotos,
+					// A Show for each place the import went, the last
+					// primary.
+					return core.Dynamic(func(cx *core.Scope) core.Node {
+						shows := w.outcome.Get().shows()
+						nodes := make(core.Group, 0, len(shows))
+						for i, s := range shows {
+							variant := ui.ButtonPrimary
+							if i < len(shows)-1 {
+								variant = ui.ButtonSecondary
+							}
+							nodes = append(nodes, ui.Button{
+								TestID:   importShowID("import-show", s.what),
+								TextFunc: func() string { return importShowText(cx, s.what) },
+								Variant:  variant,
+								OnPress:  func() { w.show(i) },
+							})
 						}
-					}}
+						return nodes
+					})
 				},
 			},
 		},

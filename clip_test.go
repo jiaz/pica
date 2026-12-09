@@ -493,3 +493,63 @@ func clipFrameJPEG(t *testing.T) []byte {
 	}
 	return b.Bytes()
 }
+
+func TestTheScrubberGrowsWithTheWindow(t *testing.T) {
+	app, _, v := clipApp(t)
+	app.Key("right")
+	arriveAtClip(t, app, "b.mp4")
+	width := func() core.Points { return app.Find("id:toolbar-clip-scrubber").Frame.Size.Width }
+	for _, c := range []struct {
+		window core.Points
+		want   core.Points
+	}{
+		// About half the stage: 640 points of a 1280-point window, where a
+		// 20-minute clip moves under 2 s a point.
+		{1280, 640},
+		{1800, 900},
+		{900, 450},
+		// Half the stage while the bar fits, never shorter than before.
+		{640, 220},
+		{620, 200},
+		// A window too narrow for the bar shortens it.
+		{560, 140},
+	} {
+		app.Resize(c.window, 700)
+		app.WaitUntil(time.Second, func() bool { return v.stage.GetUntracked().W == float64(c.window) })
+		if got := width(); got < c.want-1 || got > c.want+1 {
+			t.Errorf("in a %v-point window the scrubber is %v points, want %v", c.window, got, c.want)
+		}
+		// The bar fits the window.
+		if bar := app.Find("id:toolbar-pill").Frame; bar.Origin.X < 0 || bar.Origin.X+bar.Size.Width > c.window {
+			t.Errorf("in a %v-point window the bar spans %v to %v", c.window, bar.Origin.X, bar.Origin.X+bar.Size.Width)
+		}
+	}
+}
+
+func TestOpenPicksClipsToo(t *testing.T) {
+	if !folder.ListsClips() {
+		t.Skip("folders list clips on macOS")
+	}
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "C0001.MP4")
+	if err := os.WriteFile(clip, []byte("not decoded headless"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
+	app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{{Path: clip}} }
+	app.Press("id:empty-open")
+	if len(app.FilePicks) != 1 {
+		t.Fatalf("%d file picks, want 1", len(app.FilePicks))
+	}
+	pick := app.FilePicks[0]
+	for _, ext := range []string{".jpg", ".heic", ".mp4", ".mov", ".m4v", ".mts", ".m2ts", ".avi", ".mxf", ".crm"} {
+		if !slices.Contains(pick.Types, ext) {
+			t.Errorf("the picker offers %v, without %s", pick.Types, ext)
+		}
+	}
+	if pick.Title != "Choose a photo or video" {
+		t.Errorf("the picker's title is %q", pick.Title)
+	}
+	// The clip picked opens on the stage.
+	app.WaitFor("id:clip:C0001.MP4", 2*time.Second)
+}

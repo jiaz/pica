@@ -200,9 +200,10 @@ func (v *viewer) importRowProgress(cx *core.Scope, vol cardwatch.Volume) core.No
 }
 
 // importPill is the stage pill's content when an import ended with the
-// Import window closed: how it ended, in a line, and Show, which opens the
-// newest photos' folder as Show Photos does; or, when it didn't run
-// through, Open Import, which brings back the window and its result.
+// Import window closed: how it ended, in a line, and Show, which opens
+// what the Import window's Show opens (Show Videos and Show Photos when
+// they went to folders of their own); or, when it didn't run through,
+// Open Import, which brings back the window and its result.
 func (v *viewer) importPill(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	end := func() importEnd {
@@ -211,7 +212,7 @@ func (v *viewer) importPill(cx *core.Scope) core.Node {
 		}
 		return importEnd{}
 	}
-	whole := func() bool { o := end().outcome; return o.err == nil && o.failed == 0 && o.newest != "" }
+	whole := func() bool { o := end().outcome; return o.err == nil && o.failed == 0 && len(o.shows()) > 0 }
 	text := func() string {
 		e := end()
 		if whole() {
@@ -275,10 +276,26 @@ func (v *viewer) importPill(cx *core.Scope) core.Node {
 			core.Show{
 				When: whole,
 				Then: func(cx *core.Scope) core.Node {
-					return importPillLink(cx, "import-pill-show",
-						func() string { return locales.ImportPillShow(cx) },
-						func() string { return locales.ImportPillShowLabel(cx) },
-						func() { v.showImported(end().outcome.newest) })
+					// Show, or Show Videos and Show Photos when they went
+					// to folders of their own.
+					return core.Dynamic(func(cx *core.Scope) core.Node {
+						shows := end().outcome.shows()
+						if len(shows) == 1 {
+							s := shows[0]
+							return importPillLink(cx, "import-pill-show",
+								func() string { return locales.ImportPillShow(cx) },
+								func() string { return importPillShowLabel(cx, s.what) },
+								func() { v.showImported(s.dir) })
+						}
+						nodes := make(core.Group, 0, len(shows))
+						for _, s := range shows {
+							nodes = append(nodes, importPillLink(cx, importShowID("import-pill-show", s.what),
+								func() string { return importShowText(cx, s.what) },
+								func() string { return importPillShowLabel(cx, s.what) },
+								func() { v.showImported(s.dir) }))
+						}
+						return nodes
+					})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return importPillLink(cx, "import-pill-open",
@@ -348,9 +365,21 @@ func importPillLink(cx *core.Scope, id string, text, label func() string, press 
 	}
 }
 
-// showImported does what the Import window's Show Photos does: it opens
-// dir, the folder the newest photos went to, in the grid, and lets the
-// import's result go, as closing the window would.
+// importPillShowLabel is what the pill's Show that opens what says to
+// accessibility.
+func importPillShowLabel(cx *core.Scope, what importShowWhat) string {
+	switch what {
+	case showVideos:
+		return locales.ImportPillShowVideosLabel(cx)
+	case showBoth:
+		return locales.ImportPillShowBothLabel(cx)
+	}
+	return locales.ImportPillShowLabel(cx)
+}
+
+// showImported does what the Import window's Show does: it opens dir,
+// the folder of the newest day the import copied to, in the grid, and
+// lets the import's result go, as closing the window would.
 func (v *viewer) showImported(dir string) {
 	v.dismissCardPill()
 	if dir == "" {

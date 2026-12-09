@@ -193,8 +193,8 @@ func TestCardRowGoesWithTheCardEjectedAfterTheImport(t *testing.T) {
 		t.Fatalf("ejected %q", got)
 	}
 
-	// The pill says what was imported; Show opens the newest photos'
-	// folder in the grid, as Show Photos does.
+	// The pill says what was imported; Show opens the newest day's folder
+	// in the grid, as Show Photos and Videos does: the clip's.
 	app.WaitFor("id:import-pill", time.Second)
 	if got := app.Find("id:import-pill-text").Text; got != "Imported 5 photos and 1 video" {
 		t.Fatalf("the pill says %q", got)
@@ -202,11 +202,14 @@ func TestCardRowGoesWithTheCardEjectedAfterTheImport(t *testing.T) {
 	if app.Exists("id:import-pill-open") {
 		t.Fatal("the pill offers the Import window for an import that ran through")
 	}
+	if got := app.Find("id:import-pill-show").Props.Label; got != "Show the imported photos and videos" {
+		t.Fatalf("Show reads %q to accessibility", got)
+	}
 	app.Press("id:import-pill-show")
 	app.WaitForGone("id:import-pill", time.Second)
 	app.WaitFor("id:grid", time.Second)
-	app.WaitFor("label:DSC00003.png", time.Second)
-	if got := app.Find("id:nav-folder").Text; got != "2026-12-03" {
+	app.WaitFor("label:C0001.MP4", time.Second)
+	if got := app.Find("id:nav-folder").Text; got != "2026-12-04" {
 		t.Fatalf("Show opened %q", got)
 	}
 

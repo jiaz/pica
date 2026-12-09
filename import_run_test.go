@@ -210,6 +210,16 @@ func photosStorage(t *testing.T, photos string) map[string]string {
 	return map[string]string{"import.photoDestinations": persistedJSON(t, []string{photos})}
 }
 
+// importShowing says whether an import's result offers a Show.
+func importShowing(imp *nsgotest.Surface) bool {
+	for _, what := range []string{"photos", "videos", "both"} {
+		if imp.Exists("id:import-show-" + what) {
+			return true
+		}
+	}
+	return false
+}
+
 var importCardFiles = []string{"C0001.MP4", "DSC00001.png", "DSC00002.png", "DSC00003.png", "DSC00004.png", "DSC00005.ARW", "DSC00005.JPG"}
 
 func TestImportIsOffUntilItCanImport(t *testing.T) {
@@ -393,8 +403,8 @@ func TestImportRunsWhatIsTicked(t *testing.T) {
 	if !imp.Find("id:import-subfolders").Props.Disabled {
 		t.Fatal("the sidebar unlocked with the result showing")
 	}
-	if imp.Exists("id:import-show-photos") || !imp.Exists("id:import-try-again") {
-		t.Fatal("the result offers Show Photos, or no Try Again, with a file failed")
+	if importShowing(imp) || !imp.Exists("id:import-try-again") {
+		t.Fatal("the result offers Show, or no Try Again, with a file failed")
 	}
 
 	// The chip turned off, the filter lists everything again.
@@ -578,18 +588,21 @@ func TestImportCopiesAndShowsThePhotos(t *testing.T) {
 		t.Fatalf("tiles after the import: %q", got)
 	}
 
-	// Show Photos opens the newest photos' folder in the grid and closes
-	// the window.
+	// With the clip beside the photos, Show Photos and Videos opens the
+	// newest day's folder in the grid and closes the window.
 	closes := countCloses(t)
-	imp.Press("id:import-show-photos")
+	if got := allText(imp.Find("id:import-show-both")); got != "Show Photos and Videos" {
+		t.Fatalf("the result's Show says %q", got)
+	}
+	imp.Press("id:import-show-both")
 	closes.closed(t, app, imp)
 	app.WaitFor("id:grid", time.Second)
 	if got := app.Find("id:grid").Frame.Size.Width; got == 0 {
 		t.Fatal("the grid doesn't show")
 	}
-	newest := filepath.Join(photos, "2026", "2026-12-03")
-	app.WaitFor("label:DSC00003.png", time.Second)
-	_ = newest
+	// The clip's day is the newest: Show lands on it, the clip listed.
+	app.WaitUntil(time.Second, func() bool { return app.Find("id:nav-folder").Text == "2026-12-04" })
+	app.WaitFor("label:C0001.MP4", time.Second)
 }
 
 func TestImportEjectsOnlyWhenItShould(t *testing.T) {
