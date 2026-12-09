@@ -100,6 +100,7 @@ func TestOpeningTheProfileBrowserReadiesThePhoto(t *testing.T) {
 
 	app.Key("p")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
+	app.WaitUntil(2*time.Second, func() bool { return len(eng.primes()) > 0 })
 	primes := eng.primes()
 	if len(primes) != 1 || filepath.Base(primes[0].Path) != "a.arw" || !primes[0].LensCorrection || primes[0].MaxEdge != browseThumbEdge {
 		t.Fatalf("opening the profile browser readied %+v, want a.arw once at thumbnail edge %d", primes, browseThumbEdge)
