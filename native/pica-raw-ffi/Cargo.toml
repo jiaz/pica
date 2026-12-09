@@ -16,9 +16,9 @@ gpu-vulkan = ["rawmakase-core/gpu-vulkan"]
 gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 
 [dependencies]
-rawmakase-core = { git = "https://github.com/pch/rawmakase", rev = "e295c3370e7b281885583222f6a044c44fa5b45c", default-features = false }
-rawmakase-decode = { git = "https://github.com/pch/rawmakase", rev = "e295c3370e7b281885583222f6a044c44fa5b45c", default-features = false }
-rawmakase-model = { git = "https://github.com/pch/rawmakase", rev = "e295c3370e7b281885583222f6a044c44fa5b45c", default-features = false }
+rawmakase-core = { git = "https://github.com/pch/rawmakase", rev = "e79cbf54116dc8e858e4e157499f9fbf09b7a83a", default-features = false }
+rawmakase-decode = { git = "https://github.com/pch/rawmakase", rev = "e79cbf54116dc8e858e4e157499f9fbf09b7a83a", default-features = false }
+rawmakase-model = { git = "https://github.com/pch/rawmakase", rev = "e79cbf54116dc8e858e4e157499f9fbf09b7a83a", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
