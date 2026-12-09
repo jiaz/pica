@@ -2,16 +2,21 @@
 # anvil-macos shell runners, tag `macos`). Reports `gitlab-ci/macos` back to
 # github.com/jiaz/pica via scripts/gitlab-gh-status.sh when GITHUB_STATUS_TOKEN
 # is configured in GitLab CI/CD Variables (fine-grained PAT: Commit statuses R/W).
+# For jiaz's same-repo PRs this is the CI: `.github/workflows/ci.yml` runs
+# neither the RAW FFI build nor hosted macOS tests for them.
 #
 # Scope:
+#   - when native/pica-raw-ffi differs from the pinned manifest: libpica_raw's
+#     macOS build (gpu-metal) and Rust unit tests, staged for the Go tests
+#     (scripts/raw-ffi.sh stage-local-macos)
 #   - gofmt check
 #   - go tool nsgo check -target macos_arm64,windows_x64,linux_x64
 #   - go tool nsgo test (headless Go + darwin unit tests)
 #
-# Native GUI window tests (`-target macos -run 'OnMac' -- -short`) stay on local
-# Tart VM (`./scripts/test-vm.sh`) until `ci` on forge can run macOS VMs
-# (jiajizhou/homelab-infra#23). RAW FFI builds (`native/pica-raw-ffi` changes),
-# Preview Release, external fork PRs, and `v*` tag releases stay on GitHub Actions.
+# Native GUI window tests (`-target macos -run 'OnMac' -- -short`) run in the
+# local Tart VM (`./scripts/test-vm.sh`): `ci` on forge can't run macOS VMs
+# (jiajizhou/homelab-infra#23). Publishing libpica_raw for every target,
+# Preview Release, external fork PRs, and `v*` tag releases run on GitHub Actions.
 
 stages: [test]
 
@@ -34,9 +39,11 @@ workflow:
 macos-test:
   stage: test
   tags: [macos]
-  timeout: 15m
+  timeout: 30m
   variables:
     GIT_DEPTH: "20"
+    # rustc for libpica_raw, installed by mise into the runner user's data dir.
+    RUST_VERSION: "1.99.1"
     # Isolated checkout per concurrent runner slot; GOCACHE/GOMODCACHE stay on
     # the runner user's default paths so forge's 48h trim LaunchDaemon manages them.
     GIT_CLONE_PATH: "$CI_BUILDS_DIR/$CI_PROJECT_PATH/warm/$CI_CONCURRENT_PROJECT_ID/$CI_JOB_NAME"
@@ -44,17 +51,25 @@ macos-test:
     GITHUB_STATUS_CONTEXT: "gitlab-ci/macos"
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-    - rm -f "/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
     - go version
+    - ./scripts/gitlab-gh-status.sh pending "Running RAW FFI (if changed), gofmt, nsgo check, and headless tests on GitLab macOS runner"
     - |
       source_hash="$(./scripts/raw-ffi.sh source-hash)"
       manifest_hash="$(./scripts/raw-ffi.sh manifest-hash)"
       if [ "$source_hash" != "$manifest_hash" ]; then
-        echo "native/pica-raw-ffi changed (${source_hash} != ${manifest_hash:-<none>}); deferred to GitHub Actions RAW FFI build & test."
-        touch "/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
-        exit 0
+        echo "native/pica-raw-ffi changed (${source_hash} != ${manifest_hash:-<none>}); building and testing libpica_raw."
+        # Outside the checkout, which GitLab cleans each run, so Cargo's build
+        # is kept between runs; one per concurrent runner slot.
+        export CARGO_TARGET_DIR="$HOME/.cache/pica-raw-ffi-target/$CI_CONCURRENT_PROJECT_ID"
+        (cd native/pica-raw-ffi \
+          && mise x "rust@${RUST_VERSION}" -- cargo build --release --features gpu-metal \
+          && mise x "rust@${RUST_VERSION}" -- cargo test --release --lib --features gpu-metal)
+        mkdir -p dist-raw-ffi
+        cp "$CARGO_TARGET_DIR/release/libpica_raw.dylib" dist-raw-ffi/libpica_raw-macos-arm64.dylib
+        install_name_tool -id "@rpath/libpica_raw.dylib" dist-raw-ffi/libpica_raw-macos-arm64.dylib
+        codesign --force --sign - dist-raw-ffi/libpica_raw-macos-arm64.dylib
+        ./scripts/raw-ffi.sh stage-local-macos --lib dist-raw-ffi/libpica_raw-macos-arm64.dylib
       fi
-    - ./scripts/gitlab-gh-status.sh pending "Running gofmt, nsgo check, and headless tests on GitLab macOS runner"
     - |
       unformatted="$(gofmt -l $(git ls-files '*.go'))"
       if [ -n "$unformatted" ]; then
@@ -67,14 +82,9 @@ macos-test:
   after_script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - |
-      marker="/tmp/pica-gitlab-ffi-deferred-${CI_JOB_ID}"
-      if [ -f "$marker" ]; then
-        rm -f "$marker"
-        exit 0
-      fi
       case "${CI_JOB_STATUS:-failed}" in
         success)
-          ./scripts/gitlab-gh-status.sh success "gofmt, nsgo check (all targets), and headless tests passed (run OnMac via test-vm.sh)"
+          ./scripts/gitlab-gh-status.sh success "RAW FFI (if changed), gofmt, nsgo check (all targets), and headless tests passed (run OnMac via test-vm.sh)"
           ;;
         canceled)
           ./scripts/gitlab-gh-status.sh error "GitLab macOS pipeline canceled"

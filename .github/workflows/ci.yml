@@ -52,6 +52,20 @@ jobs:
           release_exists=false
           need_build=false
 
+          # jiaz's own same-repo PRs are built and tested on the private GitLab
+          # macOS runners (`.gitlab-ci.yml`, status `gitlab-ci/macos`): gofmt,
+          # nsgo check, headless tests, and libpica_raw's build and Rust tests when
+          # native/pica-raw-ffi changes. GitHub runs neither the RAW FFI build nor
+          # hosted macos-latest tests for them. The `gh-ci` label opts a PR back in.
+          owner_pr=false
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] \
+            && [ "${PR_HEAD_REPO}" = "${GITHUB_REPOSITORY}" ] \
+            && [ "${PR_AUTHOR}" = "jiaz" ] \
+            && [ "${GITHUB_ACTOR}" = "jiaz" ] \
+            && [ "${HAS_GH_CI_LABEL}" != "true" ]; then
+            owner_pr=true
+          fi
+
           if [ "$source_hash" != "$manifest_hash" ]; then
             need_update=true
             assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)"
@@ -61,35 +75,30 @@ jobs:
               && echo "$assets" | grep -q 'nsgo-natives.yaml'; then
               release_exists=true
             fi
-            # Always build and run Rust unit tests on pull requests when
-            # native/pica-raw-ffi differs from the pinned manifest. On main,
-            # reuse an already-published release for the exact same source hash.
-            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "$release_exists" = "false" ]; then
+            # Pull requests other than jiaz's build every target and run the Rust
+            # unit tests here. On main, the build feeds the release: it runs unless
+            # a release for the exact same source hash is already published.
+            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+              if [ "$owner_pr" = "false" ]; then
+                need_build=true
+              fi
+            elif [ "$release_exists" = "false" ]; then
               need_build=true
             fi
           fi
 
-          # Hosted macos-latest runners frequently fail acquisition at 15 min under
-          # capacity constraints. Skip check-and-test for jiaz's same-repo PRs (tested
-          # on private GitLab forge-macos as `gitlab-ci/macos`, plus local Tart VM for
-          # OnMac GUI tests) and for main pushes without RAW FFI changes (leaving
-          # hosted macOS capacity for Preview Release and v* releases). External PRs,
-          # PRs labeled `gh-ci`, RAW FFI updates, and manual workflow_dispatch still run
-          # hosted macos-latest.
+          # Hosted macos-latest tests run for external PRs, PRs labeled `gh-ci`,
+          # and manual workflow_dispatch runs. A push to main is code a PR already
+          # verified, so it only builds and publishes (RAW FFI here, Preview Release
+          # and v* releases in their own workflows).
           skip_hosted_macos=false
           skip_reason=""
-          if [ "$need_update" = "false" ]; then
-            if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] \
-              && [ "${PR_HEAD_REPO}" = "${GITHUB_REPOSITORY}" ] \
-              && [ "${PR_AUTHOR}" = "jiaz" ] \
-              && [ "${GITHUB_ACTOR}" = "jiaz" ] \
-              && [ "${HAS_GH_CI_LABEL}" != "true" ]; then
-              skip_hosted_macos=true
-              skip_reason="Skipped \`Check & Test (macOS)\` for \`jiaz\`'s same-repo PR (no RAW FFI changes). Verified via GitLab \`gitlab-ci/macos\` and local Tart VM (\`./scripts/test-vm.sh\`); add the \`gh-ci\` label or trigger \`CI\` via \`workflow_dispatch\` to run hosted \`macos-latest\`."
-            elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
-              skip_hosted_macos=true
-              skip_reason="Skipped \`Check & Test (macOS)\` on push to \`main\` (no RAW FFI changes) to keep hosted \`macos-latest\` capacity free for Preview Release and \`v*\` releases. Use \`workflow_dispatch\` to run hosted checks on demand."
-            fi
+          if [ "$owner_pr" = "true" ]; then
+            skip_hosted_macos=true
+            skip_reason="Skipped \`Build RAW FFI\` and \`Check & Test (macOS)\` for \`jiaz\`'s same-repo PR: GitLab \`gitlab-ci/macos\` builds and tests it (RAW FFI included), and \`OnMac\` GUI tests run in the local Tart VM (\`./scripts/test-vm.sh\`). Add the \`gh-ci\` label or trigger \`CI\` via \`workflow_dispatch\` to run them on GitHub."
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            skip_hosted_macos=true
+            skip_reason="Skipped \`Check & Test (macOS)\` on push to \`main\`: its PR was tested before merge. Use \`workflow_dispatch\` to run hosted checks on demand."
           fi
 
           {
@@ -292,10 +301,11 @@ jobs:
     name: Publish RAW FFI & Pin Manifest
     needs: [detect-ffi, build-ffi, check-and-test]
     if: >-
+      !failure() && !cancelled() &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       needs.detect-ffi.outputs.need_update == 'true' &&
-      needs.check-and-test.result == 'success' &&
+      (needs.check-and-test.result == 'success' || needs.check-and-test.result == 'skipped') &&
       (needs.build-ffi.result == 'success' || needs.build-ffi.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
