@@ -263,16 +263,21 @@ go tool nsgo build                                   # dist/: the .app, installe
 
 Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
 run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
-write back to `.nsgo/test/screenshots/` via VirtioFS. GitHub hosted `macos-latest` CI runs
-`go tool nsgo test -target macos -run 'OnMac' -- -short` directly without Tart (skipping
-`TestPerformanceOnMac`) for external PRs, RAW FFI updates, `gh-ci`-labeled PRs, and manual
-`workflow_dispatch` runs. For `jiaz`'s own same-repo PRs (without `native/pica-raw-ffi` changes or
-the `gh-ci` label), `.github/workflows/ci.yml` skips `Check & Test (macOS)` to avoid hosted
-`macos-latest` acquisition timeouts; `.gitlab-ci.yml` runs `gofmt`, `nsgo check`, and headless
-`go tool nsgo test` on the private `macos` runner (`forge-macos`) and posts commit status
-`gitlab-ci/macos` back to GitHub (`GITHUB_STATUS_TOKEN`), while `OnMac` GUI tests run locally via
-`./scripts/test-vm.sh -run 'OnMac' -- -short` until `forge`'s `ci` user can run Tart VMs
-(`jiajizhou/homelab-infra#23`).
+write back to `.nsgo/test/screenshots/` via VirtioFS.
+
+CI is split by who opened the PR. For `jiaz`'s own same-repo PRs (without the `gh-ci` label),
+`.gitlab-ci.yml` is the CI: on the private `macos` runners (`forge-macos`, `anvil-macos`) it builds
+`libpica_raw` and runs its Rust unit tests when `native/pica-raw-ffi` changed (staged for the Go
+tests with `./scripts/raw-ffi.sh stage-local-macos`), then runs `gofmt`, `nsgo check` and headless
+`go tool nsgo test`, and posts commit status `gitlab-ci/macos` back to GitHub
+(`GITHUB_STATUS_TOKEN`); `.github/workflows/ci.yml` skips `Build RAW FFI` and `Check & Test (macOS)`
+for them. `OnMac` GUI tests run locally via `./scripts/test-vm.sh -run 'OnMac' -- -short`, since
+`forge`'s `ci` user can't run Tart VMs (`jiajizhou/homelab-infra#23`). External PRs, `gh-ci`-labeled
+PRs and manual `workflow_dispatch` runs take the GitHub route: the RAW FFI build for every target
+and hosted `macos-latest` running `go tool nsgo test -target macos -run 'OnMac' -- -short` directly
+without Tart (skipping `TestPerformanceOnMac`). A push to `main` runs no hosted tests: it builds
+`libpica_raw` for every target when `native/pica-raw-ffi` changed and publishes it ("Publish RAW
+FFI & Pin Manifest"); Preview Release and `v*` releases run on GitHub Actions.
 
 ## Git workflow
 
@@ -290,8 +295,8 @@ the `gh-ci` label), `.github/workflows/ci.yml` skips `Check & Test (macOS)` to a
   orphan `pr-evidence` branch via `./scripts/pr-evidence.sh upload`.
 - For `jiaz`'s same-repo PRs, push with `./scripts/push-ci.sh` (pushes `origin` then `gitlab`) so
   GitLab runs `.gitlab-ci.yml` and posts `gitlab-ci/macos` back to the GitHub commit; do not treat
-  GitHub's skipped `Check & Test (macOS)` job alone as green—wait for `gitlab-ci/macos` to pass on
-  the head commit (and run `./scripts/test-vm.sh -run 'OnMac' -- -short` locally when macOS GUI
+  GitHub's skipped `Build RAW FFI` and `Check & Test (macOS)` jobs alone as green—wait for
+  `gitlab-ci/macos` to pass on the head commit (and run `./scripts/test-vm.sh -run 'OnMac' -- -short` locally when macOS GUI
   behavior is affected). Add the `gh-ci` label or run `CI` via `workflow_dispatch` whenever hosted
   `macos-latest` verification is wanted.
 - Merge once CI checks pass on the head commit; merge `origin/main` into the branch first if it
