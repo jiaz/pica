@@ -376,7 +376,8 @@ func (v *viewer) navFolderName() string {
 }
 
 // navPositionText formats the current photo position ("1 / 24") or folder
-// count ("24 photos" in grid mode or on an empty folder).
+// count ("24 photos", or "20 photos, 4 videos" with clips, in grid mode or
+// on an empty folder).
 func (v *viewer) navPositionText(cx *core.Scope) string {
 	f := v.folder.Get()
 	if f == nil || f.Len() == 0 {
@@ -386,7 +387,16 @@ func (v *viewer) navPositionText(cx *core.Scope) string {
 		return ""
 	}
 	if v.gridShown.Get() {
-		return locales.GridCount(cx, f.Len())
+		clips := 0
+		for i := range f.Len() {
+			if isClip(f.Path(i)) {
+				clips++
+			}
+		}
+		if clips == 0 {
+			return locales.GridCount(cx, f.Len())
+		}
+		return cardCountsText(cx, f.Len()-clips, clips)
 	}
 	return locales.ToolbarPosition(cx, strconv.Itoa(v.index.Get()+1), strconv.Itoa(f.Len()))
 }

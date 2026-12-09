@@ -7,6 +7,7 @@ import (
 	"log"
 	"maps"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -291,6 +292,17 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		bytes += f.File.Size
 	}
 	w.runItems = items
+	// The clips' camera thumbnails and lengths, for the thumbnails their
+	// copies take.
+	clips := make(map[int]importClip)
+	if scanned := w.items.GetUntracked(); len(scanned) > 0 {
+		for _, f := range files {
+			if f.File.Role == importer.RoleVideo && f.ItemIndex >= 0 && f.ItemIndex < len(scanned) {
+				it := scanned[f.ItemIndex]
+				clips[f.ItemIndex] = importClip{thumb: it.ThumbPath, length: it.Duration}
+			}
+		}
+	}
 	w.runPaths = make(map[string]bool, len(files))
 	for _, f := range files {
 		w.runPaths[f.File.Path] = true
@@ -340,14 +352,19 @@ func (w *importWindow) startRun(files []importer.PlannedFile) {
 		ended   bool // the run returned, and carry is closed
 	)
 	// Each photo copied takes the thumbnails Pica holds for its original,
-	// a file at a time on a goroutine of its own, so the copy never waits
-	// for them and the grid of where it went needn't make them again. A
-	// carry that falls behind skips files rather than hold the copy.
+	// and each clip the one Pica holds for it or else the camera's, a file
+	// at a time on a goroutine of its own, so the copy never waits for
+	// them and the grid of where it went needn't make them again. A carry
+	// that falls behind skips files rather than hold the copy.
 	carry := make(chan importer.RunProgress, importCarryQueue)
 	carried := make(chan struct{})
 	go func(thumbs *thumbcache.Cache) {
 		defer close(carried)
 		for p := range carry {
+			if p.File.File.Role == importer.RoleVideo {
+				importCarryClip(thumbs, p.Source, p.Target, clips[p.File.ItemIndex])
+				continue
+			}
 			importCarryThumbs(thumbs, p.Source, p.Target)
 		}
 	}(w.src.thumbs)
@@ -414,10 +431,31 @@ var importCarryThumbs = func(thumbs *thumbcache.Cache, from, to string) {
 	thumbs.Carry(from, to)
 }
 
+// importClip is what an import knows of a clip it copies besides its
+// file: the thumbnail its camera wrote beside it ("" when none) and its
+// length (0 when it read none).
+type importClip struct {
+	thumb  string
+	length time.Duration
+}
+
+// importCarryClip gives the clip copied to to a thumbnail: the one cached
+// for its original at from, as a photo's, or else the camera's thumbnail
+// with the clip's length. Without either, the grid makes one from the
+// copy when it shows it. A hook, as importCarryThumbs is.
+var importCarryClip = func(thumbs *thumbcache.Cache, from, to string, clip importClip) {
+	if thumbs.Carry(from, to) || clip.thumb == "" {
+		return
+	}
+	if data, err := os.ReadFile(clip.thumb); err == nil {
+		thumbs.SaveClip(to, data, clip.length)
+	}
+}
+
 // hasThumbnail says whether a file of role shows in the grid, with a
-// thumbnail: a RAW or a processed photo, not a clip or a sidecar.
+// thumbnail: a RAW, a processed photo or a clip, not a sidecar.
 func hasThumbnail(role importer.FileRole) bool {
-	return role == importer.RoleRAW || role == importer.RoleProcessed
+	return role == importer.RoleRAW || role == importer.RoleProcessed || role == importer.RoleVideo
 }
 
 // takeRunProgress takes what an import reported since it was last taken:

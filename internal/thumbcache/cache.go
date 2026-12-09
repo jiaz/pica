@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/rawpreview"
 )
 
@@ -183,6 +184,12 @@ func (c *Cache) get(path string, tier Tier, allowPreview bool) (Result, error) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
 	if ext == "svg" || ext == "svgz" {
 		return Result{}, ErrUseOriginal
+	}
+	if folder.IsVideo(path) {
+		// A clip's thumbnail is a frame of it, whatever its size; the
+		// clip itself is no picture to fall back on.
+		clip, err := c.Clip(path, false)
+		return Result{Data: clip.Frame}, err
 	}
 
 	st, err := os.Stat(path)

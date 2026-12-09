@@ -102,6 +102,10 @@ On a Mac, a folder's video clips sit among its photos in name order, so a card's
 
 ![A 4K clip paused on the stage with Play, the time played, the scrubber, its length and Mute in the bottom toolbar](./images/browsing-clip.webp)
 
+In the Grid and the Filmstrip, a clip's thumbnail is its first frame with a play mark and its length, so clips stand out among the photos. A clip macOS can't play shows a gray tile with the play mark and its length (or its file size when it has none). Thumbnails of clips are made in the background as they scroll into view and kept with the photos' thumbnails, so a folder of clips scrolls as smoothly as one of photos, and clips you import keep the thumbnail the Import window showed. With clips in the folder, the Grid's toolbar counts them apart, such as `4 photos, 8 videos`.
+
+![The Grid with photos and clips: clips show their first frame, a play mark and their length, and clips macOS can't play show a gray tile](./images/browsing-clip-grid.webp)
+
 ## Quick Actions
 
 | Action | Shortcut | Behavior |

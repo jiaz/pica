@@ -270,6 +270,14 @@ sections whose open/closed states persist between runs:
 `T` shows and hides a strip of thumbnails of the folder along the bottom: the current photo is
 selected and kept in view, and clicking another goes to it.
 
+A clip's thumbnail, here and in the grid, is its first frame (the frame the stage shows on arriving
+at it) with a play mark and its length (its file's size when it has none), as a video's tile in
+the Import window. The frame is read with AVFoundation off the main thread, by the same workers and
+in the same order as photos' thumbnails, and kept in the thumbnail cache on disk with the length in
+it, so a clip whose thumbnail is cached is never opened again for its tile. A clip with no frame
+macOS can read (one it can't play) shows the placeholder with its play mark and its length or size,
+and is read again in the next session rather than cached.
+
 ### Folder grid
 
 `G` shows the whole folder as a grid of thumbnails with the current photo selected; arrow keys move
@@ -277,7 +285,8 @@ the selection and scroll the grid minimally only when the selection would leave 
 clicking a thumbnail selects it in place without scrolling, Return or a double-click opens one, and
 `G` or Escape returns to the photo. Returning to the grid in the same folder restores its previous
 scroll position (scrolling minimally only if the current photo moved out of view). Thumbnails load
-only as they scroll into view.
+only as they scroll into view. The toolbar counts the folder, its photos and its clips apart when it
+holds clips (`4 photos, 8 videos`).
 
 ### Folder browsing
 
@@ -428,7 +437,11 @@ only as they scroll into view.
   cached for its original, from the Import window or the main window, as they are: nothing is
   decoded or read again, on a goroutine the copy never waits for, so the grid of the folder it went
   to shows them without making them again. A photo with none cached takes none, and a thumbnail
-  that can't be saved changes nothing about the import. The result shows once they are carried.
+  that can't be saved changes nothing about the import. Each video copied takes its original's
+  cached thumbnail the same way, or else the thumbnail the Import window showed for it (the
+  camera's own, such as a Sony card's `THMBNL` JPEG) with the length the import read; one with
+  neither takes none and is read from the copy when it first shows. The result shows once they are
+  carried.
 - The window can close while an import runs: the import goes on, and opening the window again shows
   it as it is, or how it ended. Closing the window after it ended starts the next one afresh.
 - **Stop**, the source going away, a destination going away, or a full destination ends the import:
@@ -552,6 +565,7 @@ an M5 Pro on 2026-11-26.
 | CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
+| Grid of 2,000 photos with 100 clips | scrolls at the display's frame rate, its thumbnails not yet made (cold) and made (warm); clips' tiles never wait on the main thread | cold 58.9–59.5 fps, warm 59.6 fps at 60 Hz (p95 19.2–20.7 ms, 1.0–4.8% of frames dropped), down through cells never shown and back up with every clip's thumbnail on disk; main without clip thumbnails on the same folder 59.7–59.8 and 59.8–59.9 fps. In the folder of the 12 test files, the 8 clips' tiles all show 325–370 ms after the grid opens cold. `TestGridScrollingWithClipsOnMac` and `TestClipThumbnailsOnMac`, two runs each in a Tart VM on an M5 Pro on 2026-12-08 |
 | Import: reading a source | ≤ 3 s per 1,000 files | 0.54–0.59 s from Import on the card's row to the browser for 1,000 files (900 JPEGs, 100 with a RAW beside them) on a fake exFAT card, first read; 0.17–0.19 s read again. `TestImportReadingSpeedOnMac` in a Tart VM on an M5 Pro on 2026-12-07 |
 | Import: judging what is new | ≤ 1 s for 2,000 items against a local folder | 1–14 ms for 2,000 photos against a local Photos folder that holds 1,000 of them (the plan alone, after the read and again after a change of layout); 128–144 ms from choosing a layout in the Organize popup to the plan landing, its ticks taken and the list listed again. `TestImportPlanningSpeedOnMac`, three runs in a Tart VM on an M5 Pro on 2026-12-07 |
 | Import: copying | where the card or the network is the limit, an import without verification is at least 90 % of `cp -p`; verification reads every copy back, so it costs about as much again | to a share over gigabit Ethernet, 81.6 MB/s without verification and 43.8 MB/s with it, against 64.6 MB/s for `cp -p`; to the internal SSD, where neither is the limit, 817 and 649 MB/s against 1,889 MB/s. 80 files (629 MB) from an exFAT disk image. On a share, verification reads from the server: reading back a 128 MiB copy received 133.9 MiB, where reopening it without bypassing the cache received none. `TestImportSpeedOnVolume` on 2026-12-07 |
