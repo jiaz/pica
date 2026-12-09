@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"github.com/jiaz/pica/internal/clipinfo"
 	"github.com/jiaz/pica/internal/exiftest"
 )
 
@@ -88,5 +89,55 @@ func TestInfoPanelCopyPathButton(t *testing.T) {
 	}
 	if got := app.WaitFor("id:copy-toast-text", time.Second).Text; got != "Copied File Path" {
 		t.Fatalf("copy toast text = %q, want Copied File Path", got)
+	}
+}
+
+func TestInfoPanelOnAClip(t *testing.T) {
+	recorded := time.Date(2026, 12, 5, 10, 31, 22, 0, time.FixedZone("", -8*3600))
+	prev := readClipInfo
+	readClipInfo = func(p string) (clipinfo.Info, error) {
+		if filepath.Base(p) == "b.mp4" {
+			return clipinfo.Info{Length: 8 * time.Second, Width: 1920, Height: 1080, Recorded: recorded}, nil
+		}
+		return clipinfo.Info{}, clipinfo.ErrUnreadable
+	}
+	t.Cleanup(func() { readClipInfo = prev })
+	app, dir, _ := clipApp(t)
+	// c.MOV says nothing of itself: its file's modification time stands in.
+	modified := time.Date(2026, 11, 20, 15, 4, 0, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(dir, "c.MOV"), modified, modified); err != nil {
+		t.Fatal(err)
+	}
+	app.Key("i")
+	app.WaitFor("id:info", time.Second)
+	app.Key("right")
+	arriveAtClip(t, app, "b.mp4")
+	app.WaitFor("text:1920 × 1080", time.Second)
+	texts := func() string { return strings.Join(app.Texts(), "\n") }
+	for _, want := range []string{"b.mp4", "Size", fileSize(int64(len("not decoded headless"))), "Dimensions", "Length", "0:08", "MP4",
+		"December 5, 2026", "UTC−08:00"} {
+		if !strings.Contains(texts(), want) {
+			t.Errorf("b.mp4: the panel doesn't say %q:\n%s", want, texts())
+		}
+	}
+	// Nothing only a photo has.
+	for _, not := range []string{"MP)", "Color profile", "CAMERA", "Paired file", "RAW profile"} {
+		if strings.Contains(texts(), not) {
+			t.Errorf("b.mp4: the panel says %q:\n%s", not, texts())
+		}
+	}
+	app.Key("right")
+	app.WaitFor("id:info-name", time.Second)
+	app.WaitUntil(time.Second, func() bool { return app.Find("id:info-name").Text == "c.MOV" })
+	app.WaitFor("text:November 20, 2026", time.Second)
+	for _, want := range []string{"MOV", "Size"} {
+		if !strings.Contains(texts(), want) {
+			t.Errorf("c.MOV: the panel doesn't say %q:\n%s", want, texts())
+		}
+	}
+	for _, not := range []string{"Dimensions", "Length", "UTC"} {
+		if strings.Contains(texts(), not) {
+			t.Errorf("c.MOV: the panel says %q, which its file doesn't give:\n%s", not, texts())
+		}
 	}
 }

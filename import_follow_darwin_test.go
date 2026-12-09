@@ -242,8 +242,12 @@ func TestImportFollowedFromTheMainWindowOnMac(t *testing.T) {
 		writePreviewPNG(t, out, "follow-pill.png", app.CapturePNG())
 	}
 
-	// Show opens the newest day's folder in the grid.
-	app.Press("id:import-pill-show")
+	// The clip went to Videos, so the pill has a Show for each folder;
+	// Show Photos opens the photos' newest day in the grid.
+	if got := allText(app.Find("id:import-pill-show-videos")); got != "Show Videos" {
+		t.Fatalf("the pill's first Show says %q", got)
+	}
+	app.Press("id:import-pill-show-photos")
 	app.WaitFor("id:grid", 5*time.Second)
 	app.WaitForGone("id:import-pill", 5*time.Second)
 	days, err := filepath.Glob(filepath.Join(photos, "*", "*"))

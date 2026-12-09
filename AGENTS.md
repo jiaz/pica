@@ -62,7 +62,7 @@ they keep compiling.
 
 - `app.go`: `main` and the root view. Beside it in package `main`: `viewer.go` (opening, the folder,
   the stage, decoding ahead), `zoom.go` (zoom and pan gestures), `actions.go` (rotate, full screen,
-  Trash, reveal, copy), `info.go` (the info panel), `thumbs.go` (filmstrip and grid), `folders.go`
+  Trash, reveal, copy), `info.go` (the info panel; a clip's rows from `internal/clipinfo`), `thumbs.go` (filmstrip and grid), `folders.go`
   (folder sidebar and parent/sibling/subfolder navigation), `titlebar.go` (Windows 11 title bar and
   system menu button), `settings.go` (Settings window and startup folder), `toolbar.go` (floating
   HUD pills and menus), `window.go` (the window's frame between runs), `devices.go` (camera cards
@@ -101,8 +101,12 @@ they keep compiling.
   `import_run_test.go` (an import held by the test: its marks, progress, Stop, endings, result,
   eject, failures and Try Again, closing and opening during it), `import_follow_test.go` (the
   failure reasons, the card's row during and after a run, the pill for each ending, the quit
-  question and its answers) and `import_thumbs_test.go` (thumbnails carried to the copies, and an
-  import going on when they can't be) test it headless on fake volumes;
+  question and its answers), `import_show_test.go` (where Show and the pill's Shows land: videos
+  with the photos, in a folder of their own, a card of clips only) and `import_thumbs_test.go`
+  (thumbnails carried to the copies, and an import going on when they can't be) test it headless
+  on fake volumes; `import_show_darwin_test.go` has `TestShowAfterImportingClipsOnMac` (those three
+  imports from fake cards in a real window, through Show to the newest clip playing; with
+  `PICA_EVIDENCE_DIR` it records each);
   `import_follow_darwin_test.go` has `TestImportFollowedFromTheMainWindowOnMac` (an import from a
   fake card with the window closed: the row counting, the quit question kept, the pill and Show;
   with `PICA_EVIDENCE_DIR` it records them);
@@ -126,7 +130,9 @@ they keep compiling.
   `TestClipPlaybackOnMac` (every kind of clip `./scripts/gen-clips.sh` writes, in a real window:
   first frames, play, pause, scrub, mute, the end, replay, stepping away, can't-play; skips unless
   `PICA_CLIPS` names a folder of them; `PICA_CLIP_PERF_OUT` names a file its timings are appended
-  to), `TestClipOnCardOnMac` and `TestEjectingACardWhileItsClipPlaysOnMac` (a fake card's clip).
+  to), `TestClipOnCardOnMac` and `TestEjectingACardWhileItsClipPlaysOnMac` (a fake card's clip);
+  `clip_info_darwin_test.go` has `TestClipBarAndInfoOnMac` (the scrubber at two window widths and
+  the info panel on a clip, `PICA_CLIPS`; with `PICA_EVIDENCE_DIR` it saves them).
   Clips' tiles in the grid and filmstrip (`thumbs.go`: `clipMarks`, the play mark and the length or
   size from `sources.clipBadge`; `sources.go`: `clipJob`, `thumbcache.Clip` on the thumbnail
   workers) are tested headless in `clip_test.go`; `clip_thumbs_darwin_test.go` has
@@ -154,7 +160,11 @@ they keep compiling.
   holds a card's volume busy and sees it detached, and `TestCardLeftAttachedIsAnErrorOnMac` sees a
   detach that does nothing reported.
 - `internal/folder`: the photos and clips in a folder, in Finder's order, the formats each platform
-  shows, and `IsVideo`, the one list of clip kinds (the importer's video kinds too).
+  shows (`ListedExtensions`, what File › Open offers), and `IsVideo`, the one list of clip kinds (the
+  importer's video kinds too).
+- `internal/clipinfo`: a clip's length, upright pixel size and zoned recording date, read with
+  AVFoundation through purego (the info panel's rows); other targets read nothing.
+  `TestReadsClipsWithAVFoundation` reads `PICA_CLIPS`.
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
   fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings
   only (`Count`), plans dated non-overwriting targets,

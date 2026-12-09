@@ -135,15 +135,17 @@ decodes them with the system's codecs: on macOS 27.2, H.264 and HEVC in MP4, MOV
 and MPEG-2 in AVCHD's MTS and M2TS, and MJPEG in AVI. A clip macOS can't decode (Xvid, DivX or
 H.264 in AVI, FFV1, a file with only sound, a broken one) says so on the stage, `Pica can't play
 “name”.`, with **Open in Default App**, which opens it in the app macOS gives its type. Elsewhere a
-folder lists no clips. Finder's Open With and File › Open offer the picture formats above; a clip
-opens from its folder, or with `open -a Pica clip.mov`.
+folder lists no clips. On macOS File › Open and the empty window's Open offer the clips with the
+pictures, in a panel titled `Choose a photo or video`, and a clip opened so opens with its folder as
+a photo does. Finder's Open With offers the picture formats above; `open -a Pica clip.mov` opens a
+clip too.
 
 ## v1 features
 
 ### Opening
 
 - Double-click in Finder (Pica registers the picture formats above as a viewer), Open With, drag onto the
-  window or the Dock icon, File > Open (a photo) or File > Open Folder…, both also buttons in the
+  window or the Dock icon, File > Open (a photo, or a clip on macOS) or File > Open Folder…, both also buttons in the
   empty window, and `open -a Pica photo.jpg` from a terminal.
 - When launched without a photo or folder, Pica follows its startup setting: **Last opened folder**
   (the default; falls back to the empty window on first launch or if the folder was moved),
@@ -179,7 +181,8 @@ opens from its folder, or with `open -a Pica clip.mov`.
   Arriving at a clip shows its first frame, paused, the photo before it showing until the frame
   can, with no blank frame and no autoplay. Space (or a click on the picture, or the HUD's Play)
   plays and pauses it, in place of stepping (Shift+Space still steps back, and on a clip that
-  can't play Space steps as on a photo); the bottom HUD shows Play/Pause, the elapsed time, a scrubber, the length
+  can't play Space steps as on a photo); the bottom HUD shows Play/Pause, the elapsed time, a scrubber (half the stage's
+  width, so a long clip can be placed finely, and never under 200 pt while the HUD fits), the length
   and Mute (`M`, remembered between runs, for every clip) in place of zoom and rotate, and fades
   2 s after playing starts, as it does over a photo. Dragging the scrubber moves the clip there,
   playing on if it played. A clip ends paused on its last frame; playing it again starts it over.
@@ -264,6 +267,12 @@ sections whose open/closed states persist between runs:
     flash.
   - When: date taken (with its time zone when the file has one).
   - Where: GPS coordinates when present.
+  - On a clip: folder, size on disk, its upright pixel dimensions, its length and format, and when
+    it was recorded: the recording date the clip carries with its time zone (QuickTime's
+    `com.apple.quicktime.creationdate`, as phones write it), or else its file's modification time,
+    the date an import files it by. A date without a zone (the movie header's) is not used: many
+    cameras write local time there as if it were UTC. Nothing only a photo has shows (camera,
+    color profile, paired file, RAW profile, GPS). AVFoundation reads it off the main thread.
 
 ### Filmstrip
 
@@ -450,15 +459,17 @@ holds clips (`4 photos, 8 videos`).
 - Once it ends, the bottom bar says what was imported, its size and how long it took, that every
   copy was verified when it was, and that the card was ejected (`156 photos and 5 videos imported ·
   15.9 GB in 5 min 20 s · every copy verified · card ejected`), or how many failed (`3 failed, still
-  on the card`). The files are judged again. **Done** closes the window; **Show Photos** opens the
-  folder of the newest day imported (photos before videos) in the main window's grid and closes the
-  window. With Eject card when done on and nothing failed, the card is ejected as from the sidebar,
+  on the card`). The files are judged again. **Done** closes the window; a Show opens the folder of
+  the newest day the import copied to in the main window's grid and closes the window, named for
+  what it opens: **Show Photos** after only photos, **Show Videos** after only videos, **Show Photos
+  and Videos** when videos go with the photos (the newer of their newest days), and **Show Videos**
+  beside **Show Photos** when videos have a folder of their own (each its newest day). With Eject card when done on and nothing failed, the card is ejected as from the sidebar,
   and an eject that fails says so in the main window.
 - When files failed in an import that ran to its end, a **Failed** chip joins the filter bar,
   chosen, and the browser lists the items that failed, each marked; turning it off lists the rest.
-  **Try Again** takes Show Photos' place and copies only the failed files of those items that
+  **Try Again** takes the Show's place and copies only the failed files of those items that
   aren't at their targets yet; the card isn't ejected while anything failed. Once nothing failed,
-  the chip goes and Show Photos is back. An import shorter than a second took `1 s`.
+  the chip goes and the Show is back. An import shorter than a second took `1 s`.
 - A failed tile's mark says why in its tooltip, and the tile says it to VoiceOver: the copy didn't
   match the original when it was checked; Pica couldn't read it, isn't allowed to read it, or it's
   no longer where it was read; Pica couldn't write it to its folder or isn't allowed to; there was
@@ -470,7 +481,8 @@ holds clips (`4 photos, 8 videos`).
   with the card when it was ejected.
 - An import that ends while the Import window is closed says so in a pill in the card pill's place
   and manner (8 s, held while hovered, one pill at a time, no focus or keys): `Imported 156 photos
-  and 5 videos` and **Show**, which does what Show Photos does. An import that was stopped, lost its
+  and 5 videos` and **Show**, which does what the window's Show does (**Show Videos** and **Show
+  Photos** when videos went to a folder of their own). An import that was stopped, lost its
   source or a destination, filled a volume, or had failures says how in one line, in the words of
   the window's own result, and offers **Open Import** instead. No pill shows while the Import window
   is open; a card that goes in while an import runs with the window closed is announced as usual.

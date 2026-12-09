@@ -778,14 +778,19 @@ func (v *viewer) show(raw *folder.Folder, i int) {
 	v.rememberDir(f.Dir)
 }
 
-// pick asks for a photo to open.
+// pick asks for a photo, or a clip where folders list them, to open.
 func (v *viewer) pick() {
-	types := make([]string, 0, len(folder.Extensions()))
-	for _, ext := range folder.Extensions() {
+	exts := folder.ListedExtensions()
+	types := make([]string, 0, len(exts))
+	for _, ext := range exts {
 		types = append(types, "."+ext)
 	}
 	slices.Sort(types)
-	v.cx.PickFiles(core.PickFilesOptions{Types: types, Title: locales.PickerTitle(v.cx)}, func(files []core.File, err error) {
+	title := locales.PickerTitle(v.cx)
+	if folder.ListsClips() {
+		title = locales.PickerTitleClips(v.cx)
+	}
+	v.cx.PickFiles(core.PickFilesOptions{Types: types, Title: title}, func(files []core.File, err error) {
 		if err == nil && len(files) > 0 && files[0].Path != "" {
 			v.open(files[0].Path)
 		}
@@ -1357,7 +1362,7 @@ func (v *viewer) empty(cx *core.Scope) core.Node {
 				return core.Style{Color: ui.ColorsOf(cx).Muted()}
 			}},
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 8}}, Children: []core.Node{
-				ui.Button{TextFunc: func() string { return locales.OpenButton(cx) }, OnPress: v.pick},
+				ui.Button{TestID: "empty-open", TextFunc: func() string { return locales.OpenButton(cx) }, OnPress: v.pick},
 				ui.Button{TextFunc: func() string { return locales.OpenFolderButton(cx) }, OnPress: v.pickFolder, Variant: ui.ButtonSecondary},
 			}},
 		},

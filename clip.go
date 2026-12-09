@@ -279,29 +279,38 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 				pos, _ := v.clipPosition()
 				return clipLength(pos)
 			}),
-			ui.Slider{
-				TestID:    "toolbar-clip-scrubber",
-				LabelFunc: func() string { return locales.ClipPosition(cx) },
-				Value: func() float64 {
-					pos, _ := v.clipPosition()
-					return pos.Seconds()
+			// The scrubber grows with the stage (clipScrubberWidth).
+			core.View{
+				TestID: "toolbar-clip-track",
+				StyleFunc: func() core.Style {
+					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pt(clipScrubberWidth(v.stage.Get().W))}
 				},
-				MinFunc: func() float64 { return 0 },
-				MaxFunc: func() float64 {
-					_, d := v.clipPosition()
-					return d.Seconds()
+				Children: []core.Node{
+					ui.Slider{
+						TestID:    "toolbar-clip-scrubber",
+						LabelFunc: func() string { return locales.ClipPosition(cx) },
+						Value: func() float64 {
+							pos, _ := v.clipPosition()
+							return pos.Seconds()
+						},
+						MinFunc: func() float64 { return 0 },
+						MaxFunc: func() float64 {
+							_, d := v.clipPosition()
+							return d.Seconds()
+						},
+						StepFunc: func() float64 { return 0.01 },
+						OnChange: func(s float64) { v.seekClip(time.Duration(s * float64(time.Second))) },
+						Disabled: func() bool {
+							_, d := v.clipPosition()
+							return noPlayer() || d <= 0
+						},
+						ValueText: func(float64) string {
+							pos, d := v.clipPosition()
+							return locales.ClipTimeOf(cx, clipLength(pos), clipLength(d))
+						},
+						Style: core.Style{FlexGrow: 1},
+					},
 				},
-				StepFunc: func() float64 { return 0.01 },
-				OnChange: func(s float64) { v.seekClip(time.Duration(s * float64(time.Second))) },
-				Disabled: func() bool {
-					_, d := v.clipPosition()
-					return noPlayer() || d <= 0
-				},
-				ValueText: func(float64) string {
-					pos, d := v.clipPosition()
-					return locales.ClipTimeOf(cx, clipLength(pos), clipLength(d))
-				},
-				Style: core.Style{Width: core.Pt(clipScrubberWidth)},
 			},
 			timeText("toolbar-clip-length", func() string {
 				_, d := v.clipPosition()
@@ -344,8 +353,24 @@ func (v *viewer) clipMenuItems(cx *core.Scope) core.Node {
 	}
 }
 
-// clipScrubberWidth is the scrubber's length in the HUD.
-const clipScrubberWidth core.Points = 200
+// clipScrubberMin is the scrubber's shortest length in the HUD, and
+// clipHUDRest what the rest of the bar takes on a clip beside it (the
+// arrows, play, the two times, mute, the filmstrip, the menu, the
+// dividers and the pill's padding), with room around the bar.
+const (
+	clipScrubberMin core.Points = 200
+	clipHUDRest     core.Points = 420
+)
+
+// clipScrubberWidth is the scrubber's length in the HUD over a stage w
+// wide: half of it, so a long clip moves a few seconds a point, never
+// shorter than clipScrubberMin unless the stage is too narrow for the bar,
+// and never so long that the bar overflows the stage.
+func clipScrubberWidth(w float64) core.Points {
+	room := core.Points(w) - clipHUDRest
+	half := min(core.Points(w/2), room)
+	return max(min(clipScrubberMin, max(room, 80)), half)
+}
 
 // cannotPlay is what stands in for a clip that can't play: why, and a way
 // to open it in the app macOS gives its type.

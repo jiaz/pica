@@ -5,6 +5,7 @@ emptyHint: Drop a photo or a folder here.
 openButton: Open…
 openFolderButton: Open Folder…
 pickerTitle: Choose a photo
+pickerTitleClips: Choose a photo or video
 folderPickerTitle: Choose a folder of photos
 
 cannotShow: Pica can't show “{name}”.
@@ -123,6 +124,8 @@ infoSize: Size
 infoDimensions: Dimensions
 infoPixels: "{w} × {h} ({mp} MP)"
 infoPreviewPixels: "{w} × {h} (the camera's preview)"
+infoClipPixels: "{w} × {h}"
+infoLength: Length
 infoFormat: Format
 infoPairedFile: Paired file
 infoRawProfile: RAW profile
@@ -326,6 +329,8 @@ importMinutes: "{m} min {s} s"
 importHours: "{h} h {m} min"
 importDone: Done
 importShowPhotos: Show Photos
+importShowVideos: Show Videos
+importShowBoth: Show Photos and Videos
 importTryAgain: Try Again
 importFailed: Failed
 importDestGone: "“{name}” is not connected"
@@ -347,6 +352,8 @@ importRowLabel: "Importing {done} of {total}"
 importPillImported: "Imported {what}"
 importPillShow: Show
 importPillShowLabel: Show the imported photos
+importPillShowVideosLabel: Show the imported videos
+importPillShowBothLabel: Show the imported photos and videos
 importPillOpen: Open Import
 importPillOpenLabel: Open the Import window
 importQuitTitle: An import is running

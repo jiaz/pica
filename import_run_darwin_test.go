@@ -273,8 +273,12 @@ func TestImportFromCardOnMac(t *testing.T) {
 		t.Fatal("no photos imported")
 	}
 
-	// Show Photos opens the newest day in the grid and closes the window.
+	// The clip went to Videos: Show Videos and Show Photos. Show Photos
+	// opens the photos' newest day in the grid and closes the window.
 	newest := slices.Max(days)
+	if got := allText(imp.Find("id:import-show-videos")); got != "Show Videos" {
+		t.Fatalf("the first Show says %q", got)
+	}
 	imp.Press("id:import-show-photos")
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Surfaces()) == 1 })
 	impOpen = false

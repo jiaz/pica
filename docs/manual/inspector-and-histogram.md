@@ -48,6 +48,10 @@ The **Info** section organizes everything the file records about itself into fou
 | **Taken** | Capture date and time, including embedded time zone offset when recorded. |
 | **Location** | Embedded GPS coordinates (latitude and longitude) when present. |
 
+On a video clip, the Info section shows what a clip has: its folder, size, dimensions (upright, so a phone's portrait clip reads `1080 × 1920`), length and format, and under **Taken** when it was recorded. That's the date the clip records with its time zone, as iPhones write it; a clip without one shows its file's date, the date an import files it by. The camera rows, color profile and location are for photos and don't show on a clip, and neither do the Histogram, Basic Adjustment and Lens Correction sections.
+
+![The Inspector on a 4K clip: its folder, size, 3840 × 2160, a length of 0:10, MOV, and the date it was recorded](./images/inspector-clip-info.webp)
+
 > **Tip:** Both sidebars can stay open together on wide displays—browse your folder tree in the left **Folders** sidebar (`B`) while inspecting live histograms, lens correction, and EXIF in the right **Inspector** (`I`).
 
 ![Pica with both Folders Sidebar and Right Inspector open side by side on a 20 mm RAW architectural photograph](./images/inspector-dual-sidebars.webp)

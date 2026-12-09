@@ -13,16 +13,20 @@ import (
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 
+	"github.com/jiaz/pica/internal/clipinfo"
 	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/internal/meta"
 	"github.com/jiaz/pica/internal/rawengine"
 	"github.com/jiaz/pica/locales"
 )
 
-// details is what a photo's file says about it, read off the engine.
+// details is what a photo's or a clip's file says about it, read off the
+// engine.
 type details struct {
-	size int64 // bytes on disk
-	meta meta.Info
+	size     int64     // bytes on disk
+	modified time.Time // the file's modification time
+	meta     meta.Info // a photo's
+	clip     clipinfo.Info
 }
 
 // infoRow is a line of the info panel: a section's title, or a label and
@@ -39,6 +43,10 @@ func (r infoRow) key() string {
 	}
 	return r.label
 }
+
+// readClipInfo reads what a clip's file says about it; tests stand in for
+// AVFoundation with their own.
+var readClipInfo = clipinfo.Read
 
 // readDetails reads the current photo's details once the right sidebar shows it.
 func (v *viewer) readDetails() {
@@ -57,9 +65,13 @@ func (v *viewer) readDetails() {
 		t0 := time.Now()
 		var d details
 		if st, err := os.Stat(p); err == nil {
-			d.size = st.Size()
+			d.size, d.modified = st.Size(), st.ModTime()
 		}
-		d.meta, _ = meta.Read(p)
+		if isClip(p) {
+			d.clip, _ = readClipInfo(p)
+		} else {
+			d.meta, _ = meta.Read(p)
+		}
 		dur := time.Since(t0)
 		v.cx.Post(func() {
 			v.details[p] = d
@@ -93,6 +105,9 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 	add(tr.InfoFolder(), homeAbbreviated(filepath.Dir(p)))
 	if d.size > 0 {
 		add(tr.InfoSize(), fileSize(d.size))
+	}
+	if isClip(p) {
+		return append(rows, v.clipInfoRows(cx, p, d)...)
 	}
 	if px, ok := v.sizes[p]; ok {
 		w, h := int(px.W), int(px.H)
@@ -163,6 +178,38 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 	}
 	if m.Located {
 		add(tr.InfoLocation(), meta.Coordinates(m.Lat, m.Lon))
+	}
+	return rows
+}
+
+// clipInfoRows are a clip's lines of the panel after its folder and size:
+// its picture's size, its length, its format, and when it was recorded,
+// as the clip says with its time zone, else its file's modification time,
+// which an import files it by. Nothing only a photo has.
+func (v *viewer) clipInfoRows(cx *core.Scope, p string, d details) []infoRow {
+	tr := locales.For(cx)
+	var rows []infoRow
+	add := func(label, value string) {
+		if value = validUTF8(value); value != "" {
+			rows = append(rows, infoRow{label: label, value: value})
+		}
+	}
+	if c := d.clip; c.Width > 0 && c.Height > 0 {
+		add(tr.InfoDimensions(), tr.InfoClipPixels(strconv.Itoa(c.Width), strconv.Itoa(c.Height)))
+	}
+	if d.clip.Length > 0 {
+		add(tr.InfoLength(), clipLength(d.clip.Length))
+	}
+	add(tr.InfoFormat(), strings.ToUpper(strings.TrimPrefix(filepath.Ext(p), ".")))
+	lang := i18n.Language(cx)
+	date := i18n.DateOptions{Date: i18n.LongStyle, Time: i18n.ShortStyle}
+	switch {
+	case !d.clip.Recorded.IsZero():
+		rows = append(rows, infoRow{title: true, label: tr.InfoTakenSection()})
+		add(tr.InfoTaken(), i18n.FormatDate(lang, d.clip.Recorded, date)+" "+utcOffset(d.clip.Recorded))
+	case !d.modified.IsZero():
+		rows = append(rows, infoRow{title: true, label: tr.InfoTakenSection()})
+		add(tr.InfoTaken(), i18n.FormatDate(lang, d.modified.In(time.Local), date))
 	}
 	return rows
 }
