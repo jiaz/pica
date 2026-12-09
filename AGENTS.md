@@ -127,6 +127,13 @@ they keep compiling.
   first frames, play, pause, scrub, mute, the end, replay, stepping away, can't-play; skips unless
   `PICA_CLIPS` names a folder of them; `PICA_CLIP_PERF_OUT` names a file its timings are appended
   to), `TestClipOnCardOnMac` and `TestEjectingACardWhileItsClipPlaysOnMac` (a fake card's clip).
+  Clips' tiles in the grid and filmstrip (`thumbs.go`: `clipMarks`, the play mark and the length or
+  size from `sources.clipBadge`; `sources.go`: `clipJob`, `thumbcache.Clip` on the thumbnail
+  workers) are tested headless in `clip_test.go`; `clip_thumbs_darwin_test.go` has
+  `TestClipThumbnailsOnMac` (`PICA_CLIPS` in the grid and filmstrip of a real window: frames,
+  placeholders, badges, Finder's order by `localizedStandardCompare:`; with `PICA_EVIDENCE_DIR` it
+  saves both) and `TestGridScrollingWithClipsOnMac` (2,000 photos and 100 clips, cold and warm,
+  skipped with `-short`; `PICA_CLIP_PERF_OUT`).
   `./scripts/clip-evidence.sh` records `TestClipPlaybackOnMac` with sound on the host
   (`PICA_CLIP_RECORD`, `scripts/record-window.swift`; the Tart VM has no sound card) and times
   each first frame on screen from the recording (`scripts/clip-first-frames.py`): a capture of
@@ -170,7 +177,12 @@ they keep compiling.
   its own, developed, idle, evicted and closed.
 - `internal/thumbcache`: filmstrip and grid thumbnails on disk, taken from a file's embedded
   thumbnail or preview where it has one and from its full image otherwise; `Carry` gives a copy
-  its original's cached thumbnails, which an import does for each photo it copies. A full image is decoded
+  its original's cached thumbnails, which an import does for each photo it copies. A clip's
+  thumbnail (`clip.go`, `clip_darwin.go`) is its first frame, read with AVFoundation's
+  `AVAssetImageGenerator` through purego, with the clip's length in a JPEG comment
+  (`pica.clip.length=`) so a cached clip is never opened again; a clip with no frame is cached
+  nowhere, and read again in the next session. `SaveClip` stores a thumbnail made elsewhere (a camera's, which an import carries for a
+  clip with none cached). `TestClipFramesFromAVFoundation` reads `PICA_CLIPS`. A full image is decoded
   from bytes read with ordinary file reads: macOS keeps a NAS file read that way in its cache for
   about two minutes, for its next reader (the stage opening the photo), and drops at once a file
   ImageIO opened from its path.

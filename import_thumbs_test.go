@@ -1,14 +1,18 @@
 package main
 
 import (
+	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/cardwatch"
+	"github.com/jiaz/pica/internal/folder"
 	"github.com/jiaz/pica/internal/thumbcache"
 )
 
@@ -141,4 +145,96 @@ func TestImportGoesOnWhenThumbnailsCantBeCarried(t *testing.T) {
 			t.Fatalf("%s wasn't imported: %v", name, err)
 		}
 	}
+}
+
+// clipHeader is the start of an MP4 whose header says it lasts length:
+// enough for an import to read its length, and no clip macOS can play.
+func clipHeader(length time.Duration, pad int) []byte {
+	box := func(typ string, payload []byte) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+		return append(append(b, typ...), payload...)
+	}
+	mvhd := make([]byte, 20)
+	binary.BigEndian.PutUint32(mvhd[12:16], 1000)
+	binary.BigEndian.PutUint32(mvhd[16:20], uint32(length/time.Millisecond))
+	out := box("ftyp", []byte("isom\x00\x00\x02\x00"))
+	out = append(out, box("moov", box("mvhd", mvhd))...)
+	return append(out, box("mdat", make([]byte, pad))...)
+}
+
+func TestImportGivesClipsTheirThumbnails(t *testing.T) {
+	if !folder.IsClip("x.mp4") {
+		t.Skip("the main window lists clips on macOS")
+	}
+	runs := holdRuns(t)
+	photos := newDir(t, "Photos")
+	app, f := startImport(t, photosStorage(t, photos))
+	cache := defaultThumbCache()
+
+	// A Sony card: C0001 with the thumbnail the camera wrote, C0002 with
+	// one Pica made while it showed the card's folder, C0003 with neither.
+	root := filepath.Join(t.TempDir(), "UNTITLED")
+	clips := filepath.Join(root, "PRIVATE", "M4ROOT", "CLIP")
+	for i, c := range []struct {
+		name   string
+		length time.Duration
+	}{{"C0001.MP4", 8 * time.Second}, {"C0002.MP4", 3 * time.Second}, {"C0003.MP4", 75 * time.Second}} {
+		p := filepath.Join(clips, c.name)
+		if err := os.MkdirAll(clips, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, clipHeader(c.length, 1000+i), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		stamp(t, p, importDay(3, i))
+	}
+	thumb := filepath.Join(root, "PRIVATE", "M4ROOT", "THMBNL", "C0001T01.JPG")
+	if err := os.MkdirAll(filepath.Dir(thumb), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumb, clipFrameJPEG(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !cache.SaveClip(filepath.Join(clips, "C0002.MP4"), clipFrameJPEG(t), 3*time.Second) {
+		t.Fatal("caching C0002.MP4's thumbnail")
+	}
+	writeBytes(t, filepath.Join(root, "DCIM", "100MSDCF", "DSC00001.JPG"), 2048)
+	stamp(t, filepath.Join(root, "DCIM", "100MSDCF", "DSC00001.JPG"), importDay(3, 9))
+	card := cardwatch.Volume{Path: root, Name: "UNTITLED", FSType: "exfat", Local: true, Total: 64e9, Free: 32e9, Card: true}
+
+	insertCard(t, app, f, card)
+	app.ChooseMenu("File", "Import…")
+	imp := importWindowOf(t, app)
+	imp.WaitUntil(time.Second, func() bool { return imp.Exists("id:import-start") && !imp.Find("id:import-start").Props.Disabled })
+	imp.Press("id:import-start")
+	imp.WaitUntil(time.Second, func() bool { return runs.count() == 1 })
+	r := runs.last()
+	r.copiedOnDisk(t, "C0001.MP4", "C0002.MP4", "C0003.MP4", "DSC00001.JPG")
+	r.finish(nil)
+	imp.WaitFor("id:import-show-photos", time.Second)
+
+	// The copies of C0001 and C0002 have thumbnails with their lengths:
+	// the camera's, and the one Pica had. C0003's is made when it shows.
+	for name, want := range map[string]time.Duration{"C0001.MP4": 8 * time.Second, "C0002.MP4": 3 * time.Second} {
+		got, err := cache.Clip(r.file(t, name).Target, true)
+		if err != nil || len(got.Frame) == 0 || got.Length != want {
+			t.Fatalf("%s's copy: %d bytes, %v, %v; want a frame and %v", name, len(got.Frame), got.Length, err, want)
+		}
+	}
+	if _, err := cache.Clip(r.file(t, "C0003.MP4").Target, true); !errors.Is(err, thumbcache.ErrNotCached) {
+		t.Fatalf("C0003.MP4's copy has a thumbnail it never had: %v", err)
+	}
+
+	// The grid of where they went shows the two lengths from the cache,
+	// and C0003, whose copy has no frame, its size.
+	imp.Press("id:import-show-photos")
+	app.WaitFor("id:grid", time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
+		var got []string
+		for _, b := range app.Query("id:clip-tile-badge") {
+			got = append(got, b.Text)
+		}
+		slices.Sort(got)
+		return slices.Equal(got, []string{"0:03", "0:08", fileSize(int64(len(clipHeader(0, 1002))))})
+	})
 }

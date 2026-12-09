@@ -8,7 +8,6 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
-	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -291,22 +290,42 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 		}
 		return f.Path(index())
 	}
-	tile := clipTile(cx, func() bool { return isClip(path()) })
+	clip := func() bool { return isClip(path()) }
+	badge := func() string { return v.src.clipBadge(path(), kind) }
 	if kind == sourceGrid {
-		return core.Group{v.gridThumbnail(cx, index), tile}
+		return core.Group{v.gridThumbnail(cx, index), clipMarks(cx, clip, badge, false)}
 	}
-	return core.Group{v.stripThumbnail(cx, path, side, kind), tile}
+	return core.Group{v.stripThumbnail(cx, path, side, kind), clipMarks(cx, clip, badge, true)}
 }
 
-// clipTile is what shows over a clip's cell, whose picture stays empty: a
-// film mark on the cell's surface.
-func clipTile(cx *core.Scope, clip func() bool) core.Node {
+// clipMarks is what shows over a clip's cell, on its first frame or, when
+// it has none, on the cell's empty surface: the Import window's play mark,
+// and its length (its size when it has none) in the corner. small is a
+// filmstrip cell's, scaled to it.
+func clipMarks(cx *core.Scope, clip func() bool, badge func() string, small bool) core.Node {
+	mark, font, inset := core.Points(30), core.Points(10), core.Points(5)
+	if small {
+		mark, font, inset = 18, 8.5, 3
+	}
 	return core.Show{When: clip, Then: func(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: "clip-tile",
 			Style: core.Style{Position: core.Absolute, Top: core.Pt(2), Right: core.Pt(2), Bottom: core.Pt(2), Left: core.Pt(2),
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, PointerEvents: core.PointerEventsNone},
-			Children: []core.Node{ui.Icon(icons.Film, 20, func() core.Color { return ui.Alpha(ui.ColorsOf(cx).Text(), 0.45) })},
+			Children: []core.Node{
+				playMark(mark),
+				core.Show{
+					When: func() bool { return badge() != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							TestID:      "clip-tile-badge",
+							ContentFunc: badge,
+							MaxLines:    1,
+							Style:       clipBadgeStyle(font, inset),
+						}
+					},
+				},
+			},
 		}
 	}}
 }
@@ -323,9 +342,6 @@ func (v *viewer) stripThumbnail(cx *core.Scope, path func() string, side func() 
 	return core.Image{
 		SourceFunc: func() core.ImageSource {
 			p := path()
-			if isClip(p) {
-				p = "" // a clip's cell shows clipTile
-			}
 			next := sourceKey{path: p, kind: kind}
 			if next != watched {
 				if watched.path != "" {
@@ -411,9 +427,6 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int) core.Node {
 		core.Image{
 			SourceFunc: func() core.ImageSource {
 				p := path()
-				if isClip(p) {
-					p = "" // a clip's cell shows clipTile
-				}
 				syncWatch(p)
 				preview, final := v.src.gridSources(p)
 				if !lockedPreview.Empty() {

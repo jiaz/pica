@@ -166,16 +166,21 @@ func encodeFromSource(src uintptr, maxPixels int, mode int) ([]byte, int, error)
 	defer release(img)
 
 	side := max(cgImageGetWidth(img), cgImageGetHeight(img))
+	b, err := encodeCGImage(img)
+	return b, side, err
+}
 
+// encodeCGImage encodes the CGImage img as a thumbnail JPEG.
+func encodeCGImage(img uintptr) ([]byte, error) {
 	out := cfDataCreateMutable(0, 0)
 	if out == 0 {
-		return nil, 0, errors.New("thumbcache: cannot allocate output data")
+		return nil, errors.New("thumbcache: cannot allocate output data")
 	}
 	defer release(out)
 
 	dest := cgImageDestCreateWithData(out, utiJPEG, 1, 0)
 	if dest == 0 {
-		return nil, 0, errors.New("thumbcache: cannot create image destination")
+		return nil, errors.New("thumbcache: cannot create image destination")
 	}
 	defer release(dest)
 
@@ -186,16 +191,16 @@ func encodeFromSource(src uintptr, maxPixels int, mode int) ([]byte, int, error)
 
 	cgImageDestAddImage(dest, img, props)
 	if !cgImageDestFinalize(dest) {
-		return nil, 0, errors.New("thumbcache: cannot finalize JPEG thumbnail")
+		return nil, errors.New("thumbcache: cannot finalize JPEG thumbnail")
 	}
 
 	n := cfDataGetLength(out)
 	if n <= 0 {
-		return nil, 0, errors.New("thumbcache: empty JPEG thumbnail")
+		return nil, errors.New("thumbcache: empty JPEG thumbnail")
 	}
 	b := make([]byte, n)
 	copy(b, unsafe.Slice(cfDataGetBytePtr(out), n))
-	return b, side, nil
+	return b, nil
 }
 
 // encodeThumbFromBytes downscales encoded image bytes (such as a RAW's

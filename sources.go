@@ -78,8 +78,9 @@ type sources struct {
 	kept      map[sourceKey]core.ImageSource
 	previews  map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
 	pending   map[sourceKey]bool
-	persisted map[string]bool // RAW paths already persisted from in-memory sourceFull
-	order     []sourceKey     // least recently used first (for kept)
+	persisted map[string]bool      // RAW paths already persisted from in-memory sourceFull
+	clips     map[string]clipThumb // clips' lengths and sizes, once their thumbnails are read
+	order     []sourceKey          // least recently used first (for kept)
 	bytes     int
 
 	// rawEngine says whether a RAW engine develops RAWs after their previews
@@ -135,6 +136,7 @@ func newSources(cx *core.Scope) *sources {
 		previews:           map[string]core.ImageSource{},
 		pending:            map[sourceKey]bool{},
 		persisted:          map[string]bool{},
+		clips:              map[string]clipThumb{},
 		engineOnly:         map[string]bool{},
 		watched:            map[sourceKey]int{},
 		queued:             map[thumbJob]bool{},
@@ -195,6 +197,7 @@ func (s *sources) clear() {
 	clear(s.previews)
 	clear(s.pending)
 	clear(s.persisted)
+	clear(s.clips)
 	clear(s.engineOnly)
 	s.order = nil
 	s.bytes = 0
@@ -722,6 +725,10 @@ func (s *sources) thumbWorker() {
 		}
 		job := d.job
 		k := job.key
+		if isClip(k.path) {
+			s.clipJob(d)
+			continue
+		}
 		if d.diskOnly {
 			tier := thumbcache.TierStrip
 			if k.kind == sourceGrid {
@@ -730,19 +737,7 @@ func (s *sources) thumbWorker() {
 			if data, hit := s.thumbs.ReadCached(k.path, tier); hit {
 				s.cx.Post(func() { s.keep(k, core.ImageSource{Data: data}) })
 			} else {
-				// Miss on local SSD: re-queue for full extraction once heroBusy clears.
-				s.mu.Lock()
-				if !s.closed && !s.queued[job] && s.watched[k] > 0 && s.matchesActiveDirLocked(k.path) {
-					s.queued[job] = true
-					s.fastQueue = append(s.fastQueue, job)
-					if !s.heroBusy && !s.openingBusy {
-						s.cond.Signal()
-					}
-				} else if !s.closed && !s.queued[job] {
-					j := job
-					s.cx.Post(func() { s.releaseOrRequeue(j) })
-				}
-				s.mu.Unlock()
+				s.requeueDiskMiss(job)
 			}
 			continue
 		}
@@ -792,6 +787,75 @@ func (s *sources) thumbWorker() {
 				}
 			}
 		})
+	}
+}
+
+// requeueDiskMiss queues job, which found nothing on local disk while the
+// hero photo loaded, for full extraction once it has.
+func (s *sources) requeueDiskMiss(job thumbJob) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := job.key
+	if !s.closed && !s.queued[job] && s.watched[k] > 0 && s.matchesActiveDirLocked(k.path) {
+		s.queued[job] = true
+		s.fastQueue = append(s.fastQueue, job)
+		if !s.heroBusy && !s.openingBusy {
+			s.cond.Signal()
+		}
+	} else if !s.closed && !s.queued[job] {
+		s.cx.Post(func() { s.releaseOrRequeue(job) })
+	}
+}
+
+// clipJob makes a clip's cell picture on a worker: its first frame from
+// the disk cache, or from the clip with AVFoundation (thumbcache.Clip),
+// and its length and size for the cell's badge. A clip with no frame
+// keeps an empty picture, so its cell shows the placeholder and the clip
+// isn't read again this session.
+func (s *sources) clipJob(d thumbDispatch) {
+	k := d.job.key
+	clip, err := s.thumbs.Clip(k.path, d.diskOnly)
+	if d.diskOnly && errors.Is(err, thumbcache.ErrNotCached) {
+		s.requeueDiskMiss(d.job)
+		return
+	}
+	if !d.diskOnly {
+		if d.job.upgrade {
+			s.finishUpgradeJob()
+		} else {
+			s.finishFastJob(d.highPrio)
+		}
+	}
+	s.cx.Post(func() {
+		s.clips[k.path] = clipThumb{length: clip.Length, size: clip.Size, read: true}
+		s.keep(k, core.ImageSource{Data: clip.Frame})
+	})
+}
+
+// clipThumb is what a clip's cell shows besides its frame: its length, or
+// its file's size when it has none.
+type clipThumb struct {
+	length time.Duration
+	size   int64
+	read   bool // the clip's thumbnail was read
+}
+
+// clipBadge is the badge of the clip at path's cell, for a cell of kind:
+// its length, or its size when it has none, and "" until its thumbnail
+// is read.
+func (s *sources) clipBadge(path string, kind sourceKind) string {
+	if path == "" {
+		return ""
+	}
+	s.signalFor(sourceKey{path, kind}).Get()
+	c := s.clips[path]
+	switch {
+	case !c.read:
+		return ""
+	case c.length > 0:
+		return clipLength(c.length)
+	default:
+		return fileSize(c.size)
 	}
 }
 

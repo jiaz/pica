@@ -430,19 +430,7 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 							return core.Text{
 								TestID:      "import-tile-badge",
 								ContentFunc: badge,
-								Style: core.Style{
-									Position:      core.Absolute,
-									Bottom:        core.Pt(5),
-									Right:         core.Pt(6),
-									FontSize:      10,
-									FontWeight:    core.FontWeightSemibold,
-									LetterSpacing: 0.2,
-									FontVariant:   core.FontTabularNums,
-									Color:         core.RGBA(0xe8e8ec, 1),
-									Background:    core.RGBA(0x000000, 0.55),
-									CornerRadius:  4,
-									Padding:       core.Edges{Top: 1, Right: 4, Bottom: 1, Left: 4},
-								},
+								Style:       clipBadgeStyle(10, 5),
 							}
 						},
 					},
@@ -513,23 +501,45 @@ func (w *importWindow) tileImage(cx *core.Scope, item func() importer.Item, dim 
 }
 
 // importPlayMark is the play mark over a clip's tile.
-func importPlayMark(*core.Scope) core.Node {
+func importPlayMark(*core.Scope) core.Node { return playMark(30) }
+
+// playMark is the play mark over a clip's tile, side points across: a
+// white play sign in a dark ring.
+func playMark(side core.Points) core.Node {
 	return core.View{
 		Style: core.Style{
 			Position:       core.Absolute,
-			Width:          core.Pt(30),
-			Height:         core.Pt(30),
-			CornerRadius:   15,
+			Width:          core.Pt(side),
+			Height:         core.Pt(side),
+			CornerRadius:   side / 2,
 			Background:     core.RGBA(0x000000, 0.55),
-			BorderWidth:    1.5,
+			BorderWidth:    side / 20,
 			BorderColor:    core.RGBA(0xffffff, 0.85),
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{core.Icon{
 			SVG:   icons.Play(),
-			Style: core.Style{Width: core.Pt(12), Height: core.Pt(12), Color: core.RGBA(0xffffff, 1), Margin: core.Edges{Left: 2}},
+			Style: core.Style{Width: core.Pt(side * 0.4), Height: core.Pt(side * 0.4), Color: core.RGBA(0xffffff, 1), Margin: core.Edges{Left: side / 15}},
 		}},
+	}
+}
+
+// clipBadgeStyle is the style of a clip tile's length (or a pair's badge)
+// in its bottom right corner, font points high and inset from the corner.
+func clipBadgeStyle(font, inset core.Points) core.Style {
+	return core.Style{
+		Position:      core.Absolute,
+		Bottom:        core.Pt(inset),
+		Right:         core.Pt(inset + 1),
+		FontSize:      font,
+		FontWeight:    core.FontWeightSemibold,
+		LetterSpacing: 0.2,
+		FontVariant:   core.FontTabularNums,
+		Color:         core.RGBA(0xe8e8ec, 1),
+		Background:    core.RGBA(0x000000, 0.55),
+		CornerRadius:  4,
+		Padding:       core.Edges{Top: 1, Right: 4, Bottom: 1, Left: 4},
 	}
 }
 

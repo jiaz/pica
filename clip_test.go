@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"image"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/thumbcache"
 )
 
 // clipInfo is what a headless test's clips report as they open: 1080p, 5 s.
@@ -416,13 +420,76 @@ func TestAClipThatCannotPlaySaysSoAndOpensInItsApp(t *testing.T) {
 	}
 }
 
-func TestClipCellsShowAFilmMark(t *testing.T) {
-	app, _, _ := clipApp(t)
+func TestClipCellsShowTheirFrameMarkAndLength(t *testing.T) {
+	useTempThumbs(t)
+	app, dir, _ := clipApp(t)
+	// b.mp4's first frame and length, cached as a clip's thumbnail is; c.MOV
+	// has no frame (it is no clip), so its cell shows the placeholder and
+	// its size.
+	cache := defaultThumbCache()
+	if !cache.SaveClip(filepath.Join(dir, "b.mp4"), clipFrameJPEG(t), 8*time.Second) {
+		t.Fatal("caching b.mp4's thumbnail")
+	}
+	frame, ok := cache.ReadCached(filepath.Join(dir, "b.mp4"), thumbcache.TierGrid)
+	if !ok {
+		t.Fatal("b.mp4's thumbnail is not cached")
+	}
+	movSize := fileSize(int64(len("not decoded headless")))
+
+	check := func(where string) {
+		t.Helper()
+		app.WaitUntil(2*time.Second, func() bool { return gridShows(app, "b.mp4", frame) })
+		app.WaitUntil(2*time.Second, func() bool {
+			var got []string
+			for _, b := range app.Query("id:clip-tile-badge") {
+				got = append(got, b.Text)
+			}
+			slices.Sort(got)
+			return slices.Equal(got, []string{"0:08", movSize})
+		})
+		if n := len(app.Query("id:clip-tile")); n != 2 {
+			t.Fatalf("%s: %d cells have clip marks, want the 2 clips'", where, n)
+		}
+		for _, v := range app.Query("label:c.MOV") {
+			if v.Kind == nsgotest.KindImage && (len(v.Image.Source.Data) > 0 || v.Image.Source.URI != "") {
+				t.Fatalf("%s: c.MOV's cell shows %q, want the placeholder", where, v.Image.Source.URI)
+			}
+		}
+		// The photos' cells show their pictures, with no clip marks.
+		for _, name := range []string{"a.png", "d.png", "e.png"} {
+			found := false
+			for _, v := range app.Query("label:" + name) {
+				found = found || (v.Kind == nsgotest.KindImage && (len(v.Image.Source.Data) > 0 || v.Image.Source.URI != ""))
+			}
+			if !found {
+				t.Fatalf("%s: %s's cell shows no picture", where, name)
+			}
+		}
+	}
 	app.Key("t")
 	app.WaitFor("id:filmstrip", time.Second)
-	if n := len(app.Query("id:clip-tile")); n != 2 {
-		t.Fatalf("filmstrip clip tiles = %d, want 2", n)
-	}
+	check("filmstrip")
 	app.Key("g")
-	app.WaitUntil(time.Second, func() bool { return len(app.Query("id:clip-tile")) == 2 })
+	app.WaitFor("id:grid", time.Second)
+	check("grid")
+	// The grid's toolbar counts the clips apart from the photos.
+	if got := app.Find("id:nav-position").Text; got != "3 photos, 2 videos" {
+		t.Fatalf("the grid's count reads %q, want 3 photos, 2 videos", got)
+	}
+}
+
+// clipFrameJPEG is a 640 by 360 JPEG, a clip's frame.
+func clipFrameJPEG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 640, 360))
+	for y := range 360 {
+		for x := range 640 {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), 0x40, 0xff})
+		}
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }
