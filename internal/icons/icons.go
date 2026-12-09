@@ -9,6 +9,13 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
+// NSGo mounts a core.Icon as an empty view, and never redraws it, until the
+// process has parsed an SVG (core.ParseSVG turns icon mounting on). The icons
+// here parse on first use, often in an SVGFunc that runs after its icon
+// mounts, so the first icon a window mounts (the empty window's sidebar
+// toggle) would stay blank. Parsing one at start makes every icon draw.
+func init() { Check() }
+
 type lazyIcon struct {
 	once sync.Once
 	svg  *core.SVG

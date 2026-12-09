@@ -1,11 +1,11 @@
 module github.com/jiaz/pica
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/evanoberholster/imagemeta v1.1.0
-	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261208102612-2e2ff5274ed6
+	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261208.0.20261209115234-c36fef88add8
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.50.0
 )
