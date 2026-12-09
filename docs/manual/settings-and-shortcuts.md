@@ -75,6 +75,14 @@ On Windows and Linux, use `Ctrl` in place of `⌘` and `Alt` in place of `⌥`.
 | Rotate View Left / Right (non-destructive) | `[` / `]` (or `【` / `】`) |
 | Toggle Shadow / Highlight Clipping Overlay | `J` |
 
+### Clips
+
+| Action | Shortcut |
+| --- | --- |
+| Play / Pause the clip | `Space` or a click on the picture |
+| Mute / Unmute clips | `M` |
+| Previous / next item from a clip | `←` / `→` or `⇧Space` |
+
 ### RAW & Pairs
 
 | Action | Shortcut |

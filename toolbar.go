@@ -34,9 +34,11 @@ var toolbarFade = core.Transition{
 }
 
 // hudVisible reports whether the photo-mode floating HUD (top-left
-// navigation pill and bottom photo toolbar) is currently shown.
+// navigation pill and bottom photo toolbar) is currently shown: also while
+// a clip is paused, so its controls show how to play it.
 func (v *viewer) hudVisible() bool {
 	return v.toolbarPinned.Get() ||
+		v.clipHoldsHUD() ||
 		v.toolbarActive.Get() ||
 		v.toolbarHover.Get() ||
 		v.navHover.Get() ||
@@ -59,6 +61,7 @@ func (v *viewer) navVisible() bool { return v.gridShown.Get() || v.current() == 
 // auto-hiding.
 func (v *viewer) toolbarHeld() bool {
 	return core.Untracked(v.cx, v.toolbarPinned.Get) ||
+		core.Untracked(v.cx, v.clipHoldsHUD) ||
 		v.toolbarHover.GetUntracked() ||
 		v.navHover.GetUntracked() ||
 		v.toolbarMenuOpen.GetUntracked() ||
@@ -161,6 +164,17 @@ func (v *viewer) closeMenus() bool {
 	return closed
 }
 
+// clipHoldsHUD says whether the current clip is paused, which keeps the HUD
+// up.
+func (v *viewer) clipHoldsHUD() bool {
+	p := v.currentClip()
+	if p == "" || v.gridShown.Get() {
+		return false
+	}
+	v.changes.Get()
+	return !v.broken[p] && !v.clipIsPlaying()
+}
+
 // toolbarCompact reports whether the stage is narrow enough that secondary
 // controls should fold into menus.
 func (v *viewer) toolbarCompact() bool {
@@ -230,7 +244,7 @@ func toolbarAction(cx *core.Scope, testID string, icon func() *core.SVG, label f
 				FocusVisible: ui.FocusRing(cx, -2),
 			}
 		},
-		Children: []core.Node{ui.Icon(icon, 16, colors.Text)},
+		Children: []core.Node{ui.IconOf(icon, 16, colors.Text)},
 	}
 	return ui.Tooltip{
 		Placement: core.PlaceTop,
@@ -795,7 +809,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 
 	// Rotate group, folded into the overflow menu on narrow windows.
 	rotateGroup := core.Show{
-		When: func() bool { return !v.toolbarCompact() },
+		When: func() bool { return !v.toolbarCompact() && !v.onClip() },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Group{
 				toolbarDivider(cx),
@@ -1022,13 +1036,19 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 						},
 					},
 					toolbarDivider(cx),
-					// Zoom
-					base.ToolbarGroup{
-						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
-						Children: []core.Node{
-							toolbarAction(cx, "toolbar-zoom-out", icons.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
-							zoomReadout,
-							toolbarAction(cx, "toolbar-zoom-in", icons.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
+					// Zoom on a photo; on a clip, play, the time and mute
+					core.Show{
+						When: v.onClip,
+						Then: v.clipControls,
+						Else: func(cx *core.Scope) core.Node {
+							return base.ToolbarGroup{
+								Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
+								Children: []core.Node{
+									toolbarAction(cx, "toolbar-zoom-out", icons.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
+									zoomReadout,
+									toolbarAction(cx, "toolbar-zoom-in", icons.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
+								},
+							}
 						},
 					},
 					// Rotate (folds into overflow menu when narrow)
@@ -1085,7 +1105,7 @@ func (v *viewer) overflowMenuItems(cx *core.Scope) []core.Node {
 	noPhoto := func() bool { return v.current() == "" }
 	return []core.Node{
 		core.Show{
-			When: v.toolbarCompact,
+			When: func() bool { return v.toolbarCompact() && !v.onClip() },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Group{
 					ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
@@ -1120,11 +1140,19 @@ func (v *viewer) stageContextMenu(cx *core.Scope, stage core.Node) core.Node {
 				When: func() bool { return v.current() != "" },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Group{
-						ui.MenuItem{TextFunc: func() string { return locales.MenuFit(cx) }, Shortcut: "0", Disabled: noPhoto, OnSelect: v.fit},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuActualSize(cx) }, Shortcut: "1", Disabled: noPhoto, OnSelect: v.actualSize},
-						ui.MenuSeparator{},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
-						ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+						core.Show{
+							When: v.onClip,
+							Then: v.clipMenuItems,
+							Else: func(cx *core.Scope) core.Node {
+								return core.Group{
+									ui.MenuItem{TextFunc: func() string { return locales.MenuFit(cx) }, Shortcut: "0", Disabled: noPhoto, OnSelect: v.fit},
+									ui.MenuItem{TextFunc: func() string { return locales.MenuActualSize(cx) }, Shortcut: "1", Disabled: noPhoto, OnSelect: v.actualSize},
+									ui.MenuSeparator{},
+									ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+									ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+								}
+							},
+						},
 						core.Show{
 							When: func() bool { return v.canSwitchPair(v.current()) },
 							Then: func(cx *core.Scope) core.Node {

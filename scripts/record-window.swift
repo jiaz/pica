@@ -8,7 +8,8 @@
 //   {"window_id": 1234, "region": {"x": 0, "y": 0, "width": 1760, "height": 990}, "fps": 60}
 //
 // window_id is the CGWindowID; region is in points from the main display's
-// top left corner, as NSGo's window frames are. The video shows that region
+// top left corner, as NSGo's window frames are. With "audio": true the
+// video carries the window's app's sound as well (scripts/clip-evidence.sh). The video shows that region
 // with the window alone drawn in it, over a plain background: other windows,
 // notifications and the pointer stay out. The capture runs on the system's
 // compositor and hardware encoder, at the display's pixel scale.
@@ -25,6 +26,7 @@ struct Handshake: Decodable {
   let window_id: UInt32
   let region: Region
   let fps: Int?
+  let audio: Bool?
 }
 
 func fail(_ msg: String) -> Never {
@@ -124,6 +126,12 @@ config.queueDepth = 8
 // The configuration does not retain its color: keep it alive for the run.
 let background = CGColor(red: 0.20, green: 0.20, blue: 0.22, alpha: 1)
 config.backgroundColor = background
+let withAudio = hs.audio ?? false
+if withAudio {
+  config.capturesAudio = true
+  config.sampleRate = 48000
+  config.channelCount = 2
+}
 
 let filter = SCContentFilter(display: display, including: [window])
 let stream = SCStream(filter: filter, configuration: config, delegate: nil)
@@ -137,6 +145,9 @@ recConfig.videoCodecType = .hevc
 let recording = SCRecordingOutput(configuration: recConfig, delegate: delegate)
 do {
   try stream.addStreamOutput(counter, type: .screen, sampleHandlerQueue: DispatchQueue(label: "frames"))
+  if withAudio {
+    try stream.addStreamOutput(counter, type: .audio, sampleHandlerQueue: DispatchQueue(label: "audio"))
+  }
   try stream.addRecordingOutput(recording)
 } catch { fail("set up the stream: \(error)") }
 
@@ -145,7 +156,7 @@ stream.startCapture { err in
 }
 if counter.startedSignal.wait(timeout: .now() + 15) == .timedOut { fail("no frames within 15 s") }
 fm.createFile(atPath: dir.appendingPathComponent("recording").path, contents: nil)
-print("record-window: recording window \(hs.window_id), \(config.width)x\(config.height) px at \(scale)x")
+print("record-window: recording window \(hs.window_id), \(config.width)x\(config.height) px at \(scale)x\(withAudio ? ", with sound" : "")")
 
 // The run ends with done; a run that never ends it stops after an hour.
 _ = waitForFile("done", timeout: 3600)

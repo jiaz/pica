@@ -8,6 +8,8 @@ pickerTitle: Choose a photo
 folderPickerTitle: Choose a folder of photos
 
 cannotShow: Pica can't show “{name}”.
+cannotPlay: Pica can't play “{name}”.
+openInDefaultApp: Open in Default App
 cannotOpen: Pica can't open “{name}”.
 noPictures: There are no photos in “{name}”.
 cannotTrash: Pica couldn't move “{name}” to the Trash.
@@ -65,6 +67,12 @@ toolbarPosition: "{current} / {total}"
 toolbarFit: Fit
 toolbarPercent: "{percent}%"
 toolbarShortcut: "{label}  {key}"
+clipPlay: Play
+clipPause: Pause
+clipMute: Mute
+clipUnmute: Unmute
+clipPosition: Playback position
+clipTimeOf: "{elapsed} of {total}"
 
 inspectorHistogram: Histogram
 inspectorBasicAdjustment: Basic Adjustment

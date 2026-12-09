@@ -28,7 +28,7 @@ func (v *viewer) turnsOf(path string) int {
 // counterclockwise (dir -1), fitted again.
 func (v *viewer) rotate(dir int) {
 	p := v.shownPath()
-	if p == "" {
+	if p == "" || isClip(p) {
 		return
 	}
 	v.cx.Batch(func() {
@@ -178,6 +178,12 @@ func (v *viewer) copyPhoto() {
 	if p == "" {
 		return
 	}
+	if isClip(p) {
+		// A clip goes on as its file alone: no app pastes it as an image,
+		// and it can be gigabytes.
+		copyToClipboard(v.cx, p, nil)
+		return
+	}
 	go func() {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -318,6 +324,18 @@ func (v *viewer) photoMenu(tr locales.Messages) []desktop.MenuItem {
 	items := []desktop.MenuItem{
 		{Label: tr.MenuRotateLeft(), Shortcut: "[", Disabled: none, OnSelect: func() { v.rotate(-1) }},
 		{Label: tr.MenuRotateRight(), Shortcut: "]", Disabled: none, OnSelect: func() { v.rotate(1) }},
+	}
+	if isClip(p) {
+		v.changes.Get()
+		noPlayer := v.broken[p]
+		play := tr.ClipPlay()
+		if v.clipIsPlaying() {
+			play = tr.ClipPause()
+		}
+		items = []desktop.MenuItem{
+			{Label: play, Shortcut: "space", Disabled: noPlayer, OnSelect: v.toggleClip},
+			{Label: tr.ClipMute(), Shortcut: "m", Checkable: true, Checked: v.clipMuted.Get(), Disabled: noPlayer, OnSelect: v.toggleMute},
+		}
 	}
 	if label := v.pairSwitchLabelMsg(tr, p); label != "" {
 		items = append(items,

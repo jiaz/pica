@@ -1510,3 +1510,18 @@ func (f *failAfterWriter) Write(p []byte) (int, error) {
 
 func (f *failAfterWriter) Close() error { return f.w.Close() }
 func (f *failAfterWriter) Sync() error  { return f.w.Sync() }
+
+// An import copies the same eight kinds of clip as video it always has; the
+// list lives in folder, which the main window lists clips by too.
+func TestIsVideoTakesTheEightCameraClipKinds(t *testing.T) {
+	for _, name := range []string{"a.mp4", "a.MOV", "a.m4v", "a.mts", "a.M2TS", "a.avi", "a.mxf", "a.CRM"} {
+		if !IsVideo(name) || IsPhoto(name) {
+			t.Errorf("%q: IsVideo %v, IsPhoto %v; want a video", name, IsVideo(name), IsPhoto(name))
+		}
+	}
+	for _, name := range []string{"a.jpg", "a.m4a", "a.mkv", "a.webm", "a.xml", "a"} {
+		if IsVideo(name) {
+			t.Errorf("IsVideo(%q) = true", name)
+		}
+	}
+}

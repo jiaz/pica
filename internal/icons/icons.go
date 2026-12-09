@@ -295,6 +295,13 @@ func Play() *core.SVG {
 
 var cachePlay lazyIcon
 
+// Pause returns a Pierre-matched 16px filled pause bars icon, the Play icon's pair.
+func Pause() *core.SVG {
+	return cachePause.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><rect x=\"3.75\" y=\"2.5\" width=\"3\" height=\"11\" rx=\"0.9\" fill=\"currentColor\"/><rect x=\"9.25\" y=\"2.5\" width=\"3\" height=\"11\" rx=\"0.9\" fill=\"currentColor\"/></svg>")
+}
+
+var cachePause lazyIcon
+
 // Plus returns the Pierre v2 Beta IconPlus (outline-16px) icon.
 func Plus() *core.SVG {
 	return cachePlus.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M7.375 13V8.625H3C2.65482 8.625 2.375 8.34518 2.375 8C2.375 7.65482 2.65482 7.375 3 7.375H7.375V3C7.375 2.65482 7.65482 2.375 8 2.375C8.34518 2.375 8.625 2.65482 8.625 3V7.375H13C13.3452 7.375 13.625 7.65482 13.625 8C13.625 8.34518 13.3452 8.625 13 8.625H8.625V13C8.625 13.3452 8.34518 13.625 8 13.625C7.65482 13.625 7.375 13.3452 7.375 13Z\" fill=\"currentColor\"/></svg>")
@@ -359,3 +366,17 @@ func X() *core.SVG {
 }
 
 var cacheX lazyIcon
+
+// Volume returns a Pierre-matched 16px speaker with sound waves (1.25px stroke) icon: sound on.
+func Volume() *core.SVG {
+	return cacheVolume.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M2.25 6.1C2.25 5.71 2.56 5.4 2.95 5.4H4.9L7.83 2.92C8.16 2.64 8.66 2.88 8.66 3.31V12.69C8.66 13.12 8.16 13.36 7.83 13.08L4.9 10.6H2.95C2.56 10.6 2.25 10.29 2.25 9.9V6.1Z\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linejoin=\"round\"/><path d=\"M10.9 5.9C11.43 6.46 11.75 7.2 11.75 8C11.75 8.8 11.43 9.54 10.9 10.1\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\"/><path d=\"M12.6 3.95C13.6 5.02 14.2 6.44 14.2 8C14.2 9.56 13.6 10.98 12.6 12.05\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheVolume lazyIcon
+
+// VolumeOff returns a Pierre-matched 16px speaker crossed out (1.25px stroke) icon: muted.
+func VolumeOff() *core.SVG {
+	return cacheVolumeOff.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M2.25 6.1C2.25 5.71 2.56 5.4 2.95 5.4H4.9L7.83 2.92C8.16 2.64 8.66 2.88 8.66 3.31V12.69C8.66 13.12 8.16 13.36 7.83 13.08L4.9 10.6H2.95C2.56 10.6 2.25 10.29 2.25 9.9V6.1Z\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linejoin=\"round\"/><path d=\"M10.75 6.1L14.05 9.9M14.05 6.1L10.75 9.9\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\"/></svg>")
+}
+
+var cacheVolumeOff lazyIcon

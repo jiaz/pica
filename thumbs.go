@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -283,9 +284,6 @@ func gridVisiblePathsFor(f *folder.Folder, m gridMetrics, scrollY core.Points) [
 // square of side points, using a fast disk-cached thumbnail when available
 // and cancelling queued work when the cell recycles or unmounts.
 func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Points, kind sourceKind) core.Node {
-	if kind == sourceGrid {
-		return v.gridThumbnail(cx, index)
-	}
 	path := func() string {
 		f := v.folder.Get()
 		if f == nil || index() >= f.Len() {
@@ -293,6 +291,28 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 		}
 		return f.Path(index())
 	}
+	tile := clipTile(cx, func() bool { return isClip(path()) })
+	if kind == sourceGrid {
+		return core.Group{v.gridThumbnail(cx, index), tile}
+	}
+	return core.Group{v.stripThumbnail(cx, path, side, kind), tile}
+}
+
+// clipTile is what shows over a clip's cell, whose picture stays empty: a
+// film mark on the cell's surface.
+func clipTile(cx *core.Scope, clip func() bool) core.Node {
+	return core.Show{When: clip, Then: func(cx *core.Scope) core.Node {
+		return core.View{
+			TestID: "clip-tile",
+			Style: core.Style{Position: core.Absolute, Top: core.Pt(2), Right: core.Pt(2), Bottom: core.Pt(2), Left: core.Pt(2),
+				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, PointerEvents: core.PointerEventsNone},
+			Children: []core.Node{ui.Icon(icons.Film, 20, func() core.Color { return ui.Alpha(ui.ColorsOf(cx).Text(), 0.45) })},
+		}
+	}}
+}
+
+// stripThumbnail is a filmstrip cell's picture.
+func (v *viewer) stripThumbnail(cx *core.Scope, path func() string, side func() core.Points, kind sourceKind) core.Node {
 	var watched sourceKey
 	cx.Cleanup(func() {
 		if watched.path != "" {
@@ -303,6 +323,9 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 	return core.Image{
 		SourceFunc: func() core.ImageSource {
 			p := path()
+			if isClip(p) {
+				p = "" // a clip's cell shows clipTile
+			}
 			next := sourceKey{path: p, kind: kind}
 			if next != watched {
 				if watched.path != "" {
@@ -388,6 +411,9 @@ func (v *viewer) gridThumbnail(cx *core.Scope, index func() int) core.Node {
 		core.Image{
 			SourceFunc: func() core.ImageSource {
 				p := path()
+				if isClip(p) {
+					p = "" // a clip's cell shows clipTile
+				}
 				syncWatch(p)
 				preview, final := v.src.gridSources(p)
 				if !lockedPreview.Empty() {

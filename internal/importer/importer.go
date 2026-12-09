@@ -37,17 +37,6 @@ var (
 	ErrDestGone = errors.New("importer: destination folder is no longer available")
 )
 
-var videoExtensions = map[string]bool{
-	"mp4":  true,
-	"mov":  true,
-	"m4v":  true,
-	"mts":  true,
-	"m2ts": true,
-	"avi":  true,
-	"mxf":  true,
-	"crm":  true,
-}
-
 var mp4DurationExtensions = map[string]bool{
 	"mp4": true,
 	"mov": true,
@@ -59,9 +48,10 @@ func IsPhoto(name string) bool {
 	return folder.Supported(name)
 }
 
-// IsVideo reports whether name has a supported camera video extension.
+// IsVideo reports whether name has a camera video extension, which
+// folder.IsVideo lists for the main window too.
 func IsVideo(name string) bool {
-	return videoExtensions[lowerExt(name)]
+	return folder.IsVideo(name)
 }
 
 func hasMP4Duration(name string) bool {
