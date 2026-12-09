@@ -286,6 +286,15 @@ type viewer struct {
 	// quitAfterImport the quit waiting for it to stop (import_follow.go).
 	importing       *core.Signal[importFollow]
 	quitAfterImport func(quit bool)
+
+	// Clips (clip.go): whether they play muted, kept between runs; the
+	// player playing, nil when none; where the current clip is; the
+	// current clip's player; and when it was last scrubbed.
+	clipMuted   *core.Persisted[bool]
+	clipPlaying *core.Signal[*core.Ref]
+	clipTime    *core.Signal[clipTime]
+	clipRef     *core.Ref
+	clipSeekAt  time.Time
 }
 
 func newViewer(cx *core.Scope) *viewer {
@@ -347,6 +356,7 @@ func newViewer(cx *core.Scope) *viewer {
 		copyNoticeName:    core.NewSignal(cx, ""),
 	}
 	v.initRaw()
+	v.initClips()
 	v.initProfileBrowser()
 	v.initInspector()
 	v.initHistogram()
@@ -831,7 +841,13 @@ func (v *viewer) windowRange(f *folder.Folder, i int) (lo, hi int) {
 // decoded. New unloaded neighbors join once the current photo shows so they
 // don't slow its decoding down, while already-decoded neighbors inside the
 // new window stay mounted so jumping or fast-stepping never discards work.
+// Clips are left out: the current one plays in a player of its own
+// (clipWindow).
 func (v *viewer) window() []string {
+	return slices.DeleteFunc(v.photoWindow(), isClip)
+}
+
+func (v *viewer) photoWindow() []string {
 	f := v.folder.Get()
 	if f == nil {
 		return nil
@@ -968,7 +984,11 @@ func (v *viewer) goTo(i int) {
 	v.lastStep = now
 	v.clearStageProbe()
 	if !v.scrubbing.GetUntracked() {
-		if shown := v.shown(); shown != "" {
+		// A clip's player goes as soon as it is left, so it can't stay on
+		// screen while the next photo decodes.
+		if shown := v.shown(); isClip(shown) {
+			v.previous = ""
+		} else if shown != "" {
 			v.previous = shown
 		}
 	}
@@ -1144,6 +1164,7 @@ func (v *viewer) stageView() core.Node {
 		Children: []core.Node{
 			core.Show{When: v.hasStagePlaceholder, Then: v.stagePlaceholder},
 			core.Each(v.window, func(p string) string { return p }, v.photo),
+			core.Each(v.clipWindow, func(p string) string { return p }, v.clipView),
 			v.stageClippingOverlay(cx),
 			core.Show{When: func() bool { return v.folder.Get() == nil && v.notice.Get().kind == noticeNone }, Then: v.empty},
 			core.Show{When: v.shownBroken, Then: v.message},
@@ -1367,27 +1388,47 @@ func (v *viewer) message(cx *core.Scope) core.Node {
 						JustifyContent: core.JustifyCenter,
 					}
 				},
-				Children: []core.Node{ui.Icon(icons.ImageOff, 24, colors.Muted)},
-			},
-			core.Text{
-				TestID: "message",
-				ContentFunc: func() string {
-					switch n := v.notice.Get(); n.kind {
-					case noticeNoPictures:
-						return locales.NoPictures(cx, validUTF8(n.name))
-					case noticeCannotOpen:
-						return locales.CannotOpen(cx, validUTF8(n.name))
+				Children: []core.Node{ui.IconOf(func() *core.SVG {
+					if v.clipCannotPlay() {
+						return icons.Film()
 					}
-					return locales.CannotShow(cx, validUTF8(filepath.Base(v.current())))
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   15,
-						FontWeight: core.FontWeightMedium,
-						Color:      colors.Muted(),
-					}
-				},
+					return icons.ImageOff()
+				}, 24, colors.Muted)},
 			},
+			core.Show{When: v.clipCannotPlay, Then: v.cannotPlay, Else: func(cx *core.Scope) core.Node {
+				return v.messageText(cx)
+			}},
+		},
+	}
+}
+
+// clipCannotPlay says whether the current item is a clip that can't play.
+func (v *viewer) clipCannotPlay() bool {
+	v.changes.Get()
+	p := v.currentClip()
+	return p != "" && v.broken[p]
+}
+
+// messageText says why no photo shows.
+func (v *viewer) messageText(cx *core.Scope) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.Text{
+		TestID: "message",
+		ContentFunc: func() string {
+			switch n := v.notice.Get(); n.kind {
+			case noticeNoPictures:
+				return locales.NoPictures(cx, validUTF8(n.name))
+			case noticeCannotOpen:
+				return locales.CannotOpen(cx, validUTF8(n.name))
+			}
+			return locales.CannotShow(cx, validUTF8(filepath.Base(v.current())))
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				FontSize:   15,
+				FontWeight: core.FontWeightMedium,
+				Color:      colors.Muted(),
+			}
 		},
 	}
 }

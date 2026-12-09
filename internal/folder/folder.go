@@ -1,5 +1,5 @@
-// Package folder lists the pictures in a folder in the order Finder shows
-// them, for moving through them one by one.
+// Package folder lists the pictures and clips in a folder in the order
+// Finder shows them, for moving through them one by one.
 package folder
 
 import (
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Folder is the pictures in a directory, by name, sorted with Less, along
+// Folder is the pictures and clips in a directory, by name, sorted with Less, along
 // with its immediate non-hidden subdirectories read in the same pass.
 // Pairs, when non-nil, maps a displayed primary filename (e.g. a JPEG or RAW)
 // to its grouped companion filename.
@@ -61,7 +61,7 @@ func (f Folder) Without(name string) Folder {
 	return Folder{Dir: f.Dir, Names: slices.Delete(slices.Clone(f.Names), i, i+1), Subdirs: f.Subdirs, Pairs: pairs}
 }
 
-// Read lists the pictures Supported finds in dir, leaving out hidden
+// Read lists the pictures and clips Listed finds in dir, leaving out hidden
 // files and folders, and collects immediate subdirectories in the same pass.
 func Read(dir string) (Folder, error) {
 	entries, err := os.ReadDir(dir)
@@ -81,7 +81,7 @@ func Read(dir string) (Folder, error) {
 			})
 			continue
 		}
-		if Supported(name) && isFile(dir, e) {
+		if Listed(name) && isFile(dir, e) {
 			f.Names = append(f.Names, name)
 		}
 	}

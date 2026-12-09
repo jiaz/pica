@@ -1,6 +1,6 @@
 ---
 title: Browsing, Views & Folder Management
-description: Open folders directly, master the auto-hiding HUD, pin favorite folders to Places, browse and eject camera cards, scrub with Filmstrip and Grid, zoom up to 1600%, and manage RAW + JPEG pairs.
+description: Open folders directly, master the auto-hiding HUD, pin favorite folders to Places, browse and eject camera cards, scrub with Filmstrip and Grid, zoom up to 1600%, manage RAW + JPEG pairs, and play video clips.
 order: 1
 ---
 
@@ -86,6 +86,21 @@ If your camera writes both a RAW file and a companion JPEG or HEIF (`DSC01061.AR
 - **Choose your default view**: Under **View → Default in Pair**, pick **JPEG** (default, fastest on cold folders) or **RAW** (opens straight into GPU RAW rendering).
 - **Switch in place (`R`)**: Press `R`—or click the floating **`RAW` / `JPEG` / `HEIC` pill** in the bottom toolbar—to toggle the current frame immediately between its RAW and JPEG/HEIF files without losing your place or zoom.
 - **Safe Move to Trash**: Pressing `⌘⌫` on a grouped pair trashes **only the currently displayed file** and reveals its companion file, so you never delete a RAW by accident when cleaning up JPEGs (or vice versa).
+
+## Playing Clips
+
+On a Mac, a folder's video clips sit among its photos in name order, so a card's or an import's clips are a step away: MP4, MOV and M4V, AVCHD's MTS and M2TS, AVI, MXF and Canon's CRM, the same kinds the [Import window](./importing.md) copies as video.
+
+- **Arriving at a clip** shows its first frame, paused: the photo before it stays on screen until the frame is ready (about a tenth of a second for a 4K HEVC clip), so nothing flashes and nothing starts playing on its own.
+- **Play and pause** with `Space`, a click on the picture, or **Play** in the bottom toolbar, which over a clip holds Play/Pause, the time played, a scrubber, the clip's length and **Mute** (`M`) in place of zoom and rotate. The toolbar fades 2 seconds after playing starts; move the pointer to bring it back.
+- **Scrub** by dragging the scrubber: the picture follows, and a playing clip plays on from where you let go.
+- **The end** leaves the clip paused on its last frame; play it again to start over.
+- **Mute** holds for every clip, and between runs.
+- **Stepping**: `→` / `←`, `Home` / `End` and `⇧Space` step from a clip as from a photo, playing or not; leaving a clip stops its picture and sound.
+- **What works as on a photo**: Move to Trash, Show in Finder, Copy File Path, the Inspector and full screen. `⌘C` copies the clip's file, for pasting in Finder. Zoom, rotate, the histogram, clipping warnings and RAW profiles are for photos and are hidden or off on a clip.
+- **A clip macOS can't play** (an Xvid or DivX AVI, a professional codec, a file with only sound, a damaged file) says **Pica can't play “name”.** with **Open in Default App**, which opens it in the app macOS gives that kind of file. `Space` then steps to the next item, as on a photo.
+
+![A 4K clip paused on the stage with Play, the time played, the scrubber, its length and Mute in the bottom toolbar](./images/browsing-clip.webp)
 
 ## Quick Actions
 

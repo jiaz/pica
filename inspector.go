@@ -181,7 +181,7 @@ func (v *viewer) toggleInfo() {
 // with Basic Adjustment expanded, or collapses it.
 func (v *viewer) toggleProfileBrowser() {
 	path := v.currentUntracked()
-	if path == "" {
+	if path == "" || isClip(path) {
 		return
 	}
 	if v.pb.open.GetUntracked() {
@@ -221,6 +221,7 @@ func (v *viewer) inspectorSections() []inspectorSection {
 			title:           locales.InspectorHistogram,
 			icon:            icons.Histogram,
 			defaultExpanded: true,
+			visible:         func() bool { return !v.onClip() },
 			body:            v.histogramSectionBody,
 		},
 		{
@@ -228,6 +229,7 @@ func (v *viewer) inspectorSections() []inspectorSection {
 			title:           locales.InspectorBasicAdjustment,
 			icon:            icons.Palette,
 			defaultExpanded: true,
+			visible:         func() bool { return !v.onClip() },
 			body:            v.basicAdjustmentSectionBody,
 		},
 		{

@@ -47,6 +47,7 @@ func For(cx *core.Scope) Messages {
 // binding that declares them to another language.
 var Parameters = map[string][]string{
 	"CannotShow":                     {"name"},
+	"CannotPlay":                     {"name"},
 	"CannotOpen":                     {"name"},
 	"NoPictures":                     {"name"},
 	"CannotTrash":                    {"name"},
@@ -57,6 +58,7 @@ var Parameters = map[string][]string{
 	"ToolbarPosition":                {"current", "total"},
 	"ToolbarPercent":                 {"percent"},
 	"ToolbarShortcut":                {"label", "key"},
+	"ClipTimeOf":                     {"elapsed", "total"},
 	"HistogramClippedDetail":         {"label", "pct"},
 	"HistogramISO":                   {"iso"},
 	"HistogramLevelPct":              {"pct"},
@@ -133,6 +135,7 @@ var Parameters = map[string][]string{
 type Translation struct {
 	Texts                          map[string]string
 	CannotShow                     func(name string) string
+	CannotPlay                     func(name string) string
 	CannotOpen                     func(name string) string
 	NoPictures                     func(name string) string
 	CannotTrash                    func(name string) string
@@ -143,6 +146,7 @@ type Translation struct {
 	ToolbarPosition                func(current string, total string) string
 	ToolbarPercent                 func(percent string) string
 	ToolbarShortcut                func(label string, key string) string
+	ClipTimeOf                     func(elapsed string, total string) string
 	HistogramClippedDetail         func(label string, pct string) string
 	HistogramISO                   func(iso string) string
 	HistogramLevelPct              func(pct string) string
@@ -223,6 +227,7 @@ const (
 	textOpenFolderButton
 	textPickerTitle
 	textFolderPickerTitle
+	textOpenInDefaultApp
 	textOk
 	textMenuFile
 	textMenuOpen
@@ -269,6 +274,11 @@ const (
 	textToolbarMore
 	textToolbarPair
 	textToolbarFit
+	textClipPlay
+	textClipPause
+	textClipMute
+	textClipUnmute
+	textClipPosition
 	textInspectorHistogram
 	textInspectorBasicAdjustment
 	textInspectorProfile
@@ -492,6 +502,7 @@ var keyOfText = [numTexts]string{
 	"openFolderButton",
 	"pickerTitle",
 	"folderPickerTitle",
+	"openInDefaultApp",
 	"ok",
 	"menuFile",
 	"menuOpen",
@@ -538,6 +549,11 @@ var keyOfText = [numTexts]string{
 	"toolbarMore",
 	"toolbarPair",
 	"toolbarFit",
+	"clipPlay",
+	"clipPause",
+	"clipMute",
+	"clipUnmute",
+	"clipPosition",
 	"inspectorHistogram",
 	"inspectorBasicAdjustment",
 	"inspectorProfile",
@@ -751,25 +767,25 @@ var keyOfText = [numTexts]string{
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.The copy didn't match the original when it was checked.Pica couldn't read it.It's no longer where it was read.Pica isn't allowed to read it.Pica couldn't write it to its folder.Pica isn't allowed to write to its folder.There was no room left for it.Its card or folder was disconnected.Its folder was disconnected.Pica couldn't copy it.ShowShow the imported photosOpen ImportOpen the Import windowAn import is runningKeep ImportingStop and Quit",
+var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a folder of photosOpen in Default AppOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewPhoto controlsPhoto ActionsSwitch RAW / JPEGFitPlayPauseMuteUnmutePlayback positionHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILEFolderSizeDimensionsFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDEVICESEjectImport…DismissPLACESNAVIGATIONSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.The copy didn't match the original when it was checked.Pica couldn't read it.It's no longer where it was read.Pica isn't allowed to read it.Pica couldn't write it to its folder.Pica isn't allowed to write to its folder.There was no room left for it.Its card or folder was disconnected.Its folder was disconnected.Pica couldn't copy it.ShowShow the imported photosOpen ImportOpen the Import windowAn import is runningKeep ImportingStop and Quit",
 	[]uint16{
-		4, 12, 30, 7, 14, 14, 25, 2, 4, 7, 14, 9, 4, 4, 11, 11,
-		7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10, 9,
-		13, 20, 16, 15, 11, 16, 4, 14, 9, 16, 18, 3, 4, 4, 4, 21,
-		19, 14, 13, 17, 3, 9, 16, 7, 15, 4, 6, 7, 8, 10, 6, 20,
-		23, 12, 11, 1, 1, 1, 26, 13, 8, 7, 23, 28, 31, 46, 97, 16,
-		22, 6, 5, 8, 9, 15, 6, 10, 11, 26, 4, 6, 4, 10, 6, 11,
-		11, 15, 13, 6, 6, 4, 12, 8, 7, 3, 8, 5, 5, 12, 5, 4,
-		8, 2, 10, 14, 11, 10, 13, 15, 11, 15, 11, 16, 20, 6, 4, 9,
-		8, 8, 5, 7, 13, 7, 5, 9, 7, 6, 10, 15, 10, 4, 13, 8,
-		7, 9, 13, 18, 13, 32, 21, 8, 15, 83, 18, 34, 14, 15, 12, 34,
-		9, 8, 31, 15, 76, 10, 14, 20, 11, 12, 46, 13, 216, 20, 44, 9,
-		6, 16, 32, 8, 6, 6, 4, 13, 3, 11, 4, 6, 4, 9, 11, 4,
-		16, 30, 18, 22, 34, 9, 5, 2, 6, 6, 8, 37, 37, 15, 16, 7,
-		13, 11, 11, 3, 3, 3, 4, 5, 8, 10, 8, 35, 34, 8, 17, 7,
-		13, 20, 6, 6, 4, 11, 16, 23, 7, 7, 6, 6, 23, 16, 11, 22,
-		4, 11, 9, 6, 46, 37, 55, 22, 33, 30, 37, 42, 30, 36, 28, 22,
-		4, 24, 11, 22, 20, 14, 13,
+		4, 12, 30, 7, 14, 14, 25, 19, 2, 4, 7, 14, 9, 4, 4, 11,
+		11, 7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12, 10,
+		9, 13, 20, 16, 15, 11, 16, 4, 14, 9, 16, 18, 3, 4, 4, 4,
+		21, 19, 14, 13, 17, 3, 4, 5, 4, 6, 17, 9, 16, 7, 15, 4,
+		6, 7, 8, 10, 6, 20, 23, 12, 11, 1, 1, 1, 26, 13, 8, 7,
+		23, 28, 31, 46, 97, 16, 22, 6, 5, 8, 9, 15, 6, 10, 11, 26,
+		4, 6, 4, 10, 6, 11, 11, 15, 13, 6, 6, 4, 12, 8, 7, 3,
+		8, 5, 5, 12, 5, 4, 8, 2, 10, 14, 11, 10, 13, 15, 11, 15,
+		11, 16, 20, 6, 4, 9, 8, 8, 5, 7, 13, 7, 5, 9, 7, 6,
+		10, 15, 10, 4, 13, 8, 7, 9, 13, 18, 13, 32, 21, 8, 15, 83,
+		18, 34, 14, 15, 12, 34, 9, 8, 31, 15, 76, 10, 14, 20, 11, 12,
+		46, 13, 216, 20, 44, 9, 6, 16, 32, 8, 6, 6, 4, 13, 3, 11,
+		4, 6, 4, 9, 11, 4, 16, 30, 18, 22, 34, 9, 5, 2, 6, 6,
+		8, 37, 37, 15, 16, 7, 13, 11, 11, 3, 3, 3, 4, 5, 8, 10,
+		8, 35, 34, 8, 17, 7, 13, 20, 6, 6, 4, 11, 16, 23, 7, 7,
+		6, 6, 23, 16, 11, 22, 4, 11, 9, 6, 46, 37, 55, 22, 33, 30,
+		37, 42, 30, 36, 28, 22, 4, 24, 11, 22, 20, 14, 13,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -837,6 +853,9 @@ func Supply(lang string, t Translation) {
 	if t.CannotShow != nil {
 		s.CannotShow = t.CannotShow
 	}
+	if t.CannotPlay != nil {
+		s.CannotPlay = t.CannotPlay
+	}
 	if t.CannotOpen != nil {
 		s.CannotOpen = t.CannotOpen
 	}
@@ -866,6 +885,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ToolbarShortcut != nil {
 		s.ToolbarShortcut = t.ToolbarShortcut
+	}
+	if t.ClipTimeOf != nil {
+		s.ClipTimeOf = t.ClipTimeOf
 	}
 	if t.HistogramClippedDetail != nil {
 		s.HistogramClippedDetail = t.HistogramClippedDetail
@@ -1149,6 +1171,33 @@ func (msgs Messages) CannotShow(name string) string {
 		}
 	}
 }
+
+// CannotPlay says "Pica can't play “{name}”."
+// in the language the app shows under cx.
+func CannotPlay(cx *core.Scope, name string) string { return For(cx).CannotPlay(name) }
+
+// CannotPlay is the package's CannotPlay in the language of msgs.
+func (msgs Messages) CannotPlay(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CannotPlay(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CannotPlay; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "en":
+			return "Pica can't play “" + msgs.arg(name) + "”."
+		}
+	}
+}
+
+// OpenInDefaultApp says "Open in Default App"
+// in the language the app shows under cx.
+func OpenInDefaultApp(cx *core.Scope) string { return textFor(cx, textOpenInDefaultApp) }
+
+// OpenInDefaultApp is the package's OpenInDefaultApp in the language of msgs.
+func (msgs Messages) OpenInDefaultApp() string { return msgs.text(textOpenInDefaultApp) }
 
 // CannotOpen says "Pica can't open “{name}”."
 // in the language the app shows under cx.
@@ -1683,6 +1732,63 @@ func (msgs Messages) ToolbarShortcut(label string, key string) string {
 		switch lang {
 		case "", "en":
 			return msgs.arg(label) + "  " + msgs.arg(key)
+		}
+	}
+}
+
+// ClipPlay says "Play"
+// in the language the app shows under cx.
+func ClipPlay(cx *core.Scope) string { return textFor(cx, textClipPlay) }
+
+// ClipPlay is the package's ClipPlay in the language of msgs.
+func (msgs Messages) ClipPlay() string { return msgs.text(textClipPlay) }
+
+// ClipPause says "Pause"
+// in the language the app shows under cx.
+func ClipPause(cx *core.Scope) string { return textFor(cx, textClipPause) }
+
+// ClipPause is the package's ClipPause in the language of msgs.
+func (msgs Messages) ClipPause() string { return msgs.text(textClipPause) }
+
+// ClipMute says "Mute"
+// in the language the app shows under cx.
+func ClipMute(cx *core.Scope) string { return textFor(cx, textClipMute) }
+
+// ClipMute is the package's ClipMute in the language of msgs.
+func (msgs Messages) ClipMute() string { return msgs.text(textClipMute) }
+
+// ClipUnmute says "Unmute"
+// in the language the app shows under cx.
+func ClipUnmute(cx *core.Scope) string { return textFor(cx, textClipUnmute) }
+
+// ClipUnmute is the package's ClipUnmute in the language of msgs.
+func (msgs Messages) ClipUnmute() string { return msgs.text(textClipUnmute) }
+
+// ClipPosition says "Playback position"
+// in the language the app shows under cx.
+func ClipPosition(cx *core.Scope) string { return textFor(cx, textClipPosition) }
+
+// ClipPosition is the package's ClipPosition in the language of msgs.
+func (msgs Messages) ClipPosition() string { return msgs.text(textClipPosition) }
+
+// ClipTimeOf says "{elapsed} of {total}"
+// in the language the app shows under cx.
+func ClipTimeOf(cx *core.Scope, elapsed string, total string) string {
+	return For(cx).ClipTimeOf(elapsed, total)
+}
+
+// ClipTimeOf is the package's ClipTimeOf in the language of msgs.
+func (msgs Messages) ClipTimeOf(elapsed string, total string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ClipTimeOf(elapsed, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ClipTimeOf; f != nil {
+			return f(elapsed, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(elapsed) + " of " + msgs.arg(total)
 		}
 	}
 }

@@ -126,11 +126,23 @@ color management for free.
 - An embedded color profile (Display P3 from an iPhone, Adobe RGB) is honored, so colors match
   Preview's.
 
+### Clips
+
+A folder's clips are the eight kinds an import copies as video (`internal/folder`'s one list,
+which the importer uses too): MP4, MOV, M4V, MTS, M2TS, AVI, MXF and CRM, by extension in any case.
+On macOS they are listed with the photos and play on the stage in AVFoundation's player, which
+decodes them with the system's codecs: on macOS 27.2, H.264 and HEVC in MP4, MOV and M4V, H.264
+and MPEG-2 in AVCHD's MTS and M2TS, and MJPEG in AVI. A clip macOS can't decode (Xvid, DivX or
+H.264 in AVI, FFV1, a file with only sound, a broken one) says so on the stage, `Pica can't play
+“name”.`, with **Open in Default App**, which opens it in the app macOS gives its type. Elsewhere a
+folder lists no clips. Finder's Open With and File › Open offer the picture formats above; a clip
+opens from its folder, or with `open -a Pica clip.mov`.
+
 ## v1 features
 
 ### Opening
 
-- Double-click in Finder (Pica registers the formats above as a viewer), Open With, drag onto the
+- Double-click in Finder (Pica registers the picture formats above as a viewer), Open With, drag onto the
   window or the Dock icon, File > Open (a photo) or File > Open Folder…, both also buttons in the
   empty window, and `open -a Pica photo.jpg` from a terminal.
 - When launched without a photo or folder, Pica follows its startup setting: **Last opened folder**
@@ -163,6 +175,20 @@ color management for free.
 - The two photos on each side of the current one are decoded ahead, so moving to them shows no blank
   frame.
 - Animated pictures play.
+- **Clips** (see [Clips](#clips)) are stepped to like photos, in their name's place in the folder.
+  Arriving at a clip shows its first frame, paused, the photo before it showing until the frame
+  can, with no blank frame and no autoplay. Space (or a click on the picture, or the HUD's Play)
+  plays and pauses it, in place of stepping (Shift+Space still steps back, and on a clip that
+  can't play Space steps as on a photo); the bottom HUD shows Play/Pause, the elapsed time, a scrubber, the length
+  and Mute (`M`, remembered between runs, for every clip) in place of zoom and rotate, and fades
+  2 s after playing starts, as it does over a photo. Dragging the scrubber moves the clip there,
+  playing on if it played. A clip ends paused on its last frame; playing it again starts it over.
+  ← / → (and Home / End) always step, from a playing clip too: leaving a clip (another item, the
+  grid, another folder, a held arrow key sweeping past it) stops its picture and sound and lets go
+  of its file, and only the current clip has a player. Move to Trash, Show in Finder, Copy (the
+  file alone), Copy File Path and the info panel work as on a photo; zoom, rotate, the histogram,
+  clipping warnings and RAW profiles are hidden or off on a clip. No trimming, speed, looping or
+  editing; Windows and Linux play no clips.
 - **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and context menu)
   collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing either the
   JPEG/HEIF (default) or the RAW file (configurable via **Default in Pair** in the View menu and
@@ -497,6 +523,10 @@ into two floating glass pills plus matching menus:
   actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
   windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
   the right Inspector sidebar rather than the floating bottom bar.
+- On a clip, the bottom toolbar holds previous/next, Play/Pause (`Space`), the elapsed time, a
+  scrubber, the clip's length and Mute (`M`) in place of zoom and rotate, all off on a clip that
+  can't play; the Photo and context menus hold Play/Pause and Mute in place of rotate. While a clip
+  plays the toolbar fades as it does over a photo.
 - Tooltips on buttons and rows in the menus show their keyboard shortcuts.
 - In single-photo view, both floating pills fade in together on pointer movement over the stage and
   fade out after 2 seconds of stillness (leaving zero timers running while idle), stay visible
@@ -518,6 +548,7 @@ an M5 Pro on 2026-11-26.
 | Launch from a double-click to the photo on screen | ≤ 300 ms | 275–304 ms (median 280) from the process's start, launched by `open -a` on an Apple silicon Mac (Apple M6) with a 4500×3000 JPEG; 220–236 ms when the executable runs directly. Of that, NSGo's start (main to the window's root) is 150 ms, and LaunchServices adds 40–60 ms before main |
 | Next or previous photo when it was decoded ahead | ≤ one frame (16 ms) | decoded 260–290 ms before moving to it, so moving only changes which photo shows |
 | Next or previous photo when it was not (a jump) | ≤ 150 ms | 51–64 ms |
+| A clip's first frame after stepping to it | ≤ 0.5 s | 50–100 ms (median 83) from the step showing on screen to the first frame of a 10-second 4K HEVC MOV, ten arrivals, timed from a recording of the window at 60 fps (`./scripts/clip-evidence.sh`), on an M5 Pro on 2026-12-08; the player opens 102–106 ms after the key, on the host and in a Tart VM (`TestClipPlaybackOnMac`). A clip macOS can't decode says so in 226–250 ms |
 | CPU while idle | ~0 (no timers, no redraws) | 0.02–0.04% of a core |
 | Memory while moving through a folder of 1,000 photos | flat: only the current photo and its neighbors stay decoded | 106–261 MB physical footprint over 60 photos, without growing |
 | Grid of 1,000 photos | scrolls at the display's frame rate; thumbnails appear as they come into view | not measured yet |
@@ -555,5 +586,6 @@ Pro on 2026-12-05.
 
 ## Not in v1
 
-Editing of any kind (crop, adjust, metadata), libraries, albums or catalogs, cloud sync, sharing to
-services, printing, slideshows (an issue), and the v2 culling features.
+Editing of any kind (crop, adjust, metadata, trimming clips), playing clips on Windows and Linux,
+libraries, albums or catalogs, cloud sync, sharing to services, printing, slideshows (an issue),
+and the v2 culling features.

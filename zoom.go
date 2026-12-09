@@ -187,13 +187,15 @@ func (v *viewer) bindZoomKeys() {
 // viewMenu is the View menu's items.
 func (v *viewer) viewMenu(tr locales.Messages) []desktop.MenuItem {
 	none := v.folder.Get() == nil
+	// A clip is shown fitted, without zoom or the clipping warning.
+	photoOnly := none || v.onClip()
 	grouping := v.groupPairs.Get()
 	items := []desktop.MenuItem{
 		{Label: tr.MenuFoldersSidebar(), Shortcut: "b", Checkable: true, Checked: v.sidebarShown.Get(), OnSelect: v.toggleSidebar},
 		{Label: tr.MenuInspector(), Shortcut: "i", Checkable: true, Checked: v.infoShown.Get(), Disabled: none, OnSelect: v.toggleInspector},
 		{Label: tr.MenuGrid(), Shortcut: "g", Checkable: true, Checked: v.gridShown.Get(), Disabled: none, OnSelect: v.toggleGrid},
 		{Label: tr.MenuFilmstrip(), Shortcut: "t", Checkable: true, Checked: v.stripShown.Get(), OnSelect: v.toggleStrip},
-		{Label: tr.MenuShowClipping(), Shortcut: "j", Checkable: true, Checked: v.clippingEnabled(), Disabled: none, OnSelect: v.toggleClipping},
+		{Label: tr.MenuShowClipping(), Shortcut: "j", Checkable: true, Checked: v.clippingEnabled(), Disabled: photoOnly, OnSelect: v.toggleClipping},
 		{Label: tr.MenuKeepToolbar(), Checkable: true, Checked: v.toolbarPinned.Get(), OnSelect: v.toggleToolbarPinned},
 		{Separator: true},
 		{Label: tr.MenuGroupPairs(), Checkable: true, Checked: grouping, OnSelect: v.toggleGroupPairs},
@@ -210,10 +212,10 @@ func (v *viewer) viewMenu(tr locales.Messages) []desktop.MenuItem {
 	}
 	items = append(items,
 		desktop.MenuItem{Separator: true},
-		desktop.MenuItem{Label: tr.MenuActualSize(), Shortcut: "1", Disabled: none, OnSelect: v.actualSize},
-		desktop.MenuItem{Label: tr.MenuFit(), Shortcut: "0", Disabled: none, OnSelect: v.fit},
-		desktop.MenuItem{Label: tr.MenuZoomIn(), Shortcut: "mod+=", Disabled: none, OnSelect: v.zoomIn},
-		desktop.MenuItem{Label: tr.MenuZoomOut(), Shortcut: "mod+-", Disabled: none, OnSelect: v.zoomOut},
+		desktop.MenuItem{Label: tr.MenuActualSize(), Shortcut: "1", Disabled: photoOnly, OnSelect: v.actualSize},
+		desktop.MenuItem{Label: tr.MenuFit(), Shortcut: "0", Disabled: photoOnly, OnSelect: v.fit},
+		desktop.MenuItem{Label: tr.MenuZoomIn(), Shortcut: "mod+=", Disabled: photoOnly, OnSelect: v.zoomIn},
+		desktop.MenuItem{Label: tr.MenuZoomOut(), Shortcut: "mod+-", Disabled: photoOnly, OnSelect: v.zoomOut},
 	)
 	return items
 }

@@ -118,6 +118,19 @@ they keep compiling.
   targets, skipped with `-short`; `PICA_IMPORT_PERF_OUT` names a file their measurements are
   appended to, since target runs don't print logs). `onImportListed` and `onImportPlanned`
   (`perf_hooks.go`) report the browser first showing rows after each read and each plan landing.
+- `clip.go`: a folder's video clips on the stage (macOS): the current clip's `core.Video`
+  (AVFoundation), opening paused on its first frame and showing once it can, the photo before it
+  showing meanwhile; Pica's own HUD controls in place of zoom and rotate (Play/Pause, elapsed time,
+  the scrubber, length, Mute); the can't-play message with Open in Default App; leaving a clip
+  unmounts its player. `clip_test.go` tests it headless; `clip_darwin_test.go` has
+  `TestClipPlaybackOnMac` (every kind of clip `./scripts/gen-clips.sh` writes, in a real window:
+  first frames, play, pause, scrub, mute, the end, replay, stepping away, can't-play; skips unless
+  `PICA_CLIPS` names a folder of them; `PICA_CLIP_PERF_OUT` names a file its timings are appended
+  to), `TestClipOnCardOnMac` and `TestEjectingACardWhileItsClipPlaysOnMac` (a fake card's clip).
+  `./scripts/clip-evidence.sh` records `TestClipPlaybackOnMac` with sound on the host
+  (`PICA_CLIP_RECORD`, `scripts/record-window.swift`; the Tart VM has no sound card) and times
+  each first frame on screen from the recording (`scripts/clip-first-frames.py`): a capture of
+  the window lags the player's layer, so a test can't time it.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
   root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
@@ -133,7 +146,8 @@ they keep compiling.
   tests, whose timing a card's disk work beside them upsets on CI: `TestBusyCardIsDetachedOnMac`
   holds a card's volume busy and sees it detached, and `TestCardLeftAttachedIsAnErrorOnMac` sees a
   detach that does nothing reported.
-- `internal/folder`: the photos in a folder, in Finder's order, and the formats each platform shows.
+- `internal/folder`: the photos and clips in a folder, in Finder's order, the formats each platform
+  shows, and `IsVideo`, the one list of clip kinds (the importer's video kinds too).
 - `internal/importer`: scans camera cards and folders into grouped photo/video items (with sidecars,
   fingerprints, EXIF wall-clock days, and MP4/MOV lengths), counts tiles from directory listings
   only (`Count`), plans dated non-overwriting targets,

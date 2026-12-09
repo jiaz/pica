@@ -42,7 +42,7 @@ Repeat once for each file extension you want Pica to open by default (for exampl
 
 ## Manual Chapters
 
-1. [Browsing, Views & Folder Management](./browsing-and-viewing.md) — Opening files and folders, floating HUD, Folders sidebar & Pinned Places, camera cards under Devices, Filmstrip, All Photos grid, zoom & pan, RAW + JPEG pair grouping, and quick actions.
+1. [Browsing, Views & Folder Management](./browsing-and-viewing.md) — Opening files and folders, floating HUD, Folders sidebar & Pinned Places, camera cards under Devices, Filmstrip, All Photos grid, zoom & pan, RAW + JPEG pair grouping, playing video clips, and quick actions.
 2. [RAW Engine, Color Profiles & Lens Correction](./raw-and-lens-correction.md) — Three-stage GPU RAW pipeline, 4096 px disk master cache (~40 ms revisits), Adobe / Camera Matching / custom profiles, automatic lens correction, and **Lightroom vs. Camera distortion alignment**.
 3. [Inspector, Live Histogram & Clipping](./inspector-and-histogram.md) — Extensible right sidebar, additive 7-color RGB histogram, five tonal zones, live RGB pixel probe, shadow/highlight clipping overlays (`J`), and EXIF / ICC metadata.
 4. [Performance, Caching & NAS Workflows](./performance-and-nas.md) — How Pica keeps local and SMB/NAS photo libraries responsive at 60 fps, tuning thumbnail & RAW master caches, and measured benchmarks.
@@ -57,6 +57,7 @@ Repeat once for each file extension you want Pica to open by default (for exampl
 | **Modern & HDR** | HEIC / HEIF, AVIF | — |
 | **Animated** | Animated GIF, Animated WebP, APNG (plays in-place) | Animated GIF, Animated WebP, APNG |
 | **Camera RAW** | Sony (`ARW`, `SRF`, `SR2`), Canon (`CR3`, `CR2`, `CRW`), Nikon (`NEF`, `NRW`), Fujifilm (`RAF`), OM System / Olympus (`ORF`), Panasonic / Leica (`RW2`, `RWL`), Pentax (`PEF`), Samsung (`SRW`), Hasselblad / Phase One (`3FR`, `FFF`, `IIQ`), Adobe / Apple ProRAW (`DNG`) | Bundled `libpica_raw` preview support (untested) |
+| **Video clips** | MP4, MOV, M4V, MTS, M2TS, AVI, MXF, CRM, played with AVFoundation (H.264 and HEVC, AVCHD, MJPEG AVI); a clip it can't decode opens in its default app | — |
 
 ### Wide-Gamut Color Management
 

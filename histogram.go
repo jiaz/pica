@@ -153,7 +153,7 @@ func (v *viewer) clippingShowState() (shadow, highlight bool) {
 // toggleClipping handles Lightroom's J shortcut: turns both shadow and
 // highlight clipping warnings on, or turns both off if either is active.
 func (v *viewer) toggleClipping() {
-	if v.currentUntracked() == "" || v.histShadowClip == nil || v.histHighlightClip == nil {
+	if p := v.currentUntracked(); p == "" || isClip(p) || v.histShadowClip == nil || v.histHighlightClip == nil {
 		return
 	}
 	on := !(v.histShadowClip.GetUntracked() || v.histHighlightClip.GetUntracked())
@@ -256,7 +256,7 @@ func (v *viewer) syncHistogram() {
 	infoOpen := v.infoShown.Get()
 	histOpen := infoOpen && v.sectionExpanded(inspectorSectionHistogram, true)
 	shadowClip, highClip := v.clippingShowState()
-	need := !grid && !scrub && path != "" && (histOpen || shadowClip || highClip)
+	need := !grid && !scrub && path != "" && !isClip(path) && (histOpen || shadowClip || highClip)
 
 	if !need {
 		v.histInFlight = histKey{}
@@ -411,7 +411,7 @@ func (v *viewer) stageClippingOverlay(cx *core.Scope) core.Node {
 				return false
 			}
 			p := v.current()
-			if p == "" || v.shown() != p {
+			if p == "" || isClip(p) || v.shown() != p {
 				return false
 			}
 			_, ok := v.clippingOverlaySource(p, shadow, highlight)
