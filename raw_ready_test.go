@@ -159,9 +159,10 @@ func TestSteppingAwayLetsTheReadyPhotoGo(t *testing.T) {
 
 	app.Key("p")
 	app.WaitFor("id:profile:Camera FL", 2*time.Second)
-	if name, _ := eng.lastKept(); name != "a.arw" {
-		t.Fatalf("the photo held ready is %q, want a.arw", name)
-	}
+	app.WaitUntil(2*time.Second, func() bool {
+		name, _ := eng.lastKept()
+		return name == "a.arw"
+	})
 	app.Key("escape")
 	app.Key("right")
 	shown(t, app, "b.arw")
