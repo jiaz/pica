@@ -143,6 +143,31 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar", time.Second)
 }
 
+func TestSidebarRefreshesOnNewExternalFolders(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	yearDir, _, kyoto, _, _ := albumTree(t, app)
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+	app.Key("b")
+	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
+	app.WaitFor("id:sidebar-child:Day1", time.Second)
+
+	// Re-clicking the open folder picks up newly created subfolders on disk.
+	day2 := filepath.Join(kyoto, "Day2")
+	writeTestPhoto(t, app, day2, "d2.png", image.Pt(400, 300))
+	app.Press("id:sidebar-dir:Kyoto")
+	app.WaitFor("id:sidebar-child:Day2", 2*time.Second)
+
+	// Opening a newly created sibling under the same parent refreshes the
+	// sibling list instead of reusing the stale cached siblings.
+	tokyo := filepath.Join(yearDir, "Tokyo")
+	t1 := writeTestPhoto(t, app, tokyo, "t1.png", image.Pt(400, 300))
+	app.DropFiles("id:stage", fileURL(t1))
+	shown(t, app, "t1.png")
+	app.WaitFor("id:sidebar-dir:Tokyo", 2*time.Second)
+}
+
 func TestSidebarToggleMovesBetweenHeaderAndWindowControls(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("sets simulated macOS title-bar insets")

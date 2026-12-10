@@ -215,6 +215,8 @@ type viewer struct {
 	// Folder browsing and startup preferences.
 	neighbors            *core.Signal[folder.Neighbors]
 	neighborsGen         uint64
+	neighborsLoading     string // directory currently being read by syncNeighbors/stepSibling
+	neighborsStale       bool   // cached neighbors may miss newly created folders
 	openingDir           string // directory currently being listed by openDir
 	openedDir            string
 	openedSubdirs        []folder.Entry
@@ -512,6 +514,7 @@ func (v *viewer) openPath(path string, quiet bool) {
 				if !quiet {
 					v.rememberDir(dir)
 				}
+				v.syncNeighbors()
 			case err != nil:
 				if !quiet {
 					v.notice.Set(notice{noticeCannotOpen, filepath.Base(path)})
@@ -542,10 +545,12 @@ func (v *viewer) openPath(path string, quiet bool) {
 					}
 				})
 				v.rememberDir(f.Dir)
+				v.syncNeighbors()
 			default:
 				mark("listed")
 				v.openedDir, v.openedSubdirs = filepath.Clean(f.Dir), f.Subdirs
 				v.show(&f, i)
+				v.syncNeighbors()
 			}
 		})
 	}()

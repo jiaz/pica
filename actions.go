@@ -235,6 +235,9 @@ func (v *viewer) clearCache() {
 	clear(v.sizes)
 	clear(v.broken)
 	v.previous = ""
+	v.neighborsGen++
+	v.neighborsLoading = ""
+	v.neighborsStale = true
 	v.openedDir = ""
 	v.openedSubdirs = nil
 	v.cacheGen.Update(func(n uint64) uint64 { return n + 1 })

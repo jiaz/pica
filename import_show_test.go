@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -158,5 +159,126 @@ func TestThePillShowsBothFoldersTheImportWentTo(t *testing.T) {
 	app.WaitFor("label:C0001.MP4", time.Second)
 	if got := app.Find("id:nav-folder").Text; got != "2026-12-04" {
 		t.Fatalf("Show Videos opened %q", got)
+	}
+}
+
+func TestImportRefreshesSidebarWhenShowingNewSibling(t *testing.T) {
+	photos := newDir(t, "Photos")
+	existing := filepath.Join(photos, "2026", "2026-11-30")
+	storage := photosStorage(t, photos)
+	storage["import.eject"] = persistedJSON(t, false)
+	storage["sidebar.shown"] = persistedJSON(t, true)
+	app, f := startImport(t, storage)
+	p := writeTestPhoto(t, app, existing, "old.png", image.Pt(400, 300))
+	app.DropFiles("id:stage", fileURL(p))
+	shown(t, app, "old.png")
+	app.WaitFor("id:sidebar-dir:2026-11-30", time.Second)
+
+	insertCard(t, app, f, importCard(t, app))
+	imp := importToTheResult(t, app)
+	// Even before clicking Show, the newly imported sibling days appear.
+	for _, day := range []string{"2026-12-01", "2026-12-03", "2026-12-04"} {
+		app.WaitFor("id:sidebar-dir:"+day, 2*time.Second)
+	}
+
+	imp.Press("id:import-show-both")
+	app.WaitFor("id:grid", 2*time.Second)
+	app.WaitUntil(2*time.Second, func() bool { return app.Find("id:nav-folder").Text == "2026-12-04" })
+	for _, day := range []string{"2026-11-30", "2026-12-01", "2026-12-03", "2026-12-04"} {
+		app.WaitFor("id:sidebar-dir:"+day, 2*time.Second)
+	}
+}
+
+func TestImportRefreshesSidebarForOpenParentAndSibling(t *testing.T) {
+	t.Run("parent year folder", func(t *testing.T) {
+		photos := newDir(t, "Photos")
+		existing := filepath.Join(photos, "2026", "2026-11-30")
+		storage := photosStorage(t, photos)
+		storage["import.eject"] = persistedJSON(t, false)
+		storage["sidebar.shown"] = persistedJSON(t, true)
+		app, f := startImport(t, storage)
+		p := writeTestPhoto(t, app, existing, "old.png", image.Pt(400, 300))
+		app.DropFiles("id:stage", fileURL(p))
+		shown(t, app, "old.png")
+		app.WaitFor("id:sidebar-parent", time.Second)
+		app.Press("id:sidebar-parent")
+		app.WaitFor("id:sidebar-child:2026-11-30", time.Second)
+
+		insertCard(t, app, f, importCard(t, app))
+		imp := importToTheResult(t, app)
+		imp.Press("id:import-done")
+		for _, day := range []string{"2026-12-01", "2026-12-03", "2026-12-04"} {
+			app.WaitFor("id:sidebar-child:"+day, 2*time.Second)
+		}
+	})
+
+	t.Run("destination root gaining new year folder", func(t *testing.T) {
+		photos := newDir(t, "Photos")
+		storage := photosStorage(t, photos)
+		storage["import.eject"] = persistedJSON(t, false)
+		storage["sidebar.shown"] = persistedJSON(t, true)
+		app, f := startImport(t, storage)
+		p := writeTestPhoto(t, app, photos, "root.png", image.Pt(400, 300))
+		app.DropFiles("id:stage", fileURL(p))
+		shown(t, app, "root.png")
+		app.WaitFor("id:sidebar-dir:Photos", time.Second)
+
+		insertCard(t, app, f, importCard(t, app))
+		imp := importToTheResult(t, app)
+		imp.Press("id:import-done")
+		app.WaitFor("id:sidebar-child:2026", 2*time.Second)
+	})
+
+	t.Run("sibling folder without clicking Show", func(t *testing.T) {
+		photos := newDir(t, "Photos")
+		existing := filepath.Join(photos, "2026", "2026-11-30")
+		storage := photosStorage(t, photos)
+		storage["import.eject"] = persistedJSON(t, false)
+		storage["sidebar.shown"] = persistedJSON(t, true)
+		app, f := startImport(t, storage)
+		p := writeTestPhoto(t, app, existing, "old.png", image.Pt(400, 300))
+		app.DropFiles("id:stage", fileURL(p))
+		shown(t, app, "old.png")
+		app.WaitFor("id:sidebar-dir:2026-11-30", time.Second)
+
+		insertCard(t, app, f, importCard(t, app))
+		imp := importToTheResult(t, app)
+		imp.Press("id:import-done")
+		for _, day := range []string{"2026-12-01", "2026-12-03", "2026-12-04"} {
+			app.WaitFor("id:sidebar-dir:"+day, 2*time.Second)
+		}
+	})
+}
+
+func TestImportInvalidatesClosedSidebarAndSiblingStep(t *testing.T) {
+	photos := newDir(t, "Photos")
+	existing := filepath.Join(photos, "2026", "2026-11-30")
+	storage := photosStorage(t, photos)
+	storage["import.eject"] = persistedJSON(t, false)
+	storage["sidebar.shown"] = persistedJSON(t, true)
+	app, f := startImport(t, storage)
+	p := writeTestPhoto(t, app, existing, "old.png", image.Pt(400, 300))
+	app.DropFiles("id:stage", fileURL(p))
+	shown(t, app, "old.png")
+	app.WaitFor("id:sidebar-dir:2026-11-30", time.Second)
+
+	insertCard(t, app, f, importCard(t, app))
+
+	// Hide the sidebar after it has cached [2026-11-30], then import.
+	app.Key("b")
+	app.WaitForGone("id:sidebar", time.Second)
+
+	imp := importToTheResult(t, app)
+	imp.Press("id:import-done")
+
+	// Stepping to the next sibling with the sidebar closed still sees the
+	// newly imported 2026-12-01 folder instead of reusing stale siblings.
+	app.Key("mod+alt+right")
+	app.WaitUntil(2*time.Second, func() bool { return app.Find("id:nav-folder").Text == "2026-12-01" })
+
+	// Reopening the sidebar shows every newly imported sibling folder.
+	app.Key("b")
+	for _, day := range []string{"2026-11-30", "2026-12-01", "2026-12-03", "2026-12-04"} {
+		app.WaitFor("id:sidebar-dir:"+day, 2*time.Second)
 	}
 }

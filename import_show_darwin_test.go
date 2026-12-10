@@ -170,3 +170,67 @@ func showAfterImportOnMac(t *testing.T, card []string, ownVideos bool, show stri
 		rec.encodeMP4(filepath.Join(out, "show-"+filepath.Base(t.Name())+".mp4"))
 	}
 }
+
+// TestImportRefreshesSidebarOnMac verifies in a real macOS window that
+// importing new days under the currently browsed year folder immediately adds
+// the new day folders to the sidebar—both before clicking Show Photos and
+// after Show Photos switches into the newest imported day.
+func TestImportRefreshesSidebarOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("mounts a disk image in a real window: -target macos")
+	}
+	img := fakeCardImage(t, "-c", "6", "-d", "2")
+	useTempThumbs(t)
+	root := t.TempDir()
+	photos := filepath.Join(root, "Photos")
+	existing := filepath.Join(photos, "2026", "2026-12-04")
+	oldPhoto := filepath.Join(existing, "DSC00001.JPG")
+	writeTestJPEG(t, oldPhoto)
+
+	launchPath = oldPhoto
+	t.Cleanup(func() { launchPath = "" })
+
+	storage := map[string]string{
+		"sidebar.shown":            persistedJSON(t, true),
+		"import.photoDestinations": persistedJSON(t, []string{photos}),
+		"import.eject":             persistedJSON(t, false),
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Storage(storage))
+	app.WaitFor("id:sidebar-places", 5*time.Second)
+	app.WaitFor("id:sidebar-dir:2026-12-04", 5*time.Second)
+
+	mnt := fakecard.Attach(t, img)
+	name := filepath.Base(mnt)
+	app.WaitFor("id:sidebar-device:"+name, 10*time.Second)
+
+	app.Press("id:sidebar-import:" + name)
+	imp := app.Surface("title:Import")
+	imp.WaitFor("id:import-day >> nth=0", 15*time.Second)
+	imp.WaitUntil(10*time.Second, func() bool {
+		return imp.Exists("id:import-start") && !imp.Find("id:import-start").Props.Disabled
+	})
+
+	imp.Press("id:import-start")
+	imp.WaitFor("id:import-result", 60*time.Second)
+
+	// New day folders appear in the main window's sidebar immediately after
+	// import finishes, even before pressing Show Photos.
+	app.WaitFor("id:sidebar-dir:2026-12-05", 5*time.Second)
+	app.WaitFor("id:sidebar-dir:2026-12-06", 5*time.Second)
+
+	imp.Press("id:import-show-photos")
+	app.WaitUntil(5*time.Second, func() bool { return len(app.Surfaces()) == 1 })
+	app.WaitFor("id:grid", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:nav-folder").Text == "2026-12-06" })
+	app.WaitFor("id:sidebar-dir:2026-12-04", 5*time.Second)
+	app.WaitFor("id:sidebar-dir:2026-12-05", 5*time.Second)
+	app.WaitFor("id:sidebar-dir:2026-12-06", 5*time.Second)
+	if out := os.Getenv("PICA_EVIDENCE_DIR"); out != "" {
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(500 * time.Millisecond)
+		app.Settle()
+		writePreviewPNG(t, out, "import-sidebar-after.png", app.CapturePNG())
+	}
+}

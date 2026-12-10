@@ -688,6 +688,9 @@ func (w *importWindow) endRun(res importer.RunResult, err error) {
 			}
 		})
 	}
+	if len(res.Copied) > 0 {
+		w.v.invalidateNeighbors()
+	}
 }
 
 // importFacetFailed is the filter's Failed facet: while an import's result
