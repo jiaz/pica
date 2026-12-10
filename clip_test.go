@@ -526,6 +526,34 @@ func TestTheScrubberGrowsWithTheWindow(t *testing.T) {
 	}
 }
 
+func TestTheScrubberSitsOnTheBarsCenterLine(t *testing.T) {
+	app, _, _ := clipApp(t)
+	app.Key("right")
+	arriveAtClip(t, app, "b.mp4")
+	// A view's frame is in its parent's. The slider's knob is placed with
+	// its top at the track's middle and drawn moved up half its height, so
+	// its frame's top is where it shows its middle.
+	top := func(id string) core.Points {
+		var y core.Points
+		for n := app.Find("id:" + id); n != nil; n = n.Parent {
+			y += n.Frame.Origin.Y
+		}
+		return y
+	}
+	middle := func(id string) core.Points { return top(id) + app.Find("id:"+id).Frame.Size.Height/2 }
+	play := middle("toolbar-play")
+	shown := map[string]core.Points{
+		"the knob":          top("toolbar-clip-scrubber-thumb"),
+		"the time played":   middle("toolbar-clip-elapsed"),
+		"the clip's length": middle("toolbar-clip-length"),
+	}
+	for what, got := range shown {
+		if got < play-0.5 || got > play+0.5 {
+			t.Errorf("%s's middle is at %v, Play's at %v", what, got, play)
+		}
+	}
+}
+
 func TestOpenPicksClipsToo(t *testing.T) {
 	if !folder.ListsClips() {
 		t.Skip("folders list clips on macOS")
