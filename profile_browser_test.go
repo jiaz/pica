@@ -377,7 +377,7 @@ func TestLeavingTheListShowsTheChosenFrameWithoutDeveloping(t *testing.T) {
 	chosen := photoSource(app, "a.arw")
 
 	highlight(t, app, eng, "Camera FL")
-	developed, rendered := len(eng.developments()), eng.count()
+	developed, rendered := len(eng.developedNames(false)), eng.countFor("a.arw")
 	app.Hover("id:stage")
 	if got := photoSource(app, "a.arw"); got.Version != chosen.Version || stageLook(app, eng) != "Adobe Color" {
 		t.Fatal("the stage does not show the chosen frame once the pointer left the list")
@@ -386,8 +386,8 @@ func TestLeavingTheListShowsTheChosenFrameWithoutDeveloping(t *testing.T) {
 		t.Fatalf("with the pointer off the list the header names %q", got)
 	}
 	pause(app, 100*time.Millisecond)
-	if len(eng.developments()) != developed || eng.count() != rendered {
-		t.Fatal("the chosen profile was developed again")
+	if got := eng.developedNames(false); len(got) != developed || eng.countFor("a.arw") != rendered {
+		t.Fatalf("the chosen profile was developed again: developed %v, renders %d (was %d)", got[developed:], eng.countFor("a.arw"), rendered)
 	}
 
 	// A highlight the keys moved stays as the pointer leaves the list for
