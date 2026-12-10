@@ -279,7 +279,10 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 				pos, _ := v.clipPosition()
 				return clipLength(pos)
 			}),
-			// The scrubber grows with the stage (clipScrubberWidth).
+			// The scrubber grows with the stage (clipScrubberWidth). It has
+			// no step: a stepped slider keeps room under its track for tick
+			// marks, which would lift the track off the HUD's center line,
+			// and the arrow keys move it a hundredth of the clip.
 			core.View{
 				TestID: "toolbar-clip-track",
 				StyleFunc: func() core.Style {
@@ -298,7 +301,6 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 							_, d := v.clipPosition()
 							return d.Seconds()
 						},
-						StepFunc: func() float64 { return 0.01 },
 						OnChange: func(s float64) { v.seekClip(time.Duration(s * float64(time.Second))) },
 						Disabled: func() bool {
 							_, d := v.clipPosition()
