@@ -69,6 +69,13 @@ they keep compiling.
   in the sidebar's Devices section and the stage card-detected pill: watching volumes, counting
   tiles off the main thread, opening and ejecting a card; the row and the pill during and after an
   import come from `import_follow.go`), tested headless in `devices_test.go`.
+- `panels.go`: the folder sidebar, the inspector and the filmstrip sliding in and out as they are
+  toggled: each mounts in a slot of no size that clips it, which opens at the next frame and closes
+  under `AnimateLayout`, the content pinned to the slot's inner edge; anything other than a toggle
+  shows or hides them at once. `panels_test.go` follows the slides headless frame by frame
+  (`ManualFrames`, `ShownFrame`); `panels_darwin_test.go` has `TestPanelsToggleOnMac` (each panel
+  in a real window), which `./scripts/panel-evidence.sh` records at 60 fps, on a git ref with
+  `--ref` for the before.
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks

@@ -17,6 +17,9 @@ const (
 	// around the strip's thumbnails.
 	stripThumb = 56
 	stripPad   = 8
+	// stripHeight is the filmstrip's height: a thumbnail, its padding and
+	// its selection ring.
+	stripHeight = stripThumb + 2*stripPad + 8
 	// gridThumb is a grid cell's side at the least; cells grow to fill
 	// the row. gridRing is the total vertical/horizontal chrome added by
 	// selectedRing (2pt padding + 2pt border on each side).
@@ -588,7 +591,7 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 		TestID: "filmstrip",
 		StyleFunc: func() core.Style {
 			c := ui.ColorsOf(cx)
-			return core.Style{Height: core.Pt(stripThumb + 2*stripPad + 8), FlexShrink: core.NoShrink, Background: c.Surface(),
+			return core.Style{Height: core.Pt(stripHeight), FlexShrink: core.NoShrink, Background: c.Surface(),
 				Borders: core.Edges{Top: 1}, BorderColor: c.Border()}
 		},
 		Children: []core.Node{core.List{

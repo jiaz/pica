@@ -30,7 +30,7 @@ Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuri
 
 ## Folders Sidebar & Pinned Places
 
-Press `B` (or `⌘B`, or click the circular sidebar button next to the window controls) to toggle the left **Folders** sidebar in both Single Photo and Grid modes.
+Press `B` (or `⌘B`, or click the circular sidebar button next to the window controls) to toggle the left **Folders** sidebar in both Single Photo and Grid modes. It slides in from the window's left edge, and the photo eases to its new size beside it; the Inspector (`I`) and the Filmstrip (`T`) slide in from their own edges the same way. With **Reduce Motion** turned on in System Settings › Accessibility › Display, they appear and go at once.
 
 The sidebar is split into up to three zones:
 

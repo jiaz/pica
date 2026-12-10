@@ -1,0 +1,139 @@
+package main
+
+import (
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+)
+
+// panelSlideDuration is how long the folder sidebar, the inspector and the
+// filmstrip take to slide in or out.
+const panelSlideDuration = 250 * time.Millisecond
+
+// panelSlide animates the commit that opens or closes a panel: its slot
+// grows or shrinks, its content slides with the slot's inner edge, and the
+// stage, the photo on it and the floating controls move and resize with it.
+// The floating toggle a closed sidebar leaves fades as it comes and goes.
+var panelSlide = core.LayoutAnimation{
+	Create: &core.LayoutTransition{Curve: core.LayoutEaseInEaseOut, Duration: panelSlideDuration, Property: core.LayoutOpacity},
+	Update: &core.LayoutTransition{Curve: core.LayoutEaseInEaseOut, Duration: panelSlideDuration},
+	Delete: &core.LayoutTransition{Curve: core.LayoutEaseInEaseOut, Duration: panelSlideDuration, Property: core.LayoutOpacity},
+}
+
+// panelEdge is the window edge a panel slides in from.
+type panelEdge uint8
+
+const (
+	panelLeft panelEdge = iota
+	panelRight
+	panelBottom
+)
+
+// panel is a sidebar's or the filmstrip's state on screen: mounted holds its
+// content, and open gives its slot the panel's full size.
+//
+// Opening mounts the content in a slot of no size, then opens the slot in
+// the next commit, animated, so the content slides in from the window's
+// edge; closing shrinks the slot, animated, and unmounts the content once it
+// has slid out. Only the user's toggle slides it: anything else that shows
+// or hides it (the grid taking the stage, the last photo going) does so at
+// once.
+type panel struct {
+	mounted *core.Signal[bool]
+	open    *core.Signal[bool]
+	target  bool // where the panel is headed
+	gen     int  // the latest change, so a superseded step does nothing
+}
+
+func newPanel(cx *core.Scope) *panel {
+	return &panel{mounted: core.NewSignal(cx, false), open: core.NewSignal(cx, false)}
+}
+
+// follow keeps p showing while want says so, sliding when toggled changes.
+func (p *panel) follow(cx *core.Scope, want, toggled func() bool) {
+	started, last := false, false
+	cx.Effect(func() {
+		w, t := want(), toggled()
+		animate := started && t != last
+		started, last = true, t
+		p.set(cx, w, animate)
+	})
+}
+
+func (p *panel) set(cx *core.Scope, want, animate bool) {
+	if want == p.target {
+		return
+	}
+	p.target = want
+	p.gen++
+	gen := p.gen
+	// What set arms later (a frame callback, a timer) it arms from a post,
+	// under cx, rather than under the effect that calls set, whose next run
+	// would dispose of it.
+	switch {
+	case !animate:
+		p.mounted.Set(want)
+		p.open.Set(want)
+	case want && !p.mounted.GetUntracked():
+		// The content mounts in a slot of no size first, and the slot opens
+		// at the next frame, once the platform has it, so the content slides
+		// in rather than fading in where it ends.
+		p.mounted.Set(true)
+		cx.Post(func() {
+			cx.RequestAnimationFrame(func(time.Time) {
+				if p.gen == gen {
+					cx.AnimateLayout(panelSlide)
+					p.open.Set(true)
+				}
+			})
+		})
+	case want:
+		// Reopened while still sliding out.
+		cx.AnimateLayout(panelSlide)
+		p.open.Set(true)
+	default:
+		cx.AnimateLayout(panelSlide)
+		p.open.Set(false)
+		cx.Post(func() {
+			cx.AfterFunc(panelSlideDuration, func() {
+				if p.gen == gen {
+					p.mounted.Set(false)
+				}
+			})
+		})
+	}
+}
+
+// slot is where p shows at edge: a box that clips what it holds, size wide
+// (tall at the bottom) while p is open and of no size while it is closed, so
+// content, pinned to the box's inner edge, slides with that edge.
+func (p *panel) slot(testID string, edge panelEdge, size core.Points, content func(*core.Scope) core.Node) core.Node {
+	inner := core.Style{Position: core.Absolute}
+	switch edge {
+	case panelLeft:
+		inner.Top, inner.Bottom, inner.Right, inner.Width, inner.Direction = core.Pt(0), core.Pt(0), core.Pt(0), core.Pt(size), core.Row
+	case panelRight:
+		inner.Top, inner.Bottom, inner.Left, inner.Width, inner.Direction = core.Pt(0), core.Pt(0), core.Pt(0), core.Pt(size), core.Row
+	case panelBottom:
+		inner.Left, inner.Right, inner.Top, inner.Height = core.Pt(0), core.Pt(0), core.Pt(0), core.Pt(size)
+	}
+	return core.Show{When: p.mounted.Get, Then: func(cx *core.Scope) core.Node {
+		return core.View{
+			TestID: testID,
+			StyleFunc: func() core.Style {
+				var n core.Points
+				if p.open.Get() {
+					n = size
+				}
+				s := core.Style{FlexShrink: core.NoShrink, Overflow: core.Hidden}
+				if edge == panelBottom {
+					s.Height = core.Pt(n)
+				} else {
+					s.Width = core.Pt(n)
+				}
+				return s
+			},
+			Children: []core.Node{core.View{Style: inner, Children: []core.Node{content(cx)}}},
+		}
+	}}
+}

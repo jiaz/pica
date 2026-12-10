@@ -195,6 +195,10 @@ type viewer struct {
 	details               map[string]details
 	detailsRead           *core.Signal[uint64]
 
+	// sidebarPanel, infoPanel and stripPanel are the folder sidebar, the
+	// inspector and the filmstrip on screen, sliding as they are toggled.
+	sidebarPanel, infoPanel, stripPanel *panel
+
 	// Lightroom-style Histogram & clipping warning state (histogram.go).
 	histCache          map[histKey]*histEntry
 	histOrder          []histKey
@@ -322,6 +326,9 @@ func newViewer(cx *core.Scope) *viewer {
 		groupPairs:          core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),
 		pairPrefer:          core.NewPersisted(cx, "view.groupRawJpegPrefer", pairPreferJPEG, core.PersistOptions{}),
 		gridShown:           core.NewSignal(cx, false),
+		sidebarPanel:        newPanel(cx),
+		infoPanel:           newPanel(cx),
+		stripPanel:          newPanel(cx),
 		details:             map[string]details{},
 		detailsRead:         core.NewSignal(cx, uint64(0)),
 		changes:             core.NewSignal(cx, uint64(0)),
@@ -1096,6 +1103,9 @@ func (v *viewer) view() core.Node {
 			v.dismissCardPill()
 		}
 	})
+	v.sidebarPanel.follow(v.cx, v.sidebarShown.Get, v.sidebarShown.Get)
+	v.infoPanel.follow(v.cx, func() bool { return v.infoShown.Get() && v.current() != "" }, v.infoShown.Get)
+	v.stripPanel.follow(v.cx, func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, v.stripShown.Get)
 	return core.View{
 		StyleFunc: func() core.Style {
 			s := core.Style{FlexGrow: 1}
@@ -1111,23 +1121,23 @@ func (v *viewer) view() core.Node {
 		Children: []core.Node{
 			core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.topTitleBar},
 			core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
-				core.Show{When: v.sidebarShown.Get, Then: v.sidebar},
+				v.sidebarPanel.slot("sidebar-slot", panelLeft, sidebarWidth, v.sidebar),
 				core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
 					core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
 						v.stageContextMenu(v.cx, v.stageView()),
 						v.topScrim(v.cx),
 						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
 					}},
-					core.Show{When: func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, Then: v.strip},
+					v.stripPanel.slot("filmstrip-slot", panelBottom, stripHeight, v.strip),
 					core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarShown.Get() }, Then: v.closedSidebarToggle},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarPanel.open.Get() }, Then: v.closedSidebarToggle},
 					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoShown.Get() }, Then: v.closedRightSidebarToggle},
+					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoPanel.open.Get() }, Then: v.closedRightSidebarToggle},
 					core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
 					core.Show{When: func() bool { return v.cardPill.Get().shown() }, Then: v.cardPillView},
 				}},
-				core.Show{When: func() bool { return v.infoShown.Get() && v.current() != "" }, Then: v.rightSidebar},
+				v.infoPanel.slot("right-sidebar-slot", panelRight, rightSidebarWidth, v.rightSidebar),
 			}},
 			v.settingsDialog(v.cx),
 			v.releaseNotesDialog(v.cx),

@@ -77,7 +77,7 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 
 	// Open the sidebar with 'b'.
 	app.Key("b")
-	sidebar := app.WaitFor("id:sidebar", time.Second).Frame
+	sidebar := app.WaitFor("id:sidebar", time.Second).WindowFrame()
 	app.WaitFor("id:sidebar-navigation", time.Second)
 	app.WaitFor("id:sidebar-parent", time.Second)
 	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
@@ -205,7 +205,7 @@ func TestSidebarToggleMovesBetweenHeaderAndWindowControls(t *testing.T) {
 
 	// Open: toggle moves inside the sidebar header on its right side, clear of traffic lights.
 	app.Press("id:sidebar-toggle")
-	sidebar := app.WaitFor("id:sidebar", time.Second).Frame
+	sidebar := app.WaitFor("id:sidebar", time.Second).WindowFrame()
 	openToggle := app.WaitFor("id:sidebar-header >> id:sidebar-toggle", time.Second)
 	openToggleX := windowX(openToggle)
 	if openToggleX < 78 || openToggleX+openToggle.Frame.Size.Width > sidebar.Origin.X+sidebar.Size.Width {
