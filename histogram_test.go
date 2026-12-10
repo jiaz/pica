@@ -258,6 +258,43 @@ func (e *colorShiftRawEngine) Render(_ context.Context, req rawengine.Request) (
 	}, nil
 }
 
+// probeText is the stage probe's readout for channel ("r", "g" or "b"), or ""
+// while the probe isn't showing.
+func probeText(app *nsgotest.App, channel string) string {
+	vs := app.Query("id:histogram-probe-" + channel)
+	if len(vs) == 0 {
+		return ""
+	}
+	return vs[0].Text
+}
+
+// hoverUntilProbe moves the pointer about the stage's center until the
+// probe's red and blue readouts start with r and b. The probe reads the
+// histogram showing when the pointer moves, and a photo's histogram can
+// arrive after a first hover (or an earlier frame's after it), so a single
+// hover can read a stale one or none.
+func hoverUntilProbe(t *testing.T, app *nsgotest.App, r, b string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for i := 0; ; i++ {
+		stage := app.Find("id:stage")
+		x := stage.Frame.Size.Width * 0.5
+		if i%2 == 1 {
+			x++
+		}
+		app.HoverAt("id:stage", core.Point{X: x, Y: stage.Frame.Size.Height * 0.5})
+		app.Settle()
+		gotR, gotB := probeText(app, "r"), probeText(app, "b")
+		if strings.HasPrefix(gotR, r) && strings.HasPrefix(gotB, b) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stage probe reads R %q, B %q; want R %s…, B %s…", gotR, gotB, r, b)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("headless RAW profile histogram test")
@@ -298,14 +335,8 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 	app.Key("i")
 	app.WaitFor("id:basic-profile-field", 2*time.Second)
 
-	stage := app.Find("id:stage")
-	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width * 0.5, Y: stage.Frame.Size.Height * 0.5})
 	// Adobe Color renders reddish (R ~94%, B ~16%).
-	app.WaitUntil(2*time.Second, func() bool {
-		r := app.Find("id:histogram-probe-r")
-		b := app.Find("id:histogram-probe-b")
-		return r != nil && b != nil && strings.HasPrefix(r.Text, "94.") && strings.HasPrefix(b.Text, "15.")
-	})
+	hoverUntilProbe(t, app, "94.", "15.")
 
 	// Switch to Camera Vivid -> histogram sample recomputes to bluish (R ~12%, B ~96%).
 	readyBefore := histReady.Load()
@@ -317,15 +348,9 @@ func TestHistogramRecomputesOnRawProfileSwitch(t *testing.T) {
 		return app.Find("id:basic-profile-value").Text == "Camera Vivid"
 	})
 	// The stage keeps probing the previous histogram until the new frame's
-	// arrives, so wait for it before moving the pointer.
-	app.WaitUntil(2*time.Second, func() bool { return histReady.Load() > readyBefore })
-	// Re-probe the stage after the new RAW frame & histogram arrive.
-	app.HoverAt("id:stage", core.Point{X: stage.Frame.Size.Width*0.5 + 1, Y: stage.Frame.Size.Height * 0.5})
-	app.WaitUntil(2*time.Second, func() bool {
-		r := app.Find("id:histogram-probe-r")
-		b := app.Find("id:histogram-probe-b")
-		return r != nil && b != nil && strings.HasPrefix(r.Text, "11.") && strings.HasPrefix(b.Text, "96.")
-	})
+	// arrives.
+	app.WaitUntil(5*time.Second, func() bool { return histReady.Load() > readyBefore })
+	hoverUntilProbe(t, app, "11.", "96.")
 }
 
 func TestHistogramVisualOnMac(t *testing.T) {
