@@ -40,8 +40,8 @@ func TestFilmstripGoesToThePressedPhoto(t *testing.T) {
 	app.Press("id:filmstrip >> label:c.png")
 	shown(t, app, "c.png")
 	// The photo fits above the strip.
-	strip := app.Find("id:filmstrip").Frame
-	if f := frameOf(app, "c.png"); f.Origin.Y+f.Size.Height > strip.Origin.Y {
+	strip := app.Find("id:filmstrip").WindowFrame()
+	if f := app.Find("id:photo:c.png").WindowFrame(); f.Origin.Y+f.Size.Height > strip.Origin.Y {
 		t.Fatalf("photo %+v runs under the strip at y %v", f, strip.Origin.Y)
 	}
 	app.Key("t")

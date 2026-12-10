@@ -549,7 +549,7 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			visible := v.navVisible()
 			var left core.Points = 14
-			if !v.sidebarShown.Get() {
+			if !v.sidebarPanel.open.Get() {
 				left = closedSidebarToggleLeft(cx) + sidebarToggleSize + 10
 			}
 			s := core.Style{
@@ -1266,8 +1266,8 @@ func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			visible := v.copyNoticeVisible.Get()
 			var bottom core.Points = 20
-			if !v.gridShown.Get() && v.stripShown.Get() && v.folder.Get() != nil {
-				bottom += stripThumb + 2*stripPad + 8
+			if v.stripPanel.open.Get() {
+				bottom += stripHeight
 			}
 			if v.current() != "" && !v.gridShown.Get() && v.toolbarVisible() {
 				bottom += 52

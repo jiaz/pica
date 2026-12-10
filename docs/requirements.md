@@ -169,6 +169,10 @@ clip too.
   controls (`24 pt` Minimize, Maximize, Close). Because these top bars own the top edge, the
   sidebar starts directly below them with no blank top header, photos need no top scrim, and the
   info panel keeps standard top padding.
+- The Folders sidebar, the Inspector and the filmstrip slide in from their edge of the window and
+  back out over a quarter of a second as they are toggled, the stage and the photo on it moving and
+  resizing with them. Whatever else shows or hides them (the grid taking the stage, the last photo
+  going) does so at once, as every toggle does with the system's Reduce Motion on.
 
 ### Viewing
 

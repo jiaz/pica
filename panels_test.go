@@ -1,0 +1,160 @@
+package main
+
+import (
+	"image"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+)
+
+// panelApp shows a.png of two photos in a 1000×640 window whose animations
+// move only as the test advances the clock.
+func panelApp(t *testing.T) *nsgotest.App {
+	t.Helper()
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop), nsgotest.ManualFrames())
+	dir := photos(t, app, image.Pt(600, 400), image.Pt(600, 400))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	return app
+}
+
+// mountedView returns the one view selector matches, shown or not.
+func mountedView(t *testing.T, app *nsgotest.App, selector string) *nsgotest.View {
+	t.Helper()
+	vs := app.QueryMounted(selector)
+	if len(vs) != 1 {
+		t.Fatalf("%d views match %q", len(vs), selector)
+	}
+	return vs[0]
+}
+
+// extent is how far a panel's frame reaches into the window from its edge.
+func extent(edge panelEdge, f core.Bounds) core.Points {
+	if edge == panelBottom {
+		return f.Size.Height
+	}
+	return f.Size.Width
+}
+
+func TestPanelsSlideWhenToggled(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("advances the test clock")
+	}
+	for _, tc := range []struct {
+		name, key, slot, content string
+		edge                     panelEdge
+		size                     core.Points
+	}{
+		{"sidebar", "b", "sidebar-slot", "sidebar", panelLeft, sidebarWidth},
+		{"inspector", "i", "right-sidebar-slot", "right-sidebar", panelRight, rightSidebarWidth},
+		{"filmstrip", "t", "filmstrip-slot", "filmstrip", panelBottom, stripHeight},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := panelApp(t)
+			slot := func() *nsgotest.View { return mountedView(t, app, "id:"+tc.slot) }
+			photo := func() *nsgotest.View { return app.Find("id:photo:a.png") }
+			// between says the panel and the photo are on their way, neither
+			// where they started nor where they end.
+			between := func(when string, photoFrom core.Bounds) {
+				t.Helper()
+				s, p := slot(), photo()
+				if e := extent(tc.edge, s.ShownFrame); e <= 0 || e >= tc.size {
+					t.Fatalf("%s: panel shows %v of %v", when, e, tc.size)
+				}
+				if p.ShownFrame == photoFrom || p.ShownFrame == p.Frame {
+					t.Fatalf("%s: photo shows %+v, from %+v to %+v", when, p.ShownFrame, photoFrom, p.Frame)
+				}
+			}
+
+			// Opening: the panel's slot starts with no size, the photo where
+			// it was, and both move together.
+			before := photo().Frame
+			app.Key(tc.key)
+			app.Settle()
+			if s := slot(); extent(tc.edge, s.Frame) != 0 || !app.Exists("id:stage") {
+				t.Fatalf("mounting: panel takes %v before its first frame", extent(tc.edge, s.Frame))
+			}
+			app.Advance(time.Second / 60)
+			if s := slot(); extent(tc.edge, s.Frame) != tc.size || extent(tc.edge, s.ShownFrame) != 0 {
+				t.Fatalf("opening: panel heads for %v from %v, want %v from 0", extent(tc.edge, s.Frame), extent(tc.edge, s.ShownFrame), tc.size)
+			}
+			if p := photo(); p.ShownFrame != before || p.Frame == before {
+				t.Fatalf("opening: photo shows %+v heading for %+v, want from %+v", p.ShownFrame, p.Frame, before)
+			}
+			app.Advance(panelSlideDuration / 2)
+			between("opening", before)
+			app.Advance(panelSlideDuration)
+			if s, p := slot(), photo(); s.ShownFrame != s.Frame || p.ShownFrame != p.Frame {
+				t.Fatalf("opened: panel shows %+v of %+v, photo %+v of %+v", s.ShownFrame, s.Frame, p.ShownFrame, p.Frame)
+			}
+			if !app.Exists("id:" + tc.content) {
+				t.Fatalf("opened: no %s", tc.content)
+			}
+
+			// Closing: the panel slides out and goes once it has.
+			opened := photo().Frame
+			app.Key(tc.key)
+			app.Settle()
+			if s := slot(); extent(tc.edge, s.Frame) != 0 || extent(tc.edge, s.ShownFrame) != tc.size {
+				t.Fatalf("closing: panel heads for %v from %v, want 0 from %v", extent(tc.edge, s.Frame), extent(tc.edge, s.ShownFrame), tc.size)
+			}
+			app.Advance(panelSlideDuration / 2)
+			between("closing", opened)
+			app.Advance(panelSlideDuration)
+			if len(app.QueryMounted("id:"+tc.slot)) != 0 {
+				t.Fatalf("closed: %s still mounted", tc.slot)
+			}
+			if p := photo(); p.ShownFrame != before || p.Frame != before {
+				t.Fatalf("closed: photo shows %+v of %+v, want %+v", p.ShownFrame, p.Frame, before)
+			}
+		})
+	}
+}
+
+func TestPanelSlidesBackWhenToggledMidway(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("advances the test clock")
+	}
+	app := panelApp(t)
+	app.Key("b")
+	app.Advance(panelSlideDuration / 2)
+	mid := mountedView(t, app, "id:sidebar-slot").ShownFrame
+	// Closed halfway in: it turns back from where it shows, and goes.
+	app.Key("b")
+	app.Settle()
+	if s := mountedView(t, app, "id:sidebar-slot"); s.ShownFrame != mid || s.Frame.Size.Width != 0 {
+		t.Fatalf("turning back: shows %+v heading for %+v, want from %+v", s.ShownFrame, s.Frame, mid)
+	}
+	// Opened again before it has gone: it stays, sliding in once more.
+	app.Advance(panelSlideDuration / 5)
+	app.Key("b")
+	app.Advance(2 * panelSlideDuration)
+	if s := mountedView(t, app, "id:sidebar-slot"); s.ShownFrame.Size.Width != sidebarWidth || s.Frame.Size.Width != sidebarWidth {
+		t.Fatalf("reopened: shows %+v heading for %+v, want %v wide", s.ShownFrame, s.Frame, sidebarWidth)
+	}
+	app.WaitFor("id:sidebar", time.Second)
+}
+
+func TestFilmstripGoesAtOnceForTheGrid(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("advances the test clock")
+	}
+	app := panelApp(t)
+	app.Key("t")
+	app.Advance(2 * panelSlideDuration)
+	// The grid takes the stage and the strip with it, without sliding.
+	app.Key("g")
+	app.Settle()
+	if len(app.QueryMounted("id:filmstrip-slot")) != 0 {
+		t.Fatal("the filmstrip stays under the grid")
+	}
+	// Back on the photo, it is there at once.
+	app.Key("g")
+	app.Settle()
+	if s := mountedView(t, app, "id:filmstrip-slot"); s.ShownFrame.Size.Height != stripHeight {
+		t.Fatalf("back from the grid, the filmstrip shows %+v", s.ShownFrame)
+	}
+}

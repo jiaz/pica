@@ -224,15 +224,15 @@ func TestToolbarNavigationZoomRotateAndPanels(t *testing.T) {
 
 	// Filmstrip & Right sidebar toggles, checking the pill never overlaps either.
 	app.Press("id:toolbar-filmstrip")
-	strip := app.WaitFor("id:filmstrip", time.Second).Frame
-	pill := app.Find("id:toolbar-pill").Frame
+	strip := app.WaitFor("id:filmstrip", time.Second).WindowFrame()
+	pill := app.Find("id:toolbar-pill").WindowFrame()
 	if pill.Origin.Y+pill.Size.Height > strip.Origin.Y {
 		t.Fatalf("toolbar pill %+v overlaps filmstrip at y=%v", pill, strip.Origin.Y)
 	}
 
 	app.Press("id:right-sidebar-toggle")
-	rs := app.WaitFor("id:right-sidebar", time.Second).Frame
-	pill = app.Find("id:toolbar-pill").Frame
+	rs := app.WaitFor("id:right-sidebar", time.Second).WindowFrame()
+	pill = app.Find("id:toolbar-pill").WindowFrame()
 	if pill.Origin.X+pill.Size.Width > rs.Origin.X {
 		t.Fatalf("toolbar pill %+v overlaps right sidebar at x=%v", pill, rs.Origin.X)
 	}
