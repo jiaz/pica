@@ -555,32 +555,63 @@ func (v *viewer) siblingTarget(delta int) (string, bool) {
 }
 
 // stepSibling opens the previous (-1) or next (+1) sibling folder of the
-// current directory. If siblings haven't been loaded yet (e.g. sidebar closed),
-// it reads them off the engine goroutine and jumps directly.
+// current directory. If siblings haven't been loaded yet (e.g. sidebar closed)
+// or were marked stale (e.g. after an import), it reads them off the engine
+// goroutine and jumps directly.
 func (v *viewer) stepSibling(delta int) {
 	dir := v.dir.GetUntracked()
 	if dir == "" {
 		return
 	}
+	clean := filepath.Clean(dir)
 	nb := v.neighbors.GetUntracked()
-	if filepath.Clean(nb.Dir) == filepath.Clean(dir) {
-		if target, ok := folder.SiblingStep(dir, nb.Siblings, delta); ok {
+	if !v.neighborsStale && filepath.Clean(nb.Dir) == clean {
+		if target, ok := folder.SiblingStep(clean, nb.Siblings, delta); ok {
 			v.openDir(target)
 		}
 		return
 	}
+	v.neighborsGen++
+	gen := v.neighborsGen
+	v.neighborsLoading = clean
 	go func() {
-		loaded := folder.ReadNeighbors(dir)
+		loaded := folder.ReadNeighbors(clean)
 		v.cx.Post(func() {
-			if filepath.Clean(v.dir.GetUntracked()) != filepath.Clean(dir) {
+			if gen != v.neighborsGen {
 				return
 			}
+			v.neighborsLoading = ""
+			if filepath.Clean(v.dir.GetUntracked()) != clean {
+				return
+			}
+			v.neighborsStale = false
 			v.neighbors.Set(loaded)
-			if target, ok := folder.SiblingStep(dir, loaded.Siblings, delta); ok {
+			if target, ok := folder.SiblingStep(clean, loaded.Siblings, delta); ok {
 				v.openDir(target)
 			}
 		})
 	}()
+}
+
+// hasFolderEntry reports whether entries contains cleanPath.
+func hasFolderEntry(entries []folder.Entry, cleanPath string) bool {
+	for _, e := range entries {
+		if filepath.Clean(e.Path) == cleanPath {
+			return true
+		}
+	}
+	return false
+}
+
+// invalidateNeighbors marks cached sidebar/navigation folder listings stale
+// and, while browsing UI is open, refreshes them off the engine without
+// clearing the currently shown rows first.
+func (v *viewer) invalidateNeighbors() {
+	v.neighborsGen++
+	v.neighborsLoading = ""
+	v.neighborsStale = true
+	v.openedDir, v.openedSubdirs = "", nil
+	v.syncNeighbors()
 }
 
 // syncNeighbors lazily reads the current directory's parent, siblings and
@@ -589,6 +620,9 @@ func (v *viewer) stepSibling(delta int) {
 func (v *viewer) syncNeighbors() {
 	dir := v.dir.Get()
 	if dir == "" {
+		v.neighborsGen++
+		v.neighborsLoading = ""
+		v.neighborsStale = false
 		if v.neighbors.GetUntracked().Dir != "" {
 			v.neighbors.Set(folder.Neighbors{})
 		}
@@ -599,28 +633,43 @@ func (v *viewer) syncNeighbors() {
 		return
 	}
 	clean := filepath.Clean(dir)
-	prev := v.neighbors.GetUntracked()
-	if filepath.Clean(prev.Dir) == clean {
-		return
-	}
 	// While openDir is already listing clean off the engine, avoid launching a
 	// competing ReadDir(clean); openDir will re-call syncNeighbors once done.
 	if v.openingDir == clean {
 		return
 	}
+	prev := v.neighbors.GetUntracked()
+	if !v.neighborsStale && filepath.Clean(prev.Dir) == clean {
+		if v.openedDir == clean && !slices.Equal(prev.Children, v.openedSubdirs) {
+			prev.Children = v.openedSubdirs
+			v.neighbors.Set(prev)
+		}
+		return
+	}
+	if v.neighborsLoading == clean {
+		return
+	}
 	v.neighborsGen++
 	gen := v.neighborsGen
-	haveChildren := v.openedDir == clean
+	v.neighborsLoading = clean
+	stale := v.neighborsStale
+	haveChildren := !stale && v.openedDir == clean
 	children := v.openedSubdirs
 	parent, hasParent := folder.Parent(clean)
 	// Navigating between siblings under the same parent can reuse the already
 	// listed sibling slice alongside the opened folder's subdirectories with
-	// zero extra ReadDir round-trips.
-	if haveChildren && (!hasParent || (prev.Parent == parent && len(prev.Siblings) > 0)) {
+	// zero extra ReadDir round-trips, provided the target is already present in
+	// the cached sibling list and neighbors haven't been invalidated.
+	if haveChildren && (!hasParent || (prev.Parent == parent && hasFolderEntry(prev.Siblings, clean))) {
+		v.neighborsLoading = ""
+		var sibs []folder.Entry
+		if hasParent {
+			sibs = prev.Siblings
+		}
 		v.neighbors.Set(folder.Neighbors{
 			Dir:      clean,
 			Parent:   parent,
-			Siblings: prev.Siblings,
+			Siblings: sibs,
 			Children: children,
 		})
 		return
@@ -635,9 +684,14 @@ func (v *viewer) syncNeighbors() {
 		}
 		dur := time.Since(t0)
 		v.cx.Post(func() {
-			if gen != v.neighborsGen || filepath.Clean(v.dir.GetUntracked()) != clean {
+			if gen != v.neighborsGen {
 				return
 			}
+			v.neighborsLoading = ""
+			if filepath.Clean(v.dir.GetUntracked()) != clean {
+				return
+			}
+			v.neighborsStale = false
 			v.neighbors.Set(nb)
 			if onNeighborsReady != nil {
 				onNeighborsReady(clean, len(nb.Siblings), dur)
