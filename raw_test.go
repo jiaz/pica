@@ -240,7 +240,12 @@ func TestSmallRAWPreviewFillsTheStageWhileTheEngineDevelops(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(2400, 1600))
 	app.DropFiles("id:stage", fileURL(path))
 	const id = "id:photo:DSCF0001.RAF"
-	app.WaitFor(id, 2*time.Second)
+	// Wait for the async embedded preview extraction to populate the image
+	// source (and mark it as a stand-in preview) before simulating OnLoad.
+	app.WaitUntil(2*time.Second, func() bool {
+		v := app.Query(id)
+		return len(v) == 1 && len(v[0].Image.Source.Data) > 0
+	})
 	app.Load(id, core.Size{Width: 1600, Height: 1066})
 	app.WaitUntil(2*time.Second, func() bool {
 		v := app.Query(id)
