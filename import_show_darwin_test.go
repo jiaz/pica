@@ -144,10 +144,13 @@ func showAfterImportOnMac(t *testing.T, card []string, ownVideos bool, show stri
 	frame(1500 * time.Millisecond)
 
 	// The clip opens from the grid and plays.
+	loads := hearClipLoads(t)
+	openAt := time.Now()
 	app.Press("label:C0001.MP4")
 	app.Key("enter")
 	app.WaitForGone("id:grid", 5*time.Second)
-	app.WaitUntil(10*time.Second, func() bool {
+	loads.wait(t, "C0001.MP4", openAt, 10*time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
 		c := app.Query("id:clip:C0001.MP4")
 		return len(c) == 1 && c[0].Style.Opacity == 1
 	})
