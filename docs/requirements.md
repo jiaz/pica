@@ -281,7 +281,8 @@ selected and kept in view, and clicking another goes to it.
 
 A clip's thumbnail, here and in the grid, is its first frame (the frame the stage shows on arriving
 at it) with a play mark and its length (its file's size when it has none), as a video's tile in
-the Import window. The frame is read with AVFoundation off the main thread, by the same workers and
+the Import window. A filmstrip cell is too small for both apart, so there the play mark sits beside
+the length in one badge in the corner, leaving the frame clear. The frame is read with AVFoundation off the main thread, by the same workers and
 in the same order as photos' thumbnails, and kept in the thumbnail cache on disk with the length in
 it, so a clip whose thumbnail is cached is never opened again for its tile. A clip with no frame
 macOS can read (one it can't play) shows the placeholder with its play mark and its length or size,

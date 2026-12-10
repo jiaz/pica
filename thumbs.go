@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/jiaz/pica/internal/folder"
+	"github.com/jiaz/pica/internal/icons"
 	"github.com/jiaz/pica/locales"
 )
 
@@ -301,12 +302,13 @@ func (v *viewer) thumbnail(cx *core.Scope, index func() int, side func() core.Po
 // clipMarks is what shows over a clip's cell, on its first frame or, when
 // it has none, on the cell's empty surface: the Import window's play mark,
 // and its length (its size when it has none) in the corner. small is a
-// filmstrip cell's, scaled to it.
+// filmstrip cell's, too small for both: its play mark sits in the badge,
+// beside the length (stripClipBadge).
 func clipMarks(cx *core.Scope, clip func() bool, badge func() string, small bool) core.Node {
-	mark, font, inset := core.Points(30), core.Points(10), core.Points(5)
 	if small {
-		mark, font, inset = 18, 8.5, 3
+		return core.Show{When: clip, Then: func(cx *core.Scope) core.Node { return stripClipBadge(badge) }}
 	}
+	mark, font, inset := core.Points(30), core.Points(10), core.Points(5)
 	return core.Show{When: clip, Then: func(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: "clip-tile",
@@ -328,6 +330,41 @@ func clipMarks(cx *core.Scope, clip func() bool, badge func() string, small bool
 			},
 		}
 	}}
+}
+
+// stripClipBadge is a filmstrip clip cell's one mark: a small play glyph and
+// the clip's length (its size when it has none, the glyph alone until its
+// thumbnail is read) in a badge in the bottom right corner, leaving the
+// frame clear.
+func stripClipBadge(badge func() string) core.Node {
+	ink := core.RGBA(0xe8e8ec, 1)
+	// The glyph's own box has room on its left, so the pill's is narrower there.
+	pill := core.Style{Position: core.Absolute, Bottom: core.Pt(3), Right: core.Pt(4), Direction: core.Row,
+		AlignItems: core.AlignCenter, Gap: 1, Background: core.RGBA(0x000000, 0.55), CornerRadius: 4,
+		Padding: core.Edges{Top: 1, Right: 4, Bottom: 1, Left: 1}}
+	return core.View{
+		TestID: "clip-tile",
+		Style: core.Style{Position: core.Absolute, Top: core.Pt(2), Right: core.Pt(2), Bottom: core.Pt(2), Left: core.Pt(2),
+			PointerEvents: core.PointerEventsNone},
+		Children: []core.Node{core.View{
+			Style: pill,
+			Children: []core.Node{
+				core.Icon{SVG: icons.Play(), Style: core.Style{Width: core.Pt(9), Height: core.Pt(9), Color: ink}},
+				core.Show{
+					When: func() bool { return badge() != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							TestID:      "clip-tile-badge",
+							ContentFunc: badge,
+							MaxLines:    1,
+							Style: core.Style{FontSize: 8.5, FontWeight: core.FontWeightSemibold, LetterSpacing: 0.2,
+								FontVariant: core.FontTabularNums, Color: ink},
+						}
+					},
+				},
+			},
+		}},
+	}
 }
 
 // stripThumbnail is a filmstrip cell's picture.
