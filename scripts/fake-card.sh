@@ -7,6 +7,8 @@
 set -euo pipefail
 
 WALLPAPERS="/System/Library/Desktop Pictures"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLIP_FIXTURE="$SCRIPT_DIR/testdata/fake-card-clip.mp4"
 
 usage() {
   cat <<'EOF'
@@ -24,11 +26,10 @@ Commands:
                              -r PAIRS   give the first PAIRS photos a RAW too
                                         (DSC00001.ARW, a small TIFF of the same
                                         picture): RAW+JPEG pairs (default 0)
-                             -v         add a 12 s clip, PRIVATE/M4ROOT/CLIP/
-                                        C0001.MP4 with C0001M01.XML, and its
-                                        thumbnail THMBNL/C0001T01.JPG, on the
-                                        last day (ffmpeg makes a playable clip;
-                                        without it the clip has only a length)
+                             -v         add a playable 12 s clip,
+                                        PRIVATE/M4ROOT/CLIP/C0001.MP4 with
+                                        C0001M01.XML, and its thumbnail
+                                        THMBNL/C0001T01.JPG, on the last day
                              -s SIZE    image size (default 40m)
                            A photo's day is its modification time (09:00 on,
                            a minute apart); the pictures carry no EXIF date.
@@ -142,30 +143,13 @@ own_bytes() {
   esac
 }
 
-# make_clip writes a 12-second MP4 to OUT: a test pattern when ffmpeg is
-# installed, else a file holding only what a clip's length is read from
-# (ftyp, then moov with an mvhd of 12,000 at a timescale of 1,000).
+# make_clip writes a playable 12-second H.264 MP4 to OUT from the checked-in
+# fixture (640x360, 25 fps, 300 frames, faststart moov/mvhd), so cards need no
+# external encoder such as ffmpeg.
 make_clip() {
   local out="$1"
-  if command -v ffmpeg >/dev/null 2>&1 &&
-    ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=25 -t 12 \
-      -pix_fmt yuv420p "$out" </dev/null; then
-    return
-  fi
-  {
-    printf '\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isom'
-    printf '\x00\x00\x00\x74moov'
-    printf '\x00\x00\x00\x6cmvhd\x00\x00\x00\x00'
-    printf '\x00\x00\x00\x00\x00\x00\x00\x00' # created, modified
-    printf '\x00\x00\x03\xe8\x00\x00\x2e\xe0'   # timescale 1000, duration 12000
-    printf '\x00\x01\x00\x00\x01\x00'             # rate 1.0, volume 1.0
-    printf '\x00%.0s' {1..10}                          # reserved
-    printf '\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
-    printf '\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00'
-    printf '\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00'   # identity matrix
-    printf '\x00%.0s' {1..24}                          # pre-defined
-    printf '\x00\x00\x00\x02'                       # next track
-  } >"$out"
+  [[ -f "$CLIP_FIXTURE" ]] || die "missing clip fixture: $CLIP_FIXTURE"
+  cp "$CLIP_FIXTURE" "$out"
 }
 
 create() {

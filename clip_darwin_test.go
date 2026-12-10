@@ -458,7 +458,7 @@ func TestClipPlaybackOnMac(t *testing.T) {
 // TestClipOnCardOnMac plays the clip of a fake card
 // (./scripts/fake-card.sh -v), steps to the card's photos from its row in
 // Devices and ejects it: the player lets the file go. It skips where disk
-// images can't be built or attached, or without ffmpeg for a playable clip.
+// images can't be built or attached.
 func TestClipOnCardOnMac(t *testing.T) {
 	clipOnCard(t, false)
 }
@@ -486,13 +486,10 @@ func clipOnCard(t *testing.T, ejectWhilePlaying bool) {
 	start := time.Now()
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Measure(),
 		nsgotest.Storage(map[string]string{"sidebar.shown": persistedJSON(t, true)}))
-	app.WaitUntil(10*time.Second, func() bool {
-		return app.Exists("id:open-in-default-app") || app.Exists("id:clip:C0001.MP4") && app.Find("id:clip:C0001.MP4").Style.Opacity == 1
+	loads.wait(t, "C0001.MP4", start, 10*time.Second)
+	app.WaitUntil(2*time.Second, func() bool {
+		return app.Exists("id:clip:C0001.MP4") && app.Find("id:clip:C0001.MP4").Style.Opacity == 1
 	})
-	if app.Exists("id:open-in-default-app") {
-		t.Skip("the card's clip is not a video: fake-card.sh makes one with ffmpeg")
-	}
-	loads.wait(t, "C0001.MP4", start, time.Second)
 	app.Key("space")
 	until(t, 6*time.Second, "the card's clip playing", func() bool {
 		return onEngine(v, func() bool { return v.clipTime.GetUntracked().pos > time.Second })
