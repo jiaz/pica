@@ -1118,10 +1118,11 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	// The folder the listed ones are in, by name, with a button beside it that
-	// goes up into it. It sits above the scrollable list so it stays put however
-	// far the list scrolls, and reads as the list's heading rather than as a
-	// folder of the list: the name itself opens nothing.
+	// The folder the listed ones are in, by name, with a button at its right
+	// end that goes up into it, under the Open Folder button. It sits above the
+	// scrollable list so it stays put however far the list scrolls, and reads
+	// as the list's heading rather than as a folder of the list: the name
+	// itself opens nothing.
 	pinnedParent := core.Show{
 		When: func() bool { return v.dir.Get() != "" && v.neighbors.Get().Parent != "" },
 		Then: func(cx *core.Scope) core.Node {
@@ -1136,23 +1137,21 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					LabelFunc: upLabel,
 					OnPress:   func(core.PressEvent) { v.openParent() },
 					Style: core.Style{
-						Width:          core.Pt(20),
-						Height:         core.Pt(20),
+						Width:          core.Pt(24),
+						Height:         core.Pt(24),
 						CornerRadius:   6,
-						BorderCurve:    core.BorderCurveContinuous,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						FlexShrink:     core.NoShrink,
 					},
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Background:   ui.Alpha(colors.Text(), 0.08),
-							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.15)},
-							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.22)},
+							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
 							FocusVisible: ui.FocusRing(cx, -2),
 						}
 					},
-					Children: []core.Node{ui.Icon(icons.ArrowUp, 12, colors.Text)},
+					Children: []core.Node{ui.Icon(icons.ArrowUp, 14, colors.Muted)},
 				},
 			}
 			name := core.Text{
@@ -1202,17 +1201,18 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 					AlignItems: core.AlignCenter,
 					FlexShrink: core.NoShrink,
 					Height:     core.Pt(28),
-					// The arrow sits over the rows' folder icons and the name
-					// lines up with their names.
-					Padding: core.Edges{Left: 15, Right: 10},
-					Gap:     4,
+					// The name starts where the rows' folder icons do, under
+					// the Navigation heading, and the arrow sits under the
+					// Open Folder button.
+					Padding: core.Edges{Left: 18, Right: 10},
+					Gap:     6,
 				},
 				Children: []core.Node{
-					upBtn,
 					core.View{
-						Style:    core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+						Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), AlignItems: core.AlignStart},
 						Children: []core.Node{v.sidebarFolderContextMenu(cx, parentPath, false, draggable)},
 					},
+					upBtn,
 				},
 			}
 		},

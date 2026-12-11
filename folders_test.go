@@ -85,14 +85,19 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
-	// The folder they are in heads the list beside its up button: its name
-	// opens nothing, and the folders below it are not indented under it.
-	if got := app.Find("id:sidebar-parent-name").Text; got != "2026" {
-		t.Fatalf("sidebar-parent-name = %q, want 2026", got)
+	// The folder they are in heads the list with its up button at the right
+	// end: its name opens nothing, and the folders below start where it does.
+	parentName := app.Find("id:sidebar-parent-name")
+	if parentName.Text != "2026" {
+		t.Fatalf("sidebar-parent-name = %q, want 2026", parentName.Text)
 	}
-	upX := app.Find("id:sidebar-parent").WindowFrame().Origin.X
-	if rowX := app.Find("id:sidebar-dir:Hokkaido").WindowFrame().Origin.X; rowX > upX {
-		t.Fatalf("sibling row x=%v is indented past the up button x=%v", rowX, upX)
+	nameX := parentName.WindowFrame().Origin.X
+	if iconX := app.Find("id:sidebar-dir:Hokkaido").Children[0].WindowFrame().Origin.X; iconX != nameX {
+		t.Fatalf("sibling folder icon x=%v, want it under the parent's name x=%v", iconX, nameX)
+	}
+	up := app.Find("id:sidebar-parent").WindowFrame()
+	if open := app.Find("id:sidebar-open").WindowFrame(); up.Origin.X != open.Origin.X {
+		t.Fatalf("up button x=%v, want it under the Open Folder button x=%v", up.Origin.X, open.Origin.X)
 	}
 	app.Press("id:sidebar-parent-name")
 	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {

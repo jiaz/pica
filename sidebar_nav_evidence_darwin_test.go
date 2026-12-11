@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,4 +73,77 @@ func TestSidebarNavigationEvidenceOnMac(t *testing.T) {
 	app.Hover("id:stage")
 	time.Sleep(400 * time.Millisecond)
 	save("sidebar-nav-up.png")
+}
+
+// manualPhotos holds the photos TestManualSidebarGridOnMac shows: people-free
+// pictures approved for the published manual, never committed.
+const manualPhotos = ".nsgo/manual-photos"
+
+// TestManualSidebarGridOnMac saves the manual's picture of the Folders
+// sidebar beside the grid (docs/manual/images/browsing-sidebar-grid.webp): the
+// photos in manualPhotos (or PICA_MANUAL_PHOTOS) in "Field Notes/Yellowstone",
+// among sibling folders, one of them pinned to Places, and a subfolder of its
+// own, the second photo highlighted. It runs when PICA_EVIDENCE_DIR is set
+// (./scripts/pr-evidence.sh capture --run) and the folder holds JPEGs.
+func TestManualSidebarGridOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("records a real window: -target macos")
+	}
+	out := os.Getenv("PICA_EVIDENCE_DIR")
+	// A -target macos test runs inside the app, not in the repository: find
+	// the photos beside pr-evidence.sh's .nsgo/evidence-stage, or at
+	// PICA_MANUAL_PHOTOS.
+	src := os.Getenv("PICA_MANUAL_PHOTOS")
+	if src == "" && out != "" {
+		src = filepath.Join(filepath.Dir(out), filepath.Base(manualPhotos))
+	}
+	entries, _ := os.ReadDir(src)
+	var photos []string
+	for _, e := range entries {
+		if n := strings.ToLower(e.Name()); !e.IsDir() && (strings.HasSuffix(n, ".jpg") || strings.HasSuffix(n, ".jpeg")) {
+			photos = append(photos, e.Name())
+		}
+	}
+	slices.Sort(photos)
+	if out == "" || len(photos) < 2 {
+		t.Skip("set PICA_EVIDENCE_DIR and put two or more JPEGs in " + manualPhotos + " (or PICA_MANUAL_PHOTOS)")
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(t.TempDir(), "Field Notes")
+	album := filepath.Join(root, "Yellowstone")
+	for _, d := range []string{"Canyons", "Grand Teton", "Sunflowers", filepath.Join("Yellowstone", "Favorites")} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range photos {
+		b, err := os.ReadFile(filepath.Join(src, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(album, p), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	launchPath = filepath.Join(album, photos[0])
+	t.Cleanup(func() { launchPath = "" })
+
+	app := nsgotest.Start(t, Root, nsgotest.Size(784, 523), nsgotest.Storage(map[string]string{
+		"sidebar.shown":         persistedJSON(t, true),
+		"sidebar.pinnedFolders": persistedJSON(t, []string{filepath.Join(root, "Sunflowers")}),
+	}))
+	shown(t, app, photos[0])
+	app.WaitFor("id:sidebar-child:Favorites", 5*time.Second)
+	app.WaitFor("id:sidebar-pinned:Sunflowers", 5*time.Second)
+	app.Key("g")
+	app.WaitFor("id:grid", 5*time.Second)
+	app.Key("right")
+	app.Hover("id:sidebar-navigation")
+	time.Sleep(3 * time.Second)
+	app.Settle()
+	if err := os.WriteFile(filepath.Join(out, "manual-sidebar-grid.png"), app.CapturePNG(), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
