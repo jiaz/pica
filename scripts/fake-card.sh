@@ -33,8 +33,11 @@ Commands:
                              -s SIZE    image size (default 40m)
                            A photo's day is its modification time (09:00 on,
                            a minute apart); the pictures carry no EXIF date.
-  attach IMAGE             Attach IMAGE under /Volumes without showing it in
-                           Finder (-nobrowse); prints its mount point
+  attach [-f] IMAGE        Attach IMAGE under /Volumes without showing it in
+                           Finder (-nobrowse), where Pica sees it as a card
+                           only in its tests; with -f, show it in Finder, so a
+                           running Pica lists it under Devices; prints its
+                           mount point
   detach TARGET            Eject a mount point or an attached IMAGE: tries
                            again while its volume is busy, then forces it;
                            fails if it is still attached, and does nothing
@@ -59,7 +62,7 @@ attach_at() {
   local image="$1"
   shift
   local out
-  out="$(hdiutil attach -nobrowse -noverify -noautoopen "$@" "$image" 2>/dev/null)" ||
+  out="$(hdiutil attach -noverify -noautoopen "$@" "$image" 2>/dev/null)" ||
     die "cannot attach $image"
   printf '%s\n' "$out" | awk -F'\t' 'NF >= 3 && $3 ~ /^\// { sub(/^[ \t]+/, "", $3); sub(/[ \t]+$/, "", $3); print $3; exit }'
 }
@@ -191,7 +194,7 @@ create() {
   local mnt work
   mnt="$(mktemp -d "${TMPDIR:-/tmp}/fake-card.XXXXXX")"
   work="$(mktemp -d "${TMPDIR:-/tmp}/fake-card-photos.XXXXXX")"
-  attach_at "$image" -mountpoint "$mnt" >/dev/null
+  attach_at "$image" -nobrowse -mountpoint "$mnt" >/dev/null
   trap '(detach "$mnt") 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true; rm -rf "$work"' EXIT
   local dir="$mnt/DCIM/100MSDCF"
   mkdir -p "$dir"
@@ -254,9 +257,15 @@ case "${1:-}" in
     create "$@"
     ;;
   attach)
-    [[ $# -eq 2 ]] || { usage >&2; exit 2; }
-    mnt="$(attach_at "$2")"
-    [[ -n "$mnt" ]] || die "$2 attached with no volume"
+    shift
+    browse=-nobrowse
+    if [[ "${1:-}" == -f ]]; then
+      browse=""
+      shift
+    fi
+    [[ $# -eq 1 ]] || { usage >&2; exit 2; }
+    mnt="$(attach_at "$1" ${browse:+"$browse"})"
+    [[ -n "$mnt" ]] || die "$1 attached with no volume"
     printf '%s\n' "$mnt"
     ;;
   detach)

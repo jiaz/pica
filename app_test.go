@@ -20,6 +20,8 @@ import (
 // Headless, the viewer sees no volumes unless a test hands it some
 // (useFakeVolumes), whatever this computer has mounted.
 func TestMain(m *testing.M) {
+	// The fake cards the -target macos tests attach are hidden from Finder.
+	cardwatch.HiddenCards = true
 	if nsgotest.Target() == "" {
 		watchVolumes = func(report func([]cardwatch.Volume)) (func(), error) {
 			report(nil)
