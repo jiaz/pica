@@ -320,7 +320,9 @@ holds clips (`4 photos, 8 videos`).
   beneath the header with a progressive soft blur edge (`EdgeEffectSoft`) paired with a
   scroll-triggered top fade so the first row stays sharp at rest while scrolled rows dissolve
   cleanly before the header's text; Windows and Linux soften the top scroll edge with a
-  scroll-triggered alpha fade (also used when **Places** overflows).
+  scroll-triggered alpha fade (also used when **Places** overflows). The sidebar's section
+  headings (Devices, Places, Navigation) and the folder name in Navigation's header share one
+  title-case style, as in Finder's sidebar.
 - Folders can be pinned to **Places** in several ways: clicking the hover pin button or right-click
   context menu (`Pin to Places` / `Remove from Places`) on any folder in **Navigation**, clicking
   the `+` (`Pin Folder…`) button in the **Places** header, dragging any folder row from

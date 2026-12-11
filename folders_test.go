@@ -88,8 +88,8 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	// The folder they are in names the Navigation header, with its up button
 	// beside Open Folder: its name opens nothing, and the folders below start
 	// where it does.
-	if app.Exists("text:NAVIGATION") {
-		t.Fatal("the header still says NAVIGATION with a folder open")
+	if app.Exists("text:Navigation") {
+		t.Fatal("the header still says Navigation with a folder open")
 	}
 	parentName := app.Find("id:sidebar-parent-name")
 	if parentName.Text != "2026" {
@@ -170,8 +170,8 @@ func TestNavigationHeaderNamesTheListedFolder(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Storage(map[string]string{
 		"sidebar.shown": persistedJSON(t, true),
 	}))
-	// With no folder open, the section is headed NAVIGATION and has no way up.
-	app.WaitFor("text:NAVIGATION", time.Second)
+	// With no folder open, the section is headed Navigation and has no way up.
+	app.WaitFor("text:Navigation", time.Second)
 	if app.Exists("id:sidebar-parent") || app.Exists("id:sidebar-parent-name") {
 		t.Fatal("an empty window shows a folder name or an up button in Navigation")
 	}
@@ -184,8 +184,8 @@ func TestNavigationHeaderNamesTheListedFolder(t *testing.T) {
 		t.Fatalf("header names %q, want 2026", got)
 	}
 	app.WaitFor("id:sidebar-parent", time.Second)
-	if app.Exists("text:NAVIGATION") {
-		t.Fatal("the header still says NAVIGATION with a photo open")
+	if app.Exists("text:Navigation") {
+		t.Fatal("the header still says Navigation with a photo open")
 	}
 }
 

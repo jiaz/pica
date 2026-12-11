@@ -736,9 +736,11 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	v.loadStandardPlaces(cx)
 
+	// Section headings (Places, Navigation, and the listed folder's name in
+	// its place) share one style: title case, as in Finder's sidebar.
 	sectionHeadingStyle := func() core.Style {
 		return core.Style{
-			FontSize:   11,
+			FontSize:   12,
 			FontWeight: core.FontWeightSemibold,
 			Color:      colors.Muted(),
 		}
@@ -1141,7 +1143,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	// The listed folder's name heads the list in place of the NAVIGATION
+	// The listed folder's name heads the list in place of the Navigation
 	// heading, which shows while no folder is open. The name opens nothing;
 	// it keeps a folder's context menu and drags into Places like the rows
 	// below it.
@@ -1151,13 +1153,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			ContentFunc:   func() string { return folderDisplayName(listedDir()) },
 			MaxLines:      1,
 			EllipsizeMode: core.EllipsizeTail,
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize:   12,
-					FontWeight: core.FontWeightSemibold,
-					Color:      colors.Muted(),
-				}
-			},
+			StyleFunc:     sectionHeadingStyle,
 		}
 		draggable := dragdrop.Source{
 			Threshold: 6,
