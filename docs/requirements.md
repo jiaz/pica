@@ -156,9 +156,14 @@ clip too.
 - Opening a photo makes its folder the set to move through, sorted by name as Finder sorts it
   (case-insensitive, numbers by value: `IMG_2` before `IMG_10`).
 - The window's title metadata tracks the file's name (or the browsed folder's name when it holds
-  no photos) for the Window menu and Mission Control; on macOS the system title bar is hidden so
-  content and the sidebar run edge-to-edge under the window controls, and the window opens at its
-  last size. On Windows, a dedicated full-width Windows 11 title bar (`40 pt`, hidden in full
+  no photos) for the Window menu and Mission Control, and the window opens at its last size. On
+  macOS the system title bar is hidden: the Folders sidebar runs full height under the window
+  controls, and a `52 pt` top bar spans the stage and the Inspector, holding the sidebar toggle, the
+  navigation pill and the Inspector toggle, with the stage starting under it. The bar is
+  translucent, a blur of what lies under it with the stage's color over it, so over the bare stage
+  it is the stage and a photo zoomed past the stage's top shows blurred beneath it; while the window
+  is in the back it is solid and a shade lighter, as AppKit's toolbars are. In full screen it floats
+  over the photo and fades with the HUD. On Windows, a dedicated full-width Windows 11 title bar (`40 pt`, hidden in full
   screen) sits above the sidebar, stage, and info panel with native full-height caption buttons
   (`46×40 pt`) flush at the top-right, a system menu button (`☰`, opening the same native dark
   application menu as Alt/F10), a Fluent sidebar toggle, inline view switcher and folder dropdown,
@@ -173,6 +178,11 @@ clip too.
   back out over a quarter of a second as they are toggled, the stage and the photo on it moving and
   resizing with them. Whatever else shows or hides them (the grid taking the stage, the last photo
   going) does so at once, as every toggle does with the system's Reduce Motion on.
+- On macOS the Folders sidebar and the Inspector are Liquid Glass (a blur where the system has no
+  Liquid Glass) over a slightly translucent layer of the stage's color, darkened in dark mode, so
+  they sit close to the stage, as Finder's and Preview's sidebars do, with a little of what is
+  behind the window showing through. While the window is in the back AppKit draws the glass flat
+  and the window controls gray, as it does for its own apps.
 
 ### Viewing
 
@@ -227,10 +237,9 @@ clip too.
 
 ### Right sidebar (Inspector)
 
-`I` (or Command+`I`, or the circular glass toggle button at the top-right—floating beside the stage
-when closed and anchored in the exact same spot inside the sidebar header when open) shows and hides
-a full-height, Lightroom-style extensible right sidebar (`280 pt`, using macOS sidebar vibrancy
-matching the left Folders sidebar). Its top header shows the current photo's filename, format, and
+`I` (or Command+`I`, or the circular glass toggle button at the right end of the top bar, which
+stays in place as the Inspector opens and closes) shows and hides a full-height, Lightroom-style
+extensible right sidebar (`280 pt`, Liquid Glass on macOS like the left Folders sidebar). Its top header shows the current photo's filename, format, and
 pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
 sections whose open/closed states persist between runs:
 
@@ -304,10 +313,11 @@ holds clips (`4 photos, 8 videos`).
 
 ### Folder browsing
 
-- `B` (or Command+`B`, or the circular glass sidebar toggle button—placed at the top-right of the
-  sidebar header beside the window controls when open, and floating beside the window controls when
-  closed, like macOS Photos) toggles a collapsible full-height left **Folders** sidebar (remembered
-  between runs, using macOS sidebar vibrancy) in both single-photo and grid modes. It places quick
+- `B` (or Command+`B`, or the circular glass sidebar toggle button—one button at the window
+  controls' height, at the sidebar's top-right while it is open, like macOS Photos, and beside the
+  window controls while it is closed, sliding between the two as the sidebar opens and closes)
+  toggles a collapsible full-height left **Folders** sidebar (remembered between runs, Liquid Glass
+  on macOS) in both single-photo and grid modes. It places quick
   **Places** (Pictures, Desktop, Downloads, plus user-pinned favorite folders persisted between
   runs) fixed at the top, followed by **Navigation**: a header naming the folder the list is in
   (the open folder's parent, or the open folder at the top of a volume; **Navigation** while no
@@ -552,11 +562,12 @@ holds clips (`4 photos, 8 videos`).
 So users never have to remember keyboard shortcuts, Pica splits view navigation and photo actions
 into two floating glass pills plus matching menus:
 
-- **Top-left sidebar toggle & navigation pill**: anchored along the unified top bar in the same
-  vertical alignment as the window controls. The circular glass Folders sidebar toggle (`B`) lives
-  at the top-right of the sidebar header while open, and floats right beside the window controls
-  while closed (staying visible in windowed mode, including on an empty window, and auto-hiding
-  with the HUD in full screen). Beside it, the floating navigation & view pill stays in the exact
+- **Top-left sidebar toggle & navigation pill**: anchored along the top bar in the same vertical
+  alignment as the window controls. The circular glass Folders sidebar toggle (`B`) is one button,
+  at the open sidebar's top-right and right beside the window controls while the sidebar is closed,
+  sliding between the two at the same height as the sidebar opens and closes (staying visible in
+  windowed mode, including on an empty window, and auto-hiding with the HUD in full screen while
+  the sidebar is closed). Beside it, the floating navigation & view pill stays in the exact
   same position across single-photo and grid modes, holding a segmented Single Photo / All Photos
   switcher (`G`) and a folder and position button (`Folder · 3 / 24` in photo view,
   `Folder · 24 photos` in grid view) that opens a Navigation & View menu (Parent Folder,
