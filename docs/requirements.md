@@ -312,7 +312,11 @@ holds clips (`4 photos, 8 videos`).
   runs) fixed at the top, followed by **Navigation** (with an Open Folder button), a pinned parent
   folder row, and an independently scrollable list of sibling folders nested under the parent in
   Finder's natural order, with the current folder highlighted and its immediate subfolders indented
-  beneath it.
+  beneath it. As the sibling list scrolls, macOS lets rows glide beneath the **Navigation** header
+  and pinned parent row with a progressive soft blur edge (`EdgeEffectSoft`) paired with a
+  scroll-triggered top fade so the first row stays sharp at rest while scrolled rows dissolve
+  cleanly before the heading; Windows and Linux soften the top scroll edge with a scroll-triggered
+  alpha fade (also used when **Places** overflows).
 - Folders can be pinned to **Places** in several ways: clicking the hover pin button or right-click
   context menu (`Pin to Places` / `Remove from Places`) on any folder in **Navigation**, clicking
   the `+` (`Pin Folder…`) button in the **Places** header, dragging any folder row from

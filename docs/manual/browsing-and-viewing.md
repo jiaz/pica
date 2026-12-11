@@ -38,7 +38,7 @@ The sidebar is split into up to three zones:
 2. **Places** (fixed at the top): Quick shortcuts to **Pictures**, **Desktop**, **Downloads**, plus any **pinned favorite folders** you add (persisted between sessions).
    - **Pin a folder**: Hover any folder in **Navigation** and click its pin icon, right-click a folder and choose **Pin to Places**, click the `+` button in the **Places** header, or drag a folder straight from **Navigation** or **Finder** into **Places**.
    - **Reorder or remove**: Drag pinned items within **Places** to reorder them; hover and click remove (or right-click → **Remove from Places**) to unpin.
-3. **Navigation** (independently scrollable): Shows the parent folder row, sibling folders in natural Finder order, the currently open folder highlighted, and its immediate subfolders indented beneath it. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
+3. **Navigation** (independently scrollable): Shows the parent folder row, sibling folders in natural Finder order, the currently open folder highlighted, and its immediate subfolders indented beneath it. The parent folder row stays put as you scroll: on macOS the folders slide under it with a soft blur, and on Windows and Linux they fade out at the top edge. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
 
 > **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top-left **Navigation menu**.
 
