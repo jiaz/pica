@@ -206,7 +206,9 @@ they keep compiling.
   highlighted profile, its frames developed straight from the held photo with no master read or
   written, the rows' thumbnails, and the one worker developing them); `profile_browser_view.go`:
   the browser in the sidebar (its header, rows and keys); `internal/rawpreview`: the
-  JPEG a camera embedded in a RAW file, turned upright;
+  JPEG a camera embedded in a RAW file, turned upright, found by `libpica_raw` and otherwise by
+  its own TIFF reader (`tiff.go`); `raw_preview_evidence_darwin_test.go` saves the stage showing
+  a RAW's preview, its development held, when `PICA_RAW_PREVIEW_PHOTOS` lists some;
   `internal/rawengine`: cross-platform `purego` bridge to `libpica_raw` (`native/pica-raw-ffi`),
   which also reads a photo's camera EXIF and a RAW's embedded previews without developing it
   (`file_facts.go`, `ReadExif` and `ReadEmbeddedPreview`); headless tests find the library through
