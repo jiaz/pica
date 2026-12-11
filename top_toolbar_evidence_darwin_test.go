@@ -2,14 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/ebitengine/purego/objc"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -87,7 +88,7 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 					app.Key("=") // past the stage's edges
 				}
 			}
-			activateTestApp()
+			activateTestApp(t)
 			app.Hover("id:stage")
 			time.Sleep(600 * time.Millisecond)
 			app.Settle()
@@ -126,8 +127,11 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 // activateTestApp brings the test process to the front, so its window looks
 // as an app's does in use: a test window becomes key without its app being
 // the active one, which leaves the window's surfaces in their inactive look.
-// NSRunningApplication is safe to use off the main thread.
-func activateTestApp() {
-	app := objc.ID(objc.GetClass("NSRunningApplication")).Send(objc.RegisterName("currentApplication"))
-	app.Send(objc.RegisterName("activateWithOptions:"), uint(1<<1)) // NSApplicationActivateIgnoringOtherApps
+// It asks System Events, as the test's terminal may (AppKit's own
+// activation is the active app's to grant).
+func activateTestApp(t *testing.T) {
+	script := fmt.Sprintf(`tell application "System Events" to set frontmost of (first process whose unix id is %d) to true`, os.Getpid())
+	if out, err := exec.Command("/usr/bin/osascript", "-e", script).CombinedOutput(); err != nil {
+		t.Logf("bringing the test to the front: %v: %s", err, out)
+	}
 }
