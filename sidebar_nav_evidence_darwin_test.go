@@ -157,3 +157,68 @@ func TestManualSidebarGridOnMac(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestNavigationWhileReadingEvidenceOnMac saves the folder sidebar in a real
+// window as it goes from a folder of no photos, "2026" among its fellow years
+// in "Photos", into one of its dated subfolders: before, while the subfolder's
+// read is held (the frames a slow read shows), and once it is read. It skips
+// unless PICA_EVIDENCE_DIR names where to save them
+// (./scripts/pr-evidence.sh capture --run).
+func TestNavigationWhileReadingEvidenceOnMac(t *testing.T) {
+	out := os.Getenv("PICA_EVIDENCE_DIR")
+	if nsgotest.Target() != "macos" || out == "" {
+		t.Skip("saves sidebar evidence in a real window: PICA_EVIDENCE_DIR with -target macos")
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	photos := filepath.Join(t.TempDir(), "Lightroom", "Photos")
+	for _, y := range []string{"2021", "2022", "2023", "2024", "2025"} {
+		if err := os.MkdirAll(filepath.Join(photos, y), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	year := filepath.Join(photos, "2026")
+	for _, d := range []string{"2026-09-27", "2026-10-04", "2026-10-13", "2026-11-02"} {
+		if err := os.MkdirAll(filepath.Join(year, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := filepath.Join(year, "2026-10-13")
+	img := image.NewRGBA(image.Rect(0, 0, 800, 540))
+	for y := range 540 {
+		for x := range 800 {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(42 + 40*x/800), G: uint8(78 + 70*(540-y)/540), B: uint8(44 + 35*y/540), A: 255})
+		}
+	}
+	writePNG(t, filepath.Join(day, "photo.png"), img)
+
+	hold := holdFolderReads(t)
+	launchPath = year
+	t.Cleanup(func() { launchPath = "" })
+	app := nsgotest.Start(t, Root, nsgotest.Size(920, 620), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	app.WaitFor("id:sidebar-child:2026-10-13", 5*time.Second)
+	save := func(name string) {
+		t.Helper()
+		app.Hover("id:stage")
+		app.Settle()
+		if err := os.WriteFile(filepath.Join(out, name), app.CapturePNG(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("nav-reading-1-before.png")
+
+	release := hold(day)
+	app.Press("id:sidebar-child:2026-10-13")
+	save("nav-reading-2-while-read.png")
+	release()
+	app.WaitUntil(5*time.Second, func() bool {
+		vs := app.Query("id:photo:photo.png")
+		return len(vs) > 0 && vs[0].Style.Opacity == 1
+	})
+	app.WaitFor("id:sidebar-dir:2026-10-13", 2*time.Second)
+	time.Sleep(400 * time.Millisecond)
+	save("nav-reading-3-after.png")
+}

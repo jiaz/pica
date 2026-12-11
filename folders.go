@@ -603,6 +603,56 @@ func hasFolderEntry(entries []folder.Entry, cleanPath string) bool {
 	return false
 }
 
+// knownSiblings returns the folders beside clean, whose parent is parent,
+// when nb, the neighbors read for another folder, lists them already: the
+// same siblings for a sibling of nb's folder, and its subfolders for one of
+// them.
+func knownSiblings(nb folder.Neighbors, clean, parent string) ([]folder.Entry, bool) {
+	switch {
+	case nb.Dir == "":
+		return nil, false
+	case nb.Parent == parent && hasFolderEntry(nb.Siblings, clean):
+		return nb.Siblings, true
+	case nb.Dir == parent && hasFolderEntry(nb.Children, clean):
+		return nb.Children, true
+	}
+	return nil, false
+}
+
+// listedNeighbors is what Navigation lists for the open folder dir: nb when
+// nb was read for dir. While dir's own are read, it is what nb, read for the
+// folder open before, already says: dir's siblings when nb lists them, or dir
+// alone, and nb's siblings as dir's subfolders when dir is nb's parent. So the
+// list never shows the folder open before under the header naming dir's parent.
+func listedNeighbors(dir string, nb folder.Neighbors) folder.Neighbors {
+	if dir == "" {
+		return folder.Neighbors{}
+	}
+	clean := filepath.Clean(dir)
+	if nb.Dir == clean {
+		return nb
+	}
+	parent, hasParent := folder.Parent(clean)
+	out := folder.Neighbors{Dir: clean, Parent: parent}
+	if hasParent {
+		if sibs, ok := knownSiblings(nb, clean, parent); ok {
+			out.Siblings = sibs
+		} else {
+			out.Siblings = []folder.Entry{{Name: filepath.Base(clean), Path: clean}}
+		}
+	}
+	if nb.Dir != "" && nb.Parent == clean {
+		out.Children = nb.Siblings
+	}
+	return out
+}
+
+// sameNeighbors reports whether a and b list the same folders.
+func sameNeighbors(a, b folder.Neighbors) bool {
+	return a.Dir == b.Dir && a.Parent == b.Parent &&
+		slices.Equal(a.Siblings, b.Siblings) && slices.Equal(a.Children, b.Children)
+}
+
 // invalidateNeighbors marks cached sidebar/navigation folder listings stale
 // and, while browsing UI is open, refreshes them off the engine without
 // clearing the currently shown rows first.
@@ -656,15 +706,14 @@ func (v *viewer) syncNeighbors() {
 	haveChildren := !stale && v.openedDir == clean
 	children := v.openedSubdirs
 	parent, hasParent := folder.Parent(clean)
-	// Navigating between siblings under the same parent can reuse the already
-	// listed sibling slice alongside the opened folder's subdirectories with
-	// zero extra ReadDir round-trips, provided the target is already present in
-	// the cached sibling list and neighbors haven't been invalidated.
-	if haveChildren && (!hasParent || (prev.Parent == parent && hasFolderEntry(prev.Siblings, clean))) {
+	// Moving to a sibling, or into a subfolder, of the folder whose neighbors
+	// are cached reuses the siblings they list alongside the opened folder's
+	// subdirectories, with no extra ReadDir, unless they were invalidated.
+	sibs, known := knownSiblings(prev, clean, parent)
+	if haveChildren && (!hasParent || known) {
 		v.neighborsLoading = ""
-		var sibs []folder.Entry
-		if hasParent {
-			sibs = prev.Siblings
+		if !hasParent {
+			sibs = nil
 		}
 		v.neighbors.Set(folder.Neighbors{
 			Dir:      clean,
@@ -1213,14 +1262,19 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
+	// The list follows the open folder at once, as its header does, from what
+	// is known of its neighbors until they are read (listedNeighbors).
+	listed := core.NewMemoFunc(cx, func() folder.Neighbors {
+		return listedNeighbors(v.dir.Get(), v.neighbors.Get())
+	}, sameNeighbors)
 	folderTree := core.Show{
 		When: func() bool { return v.dir.Get() != "" },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
-				When: func() bool { return len(v.neighbors.Get().Siblings) > 0 },
+				When: func() bool { return len(listed.Get().Siblings) > 0 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Each(
-						func() []folder.Entry { return v.neighbors.Get().Siblings },
+						func() []folder.Entry { return listed.Get().Siblings },
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, item func() folder.Entry, _ func() int) core.Node {
 							entry := item()
@@ -1233,10 +1287,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									v.sidebarNavRow(cx, "sidebar-dir:"+entry.Name, "sidebar-pin:"+entry.Name, entry.Name, entry.Path, 0, isCurrent),
 									core.Show{
-										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
+										When: func() bool { return isCurrent() && len(listed.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
 											return core.Each(
-												func() []folder.Entry { return v.neighbors.Get().Children },
+												func() []folder.Entry { return listed.Get().Children },
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
@@ -1253,7 +1307,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				Else: func(cx *core.Scope) core.Node {
 					// At filesystem root (no siblings): show immediate subfolders directly.
 					return core.Each(
-						func() []folder.Entry { return v.neighbors.Get().Children },
+						func() []folder.Entry { return listed.Get().Children },
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()

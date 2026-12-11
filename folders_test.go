@@ -7,11 +7,14 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/jiaz/pica/internal/folder"
 )
 
 // writeTestPhoto writes a single PNG into dir with the given filename and registers
@@ -187,6 +190,132 @@ func TestNavigationHeaderNamesTheListedFolder(t *testing.T) {
 	if app.Exists("text:Navigation") {
 		t.Fatal("the header still says Navigation with a photo open")
 	}
+}
+
+// holdFolderReads lets the test hold the read of a folder the viewer opens,
+// to see the window while the read waits: hold(dir) holds reads of dir until
+// the release it returns is called.
+func holdFolderReads(t *testing.T) (hold func(dir string) (release func())) {
+	t.Helper()
+	var mu sync.Mutex
+	gates := map[string]chan struct{}{}
+	prev := readFolder
+	readFolder = func(dir string) (folder.Folder, error) {
+		mu.Lock()
+		gate := gates[filepath.Clean(dir)]
+		mu.Unlock()
+		if gate != nil {
+			<-gate
+		}
+		return prev(dir)
+	}
+	t.Cleanup(func() { readFolder = prev })
+	return func(dir string) func() {
+		clean := filepath.Clean(dir)
+		gate := make(chan struct{})
+		mu.Lock()
+		gates[clean] = gate
+		mu.Unlock()
+		var once sync.Once
+		release := func() {
+			once.Do(func() {
+				mu.Lock()
+				delete(gates, clean)
+				mu.Unlock()
+				close(gate)
+			})
+		}
+		t.Cleanup(release)
+		return release
+	}
+}
+
+// navRows fails the test unless the Navigation list shows every row in want
+// and none in gone.
+func navRows(t *testing.T, app *nsgotest.App, when string, want, gone []string) {
+	t.Helper()
+	for _, id := range want {
+		if !app.Exists("id:" + id) {
+			t.Errorf("%s: the list has no %s", when, id)
+		}
+	}
+	for _, id := range gone {
+		if app.Exists("id:" + id) {
+			t.Errorf("%s: the list still shows %s", when, id)
+		}
+	}
+}
+
+// While a folder opened from the sidebar is read, the Navigation list shows
+// the folders around it as far as they are known, never the rows of the
+// folder open before it under the header naming the new one's parent.
+func TestNavigationListFollowsTheOpenedFolderAtOnce(t *testing.T) {
+	hold := holdFolderReads(t)
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	_, _, kyoto, day1, osaka := albumTree(t, app)
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+	app.WaitFor("id:sidebar-child:Day1", time.Second)
+	app.Hover("id:sidebar-child:Day1")
+	app.Press("id:sidebar-pin-child:Day1")
+	app.WaitFor("id:sidebar-pinned:Day1", time.Second)
+
+	// Up to 2026, which holds no photos, with its trips beneath it.
+	app.Press("id:sidebar-parent")
+	app.WaitFor("text:There are no photos in “2026”.", time.Second)
+	app.WaitFor("id:sidebar-child:Kyoto", time.Second)
+
+	// Into one of them: its fellow trips are 2026's subfolders, known already.
+	release := hold(kyoto)
+	app.Press("id:sidebar-child:Kyoto")
+	if got := app.Find("id:sidebar-parent-name").Text; got != "2026" {
+		t.Fatalf("header names %q while Kyoto is read, want 2026", got)
+	}
+	navRows(t, app, "into Kyoto",
+		[]string{"sidebar-dir:Hokkaido", "sidebar-dir:Kyoto", "sidebar-dir:Osaka"},
+		[]string{"sidebar-dir:2026", "sidebar-child:Hokkaido", "sidebar-child:Kyoto", "sidebar-child:Osaka"})
+	release()
+	shown(t, app, "k1.png")
+	app.WaitFor("id:sidebar-child:Day1", time.Second)
+
+	// Across to a sibling: Kyoto's subfolder doesn't show beneath Osaka.
+	release = hold(osaka)
+	app.Press("id:sidebar-dir:Osaka")
+	navRows(t, app, "across to Osaka",
+		[]string{"sidebar-dir:Hokkaido", "sidebar-dir:Kyoto", "sidebar-dir:Osaka"},
+		[]string{"sidebar-child:Day1"})
+	release()
+	shown(t, app, "o1.png")
+
+	// To a pinned folder elsewhere: it shows alone until its neighbors are read.
+	release = hold(day1)
+	app.Press("id:sidebar-pinned:Day1")
+	if got := app.Find("id:sidebar-parent-name").Text; got != "Kyoto" {
+		t.Fatalf("header names %q while Day1 is read, want Kyoto", got)
+	}
+	navRows(t, app, "to the pinned Day1",
+		[]string{"sidebar-dir:Day1"},
+		[]string{"sidebar-dir:Hokkaido", "sidebar-dir:Kyoto", "sidebar-dir:Osaka"})
+	release()
+	shown(t, app, "d1.png")
+	app.WaitFor("id:sidebar-dir:Day1", time.Second)
+
+	// Up: Day1, the list it was in, goes beneath Kyoto.
+	release = hold(kyoto)
+	app.Press("id:sidebar-parent")
+	if got := app.Find("id:sidebar-parent-name").Text; got != "2026" {
+		t.Fatalf("header names %q while Kyoto is read, want 2026", got)
+	}
+	navRows(t, app, "up to Kyoto",
+		[]string{"sidebar-dir:Kyoto", "sidebar-child:Day1"},
+		[]string{"sidebar-dir:Day1"})
+	release()
+	shown(t, app, "k1.png")
+	app.WaitFor("id:sidebar-dir:Hokkaido", time.Second)
+	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
+	app.WaitFor("id:sidebar-child:Day1", time.Second)
 }
 
 func TestSidebarRefreshesOnNewExternalFolders(t *testing.T) {
