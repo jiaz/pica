@@ -800,6 +800,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1035,7 +1044,9 @@ dependencies = [
  "libc",
  "rawmakase-core",
  "rawmakase-decode",
+ "rawmakase-interop",
  "rawmakase-model",
+ "rawmakase-raw",
 ]
 
 [[package]]
@@ -1183,12 +1194,12 @@ dependencies = [
 [[package]]
 name = "rawmakase-cancel"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 
 [[package]]
 name = "rawmakase-core"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "anyhow",
  "rawmakase-cancel",
@@ -1203,7 +1214,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-decode"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1238,7 +1249,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-engine"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1254,7 +1265,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-interop"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "anyhow",
  "brotli-decompressor 6.4.1",
@@ -1268,7 +1279,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-model"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "anyhow",
  "flate2",
@@ -1290,9 +1301,10 @@ dependencies = [
 [[package]]
 name = "rawmakase-raw"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 dependencies = [
  "jxl-oxide",
+ "memmap2",
  "miniz_oxide 0.9.1",
  "rawmakase-cancel",
  "rawmakase-tiff",
@@ -1304,7 +1316,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-tiff"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=791557f220d32f90460f130960c3aa544b576202#791557f220d32f90460f130960c3aa544b576202"
+source = "git+https://github.com/jiaz/rawmakase?rev=dee8dbdaaf796f070c743fc30a2968744f95095d#dee8dbdaaf796f070c743fc30a2968744f95095d"
 
 [[package]]
 name = "rayon"

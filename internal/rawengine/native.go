@@ -29,7 +29,7 @@ var rendererIdle = time.Second
 
 const (
 	minABIVersion = 2
-	maxABIVersion = 4
+	maxABIVersion = 5
 	engineBuildID = "pica-raw-ffi-4"
 )
 
@@ -73,6 +73,10 @@ type ffiFuncs struct {
 	photoLensSource        func(photo uintptr) uint8
 	hasLensAPI             bool
 	hasLensAlignAPI        bool
+	photoExif              func(path string, out *cExif) int32
+	embeddedPreview        func(path string, minSide uint32, out *cPreview) int32
+	previewFree            func(p *cPreview)
+	hasFileFactsAPI        bool
 	photoFree              func(photo uintptr)
 	decode                 func(photo uintptr, full uint8, cancel uintptr) uintptr
 	imageFree              func(img uintptr)
@@ -129,6 +133,10 @@ func findLibrary() string {
 	return ""
 }
 
+// FindLibrary returns where libpica_raw would be loaded from, as the engine
+// finds it, without loading it; "" when it finds none.
+func FindLibrary() string { return findLibrary() }
+
 func loadNativeLib() (*ffiFuncs, error) {
 	libOnce.Do(func() {
 		p := findLibrary()
@@ -170,6 +178,12 @@ func loadNativeLib() (*ffiFuncs, error) {
 		if abi >= 4 {
 			purego.RegisterLibFunc(&f.photoSetLensAlignment, h, "pica_raw_photo_set_lens_alignment")
 			f.hasLensAlignAPI = true
+		}
+		if abi >= 5 {
+			purego.RegisterLibFunc(&f.photoExif, h, "pica_raw_photo_exif")
+			purego.RegisterLibFunc(&f.embeddedPreview, h, "pica_raw_embedded_preview")
+			purego.RegisterLibFunc(&f.previewFree, h, "pica_raw_preview_free")
+			f.hasFileFactsAPI = true
 		}
 		purego.RegisterLibFunc(&f.photoFree, h, "pica_raw_photo_free")
 		purego.RegisterLibFunc(&f.decode, h, "pica_raw_decode")

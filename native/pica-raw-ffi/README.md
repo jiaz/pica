@@ -2,6 +2,8 @@
 
 Thin C-ABI shared library wrapping [`rawmakase-core`](https://github.com/pch/rawmakase) for Pica's progressive GPU-accelerated RAW rendering via `purego` and NSGo's [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) (no cgo).
 
+It also reads what a photo's file says without developing it ([`src/file_facts.rs`](src/file_facts.rs)): a photo's camera EXIF (`pica_raw_photo_exif`, any format RAWmakase reads EXIF from, with a RAW header's lens and ISO where the EXIF lacks them) and a RAW's embedded previews (`pica_raw_embedded_preview`, read in pieces without the sensor data). Both read only the parts of the file they need.
+
 ## Default consumption (no Rust required)
 
 Ordinary Pica builds do **not** require Rust. [`internal/rawengine/nsgo-natives.yaml`](../../internal/rawengine/nsgo-natives.yaml) pins prebuilt `libpica_raw` binaries from GitHub Releases (`raw-ffi-*`) for `macos_arm64`, `windows_x64`, and `linux_x64`. On every `go tool nsgo dev`, `go tool nsgo build`, and `go tool nsgo test -target ...`, NSGo automatically:
@@ -49,11 +51,18 @@ codesign --force --sign - target/release/libpica_raw.dylib
 2. Bundled path (`Contents/Frameworks/libpica_raw.dylib` on macOS; beside the executable on Windows/Linux).
 3. Local Cargo release output (`native/pica-raw-ffi/target/release/<lib>`).
 
+Headless tests (`go tool nsgo test`) have no bundle. A package whose tests read photos through the library starts them with [`rawenginetest.Main`](../../internal/rawengine/rawenginetest/rawenginetest.go): unless `PICA_RAW_LIB` is set, it takes the `macos_arm64` library `nsgo-natives.yaml` names, as the app bundles it, rather than a Cargo build, which may be stale. That is a file CI staged beside the manifest, or the release download, fetched once into the user-cache directory (`pica/raw-ffi`) and checked against its SHA-256. Tests that need the library (`rawenginetest.Require`) skip without it, and fail on CI.
+
 To run Pica or the native smoke test against your local build:
 
 ```sh
 # Run Pica in dev mode with your locally compiled library
 PICA_RAW_LIB="$PWD/native/pica-raw-ffi/target/release/libpica_raw.dylib" go tool nsgo dev .
+
+# Read the EXIF and embedded previews of a folder of real RAW files
+PICA_RAW_LIB="$PWD/native/pica-raw-ffi/target/release/libpica_raw.dylib" \
+  PICA_RAW_TEST_DIR=/path/to/raws \
+  go tool nsgo test ./internal/rawengine -run TestFactsOfRealRAWs -- -v
 
 # Smoke-test rendering a real RAW file
 PICA_RAW_LIB="$PWD/native/pica-raw-ffi/target/release/libpica_raw.dylib" \
