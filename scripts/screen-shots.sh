@@ -6,18 +6,20 @@
 # shot.json ({"window_id", "name"}) into PICA_SCREEN_CAPTURE and waits for
 # <name>.png beside it (TestTopToolbarEvidenceOnMac); the shots land in
 # OUT_DIR. With --ref it runs that git ref instead, in a temporary worktree
-# with this checkout's copy of the test file, for the "before" of a pair.
+# with this checkout's copies of the --test-file files, for the "before" of a
+# pair.
 # The process running this script needs Screen Recording permission.
 #
-# Usage: ./scripts/screen-shots.sh [--ref REF] [--test-file FILE] --run REGEX OUT_DIR
+# Usage: ./scripts/screen-shots.sh [--ref REF] [--test-file FILE]... --run REGEX OUT_DIR
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ref="" test_file="" run=""
+ref="" run=""
+test_files=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ref) ref="$2"; shift 2 ;;
-    --test-file) test_file="$2"; shift 2 ;;
+    --test-file) test_files+=("$2"); shift 2 ;;
     --run) run="$2"; shift 2 ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) break ;;
@@ -37,7 +39,7 @@ trap cleanup EXIT
 if [[ -n "$ref" ]]; then
   work="$(mktemp -d "${TMPDIR:-/tmp}/pica-shots-wt.XXXXXX")"
   git -C "$ROOT" worktree add --detach "$work" "$ref" >/dev/null
-  if [[ -n "$test_file" ]]; then cp "$ROOT/$test_file" "$work/"; fi
+  for f in "${test_files[@]+"${test_files[@]}"}"; do cp "$ROOT/$f" "$work/"; done
 fi
 
 # Answers each shot.json the test writes with a capture of that window.

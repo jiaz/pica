@@ -2,12 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"image"
 	"image/color"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +32,6 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	screen := os.Getenv("PICA_SCREEN_CAPTURE")
 	dir := filepath.Join(t.TempDir(), "Pacific Northwest")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -88,50 +86,63 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 					app.Key("=") // past the stage's edges
 				}
 			}
-			activateTestApp(t)
-			app.Hover("id:stage")
-			time.Sleep(600 * time.Millisecond)
-			app.Settle()
-			if screen == "" {
-				if err := os.WriteFile(filepath.Join(out, s.name+".png"), app.CapturePNG(), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			id := onEngine(vRef, func() uintptr {
-				h, _ := desktop.NativeWindow(vRef.cx)
-				return h.Handle
-			})
-			req, _ := json.Marshal(map[string]any{"window_id": id, "name": s.name})
-			if err := os.WriteFile(filepath.Join(screen, "shot.json"), req, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			shot := filepath.Join(screen, s.name+".png")
-			if !waitCond(t, 30*time.Second, "the screen capture of "+s.name, func() bool {
-				_, err := os.Stat(shot)
-				return err == nil
-			}) {
-				t.Fatalf("no %s from the screen capture", shot)
-			}
-			b, err := os.ReadFile(shot)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(out, s.name+".png"), b, 0o644); err != nil {
-				t.Fatal(err)
-			}
+			saveWindowShot(t, app, vRef, filepath.Join(out, s.name+".png"), func() { app.Hover("id:stage") })
 		})
 	}
 }
 
-// activateTestApp brings the test process to the front, so its window looks
-// as an app's does in use: a test window becomes key without its app being
-// the active one, which leaves the window's surfaces in their inactive look.
-// It asks System Events, as the test's terminal may (AppKit's own
-// activation is the active app's to grant).
-func activateTestApp(t *testing.T) {
-	script := fmt.Sprintf(`tell application "System Events" to set frontmost of (first process whose unix id is %d) to true`, os.Getpid())
-	if out, err := exec.Command("/usr/bin/osascript", "-e", script).CombinedOutput(); err != nil {
-		t.Logf("bringing the test to the front: %v: %s", err, out)
+// saveWindowShot saves v's window to path with the app in front, after
+// wake (what brings the window's controls up, or nil), 600 ms and a settle:
+// taken off the screen when PICA_SCREEN_CAPTURE names a folder
+// (./scripts/screen-shots.sh), so the sidebar material shows what is behind
+// the window, and otherwise the app's own capture of the window. A shot the
+// app left the front during (another app taking it, on a Mac in use) is
+// taken again.
+func saveWindowShot(t *testing.T, app *nsgotest.App, v *viewer, path string, wake func()) {
+	t.Helper()
+	screen := os.Getenv("PICA_SCREEN_CAPTURE")
+	name := strings.TrimSuffix(filepath.Base(path), ".png")
+	capture := func() []byte {
+		if screen == "" {
+			return app.CapturePNG()
+		}
+		id := onEngine(v, func() uintptr {
+			h, _ := desktop.NativeWindow(v.cx)
+			return h.Handle
+		})
+		req, _ := json.Marshal(map[string]any{"window_id": id, "name": name})
+		if err := os.WriteFile(filepath.Join(screen, "shot.json"), req, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		shot := filepath.Join(screen, name+".png")
+		if !waitCond(t, 30*time.Second, "the screen capture of "+name, func() bool {
+			_, err := os.Stat(shot)
+			return err == nil
+		}) {
+			t.Fatalf("no %s from the screen capture", shot)
+		}
+		b, err := os.ReadFile(shot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(shot)
+		return b
 	}
+	for range 5 {
+		activateTestApp(t, v)
+		if wake != nil {
+			wake()
+		}
+		time.Sleep(600 * time.Millisecond)
+		app.Settle()
+		b := capture()
+		if testAppActive(v) {
+			if err := os.WriteFile(path, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		t.Logf("taking %s again: the app left the front", name)
+	}
+	t.Fatalf("no shot of %s with the app in front", name)
 }
