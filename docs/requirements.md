@@ -40,10 +40,11 @@ color management for free.
 - Camera RAW files use a three-stage progressive pipeline so opening and stepping remain instant
   while delivering full Lightroom-style RAW rendering:
   1. **Instant preview (0–15 ms)**: show the camera's embedded JPEG preview (`internal/rawpreview`)
-     at once so cold launches and rapid arrow-key stepping never wait for demosaicing. A RAF, CR3
-     or DNG preview under 2560 px on its long side (Fujifilm X-T2's 1920 px, Canon's 1620 px)
-     shows while the engine develops its RAW, at the developed photo's fitted size, when it is
-     1280 px or more; otherwise, and without the engine, ImageIO reads the file itself.
+     at once so cold launches and rapid arrow-key stepping never wait for demosaicing. A CR3
+     shows the full-size JPEG the camera stores in it. A RAF or DNG preview under 2560 px on its
+     long side (Fujifilm X-T2's 1920 px) shows while the engine develops its RAW, at the developed
+     photo's fitted size, when it is 1280 px or more; otherwise, and without the engine, ImageIO
+     reads the file itself.
   2. **Developed masters, camera profile switching & directional prefetch**: on deliberate opens
      or settled steps (deferring briefly only during rapid stepping, and never during scrubbing),
      `internal/rawengine` (wrapping `rawmakase-core` via a prebuilt `libpica_raw` shared library
@@ -121,7 +122,8 @@ color management for free.
      triggers a full-resolution demosaic, and sharpens in place, releasing oversized zoomed frames
      on navigation and retaining at most one active decoded RAW.
   The prebuilt `libpica_raw` library is part of Pica on every target: it also reads every photo's
-  EXIF (the info panel, the importer's dates).
+  EXIF (the info panel, the importer's dates) and finds the JPEGs a camera embeds in its RAWs,
+  with Pica's own TIFF reader looking in the TIFF-based RAWs it doesn't (Sony's SRF).
 - Photos turn upright as their EXIF orientation says.
 - An embedded color profile (Display P3 from an iPhone, Adobe RGB) is honored, so colors match
   Preview's.

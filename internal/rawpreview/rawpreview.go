@@ -1,6 +1,11 @@
 // Package rawpreview finds the JPEG a camera embeds in its RAW files, which
 // Pica shows in place of decoding the RAW: it is ready at once, and macOS's
 // ImageIO misreads the TIFF-based RAW formats when handed their bytes.
+// libpica_raw finds it, reading the file's previews in pieces and its sensor
+// data not at all (rawengine.ReadEmbeddedPreview); where it finds none it
+// reads (the TIFF-based formats RAWmakase doesn't read in pieces), the
+// package reads the file's TIFF directories itself (tiff.go), or a RAF's
+// header.
 package rawpreview
 
 import (
@@ -15,8 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/evanoberholster/imagemeta"
-	"github.com/evanoberholster/imagemeta/meta/exif"
+	"github.com/jiaz/pica/internal/rawengine"
 )
 
 // MinSide is the long side, in pixels, a preview needs to stand in for a
@@ -223,7 +227,7 @@ func (r *prefixReader) readSlice(off, n int64) ([]byte, error) {
 }
 
 // candidate locates an embedded JPEG in the RAW file. data is populated only
-// when the format already extracted it (CR3) or after the winner is chosen.
+// when libpica_raw already read it or after the winner is chosen.
 type candidate struct {
 	offset int64
 	length int64
@@ -241,37 +245,74 @@ func extract(path string, minSide int, anySize bool) ([]byte, bool, error) {
 	if !tiffBased[e] && !others[e] {
 		return nil, false, ErrNone
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, false, err
-	}
-	defer f.Close()
-
-	rs, err := newPrefixReader(f, headReadBytes)
-	if err != nil {
-		return nil, false, err
-	}
-
-	var list []candidate
-	var ori uint16
-	switch e {
-	case "cr3":
-		if data, err := imagemeta.PreviewCR3(rs); err == nil {
-			if cfg, err := jpeg.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.ColorModel != color.GrayModel {
-				list = append(list, candidate{side: max(cfg.Width, cfg.Height), data: data})
-			}
+	chosen, largest, ori, ok := engineCandidate(path, minSide)
+	var rs *prefixReader
+	if !ok {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, false, err
 		}
-		ori = readOrientation(rs)
-	case "raf":
+		defer f.Close()
+		if rs, err = newPrefixReader(f, headReadBytes); err != nil {
+			return nil, false, err
+		}
+		if chosen, largest, ori, ok = ownCandidate(rs, e, minSide); !ok {
+			return nil, false, ErrNone
+		}
+	}
+	fullEligible := largest && (tiffBased[e] || chosen.side >= MinSide)
+	if minSide == 0 && !fullEligible && (!anySize || chosen.side < EngineMinSide) {
+		return nil, false, ErrNone
+	}
+
+	data := chosen.data
+	if data == nil {
+		var err error
+		data, err = rs.readSlice(chosen.offset, chosen.length)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(data) < 3 || data[0] != 0xff || data[1] != 0xd8 {
+			return nil, false, ErrNone
+		}
+	}
+	if ori > 1 && ori <= 8 {
+		data = WithOrientation(data, ori)
+	}
+	return data, fullEligible, nil
+}
+
+// engineCandidate is the preview libpica_raw reads from the RAW at path: its
+// largest when minSide is 0, else the smallest whose long side is minSide or
+// more (its largest when none is), with whether it is the largest and the
+// RAW's orientation. ok is false when it reads none in color, or the library
+// isn't there.
+func engineCandidate(path string, minSide int) (c candidate, largest bool, ori uint16, ok bool) {
+	p, err := rawengine.ReadEmbeddedPreview(path, minSide)
+	if err != nil || len(p.Data) < 3 || p.Data[0] != 0xff || p.Data[1] != 0xd8 {
+		return candidate{}, false, 0, false
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(p.Data))
+	if err != nil || cfg.ColorModel == color.GrayModel {
+		return candidate{}, false, 0, false
+	}
+	return candidate{side: max(cfg.Width, cfg.Height), data: p.Data}, p.Largest, p.Orientation, true
+}
+
+// ownCandidate is the preview the package finds itself in a TIFF-based RAW
+// or a RAF, chosen as engineCandidate's is.
+func ownCandidate(rs *prefixReader, e string, minSide int) (c candidate, largest bool, ori uint16, ok bool) {
+	var list []candidate
+	if e == "raf" {
 		if c, ok := rafCandidate(rs); ok {
 			list = append(list, c)
+			ori = rafOrientation(rs, c)
 		}
-		ori = readOrientation(rs)
-	default:
+	} else {
 		list, ori = tiffCandidates(rs)
 	}
 	if len(list) == 0 {
-		return nil, false, ErrNone
+		return candidate{}, false, 0, false
 	}
 
 	// Track the largest candidate to know whether a thumbnail pick is also
@@ -296,26 +337,7 @@ func extract(path string, minSide int, anySize bool) ([]byte, bool, error) {
 			}
 		}
 	}
-	chosen := list[pickIdx]
-	fullEligible := pickIdx == largestIdx && (tiffBased[e] || chosen.side >= MinSide)
-	if minSide == 0 && !fullEligible && (!anySize || chosen.side < EngineMinSide) {
-		return nil, false, ErrNone
-	}
-
-	data := chosen.data
-	if data == nil {
-		data, err = rs.readSlice(chosen.offset, chosen.length)
-		if err != nil {
-			return nil, false, err
-		}
-		if len(data) < 3 || data[0] != 0xff || data[1] != 0xd8 {
-			return nil, false, ErrNone
-		}
-	}
-	if ori > 1 && ori <= 8 {
-		data = WithOrientation(data, ori)
-	}
-	return data, fullEligible, nil
+	return list[pickIdx], pickIdx == largestIdx, ori, true
 }
 
 // decodeJPEGConfigAt inspects the JPEG header starting at off (bounded by
@@ -344,65 +366,44 @@ func decodeJPEGConfigAt(rs *prefixReader, off, length int64) (image.Config, erro
 	return image.Config{}, ErrNone
 }
 
-// tiffCandidates parses a TIFF-based RAW's IFDs once (getting Orientation at
-// the same time) and inspects each candidate JPEG's header without reading
-// full preview payloads until a single winner is chosen.
+// tiffCandidates reads a TIFF-based RAW's directories (getting its
+// orientation at the same time) and inspects each JPEG they point at by its
+// header, reading no preview's data until one is chosen.
 func tiffCandidates(rs *prefixReader) ([]candidate, uint16) {
-	if _, err := rs.Seek(0, io.SeekStart); err != nil {
+	t, ok := openTIFF(rs, 0)
+	if !ok {
 		return nil, 0
 	}
-	ex, err := imagemeta.DecodeTiff(rs)
-	if err != nil {
-		return nil, 0
-	}
-	ori := uint16(ex.IFD0.Orientation)
-
-	type span struct{ off, length uint32 }
+	spans, ori := t.images()
 	seen := map[span]bool{}
 	var out []candidate
-	add := func(off, length uint32) {
-		if off == 0 || length == 0 || int64(length) > maxPreview {
-			return
-		}
-		sp := span{off, length}
-		if seen[sp] {
-			return
+	for _, sp := range spans {
+		if sp.off == 0 || sp.length == 0 || int64(sp.length) > maxPreview || seen[sp] {
+			continue
 		}
 		seen[sp] = true
-		cfg, err := decodeJPEGConfigAt(rs, int64(off), int64(length))
+		cfg, err := decodeJPEGConfigAt(rs, int64(sp.off), int64(sp.length))
 		if err != nil || cfg.ColorModel == color.GrayModel {
-			return
+			continue
 		}
 		out = append(out, candidate{
-			offset: int64(off),
-			length: int64(length),
+			offset: int64(sp.off),
+			length: int64(sp.length),
 			side:   max(cfg.Width, cfg.Height),
 		})
-	}
-	addIFD := func(ifd *exif.ImageIFD) {
-		if ifd != nil {
-			add(ifd.ImageOffset, ifd.ImageLength)
-		}
-	}
-
-	add(ex.IFD0.ThumbnailOffset, ex.IFD0.ThumbnailLength)
-	add(ex.IFD0.ImageOffset, ex.IFD0.ImageLength)
-	addIFD(ex.IFD1)
-	addIFD(ex.IFD2)
-	for _, sub := range ex.SubIFDs {
-		addIFD(sub)
 	}
 	return out, ori
 }
 
-func readOrientation(rs *prefixReader) uint16 {
-	if _, err := rs.Seek(0, io.SeekStart); err != nil {
+// rafOrientation reads a RAF's orientation from the EXIF of its JPEG, c,
+// which is the RAF's own.
+func rafOrientation(rs *prefixReader, c candidate) uint16 {
+	hdr := make([]byte, min(c.length, sofScanLimit))
+	n, err := rs.ReadAt(hdr, c.offset)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return 0
 	}
-	if ex, err := imagemeta.Decode(rs); err == nil {
-		return uint16(ex.IFD0.Orientation)
-	}
-	return 0
+	return JPEGOrientation(hdr[:n])
 }
 
 // rafCandidate locates the JPEG a Fujifilm RAF file's header points at.

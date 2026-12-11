@@ -28,7 +28,7 @@ Measured on Apple silicon Macs with 24 MP JPEGs and 33 MP Sony α7 V RAWs (`ARW`
 | **Cold launch** (double-click JPEG to photo on screen) | **280 ms** median (`~220 ms` direct binary) |
 | **Next / previous photo** (lookahead prefetched) | **Instant** (< 16 ms, `0%` blank frames) |
 | **Uncached jump across folder** (24 MP JPEG) | **51–64 ms** |
-| **Cold jump to small-preview RAW** (Fujifilm RAF / Canon CR3) | **30–45 ms** (~10× faster than ImageIO decode, filling window cleanly) |
+| **Cold jump to small-preview RAW** (Fujifilm RAF) | **30–45 ms** (~10× faster than ImageIO decode, filling window cleanly) |
 | **Revisit developed RAW** (4096 px disk master hit) | **~41–44 ms** median (~10× faster than re-developing) |
 | **200-photo rapid Grid scroll** (mixed JPEG/ARW/CR3/RAF) | **60.0 fps**, **19.5 ms** p50 cold-cache / **21.8 ms** warm 512 px thumbs |
 | **Live 300-photo Grid window resize** | **60.0 / 60 Hz** (`19.8 ms/s` hitch, stable columns) |
