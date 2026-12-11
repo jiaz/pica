@@ -177,7 +177,8 @@ func taken(at, offset string) (time.Time, bool) {
 	return t, zoned
 }
 
-// zone reads an EXIF time offset, "+09:00" or "-0800".
+// zone reads an EXIF time offset, "+09:00" or "-0800", as a zone named
+// "+09:00".
 func zone(offset string) (*time.Location, bool) {
 	s := strings.ReplaceAll(strings.TrimSpace(offset), ":", "")
 	if len(s) != 5 || (s[0] != '+' && s[0] != '-') {
@@ -192,7 +193,7 @@ func zone(offset string) (*time.Location, bool) {
 	if s[0] == '-' {
 		secs = -secs
 	}
-	return time.FixedZone("", secs), true
+	return time.FixedZone(s[:3]+":"+s[3:], secs), true
 }
 
 // camera joins a camera's make and model, leaving out the make where the
