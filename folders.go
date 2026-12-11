@@ -728,16 +728,19 @@ func (v *viewer) userPlaces(cx *core.Scope) []place {
 
 // sidebar is the collapsible left folder browser: the camera cards in
 // Devices while any is in (devices.go), fixed Places (Pictures, Desktop,
-// Downloads, plus user-pinned folders), followed by Navigation with an Open
-// Folder action, a pinned parent row, and a scrollable sibling/subfolder
-// tree.
+// Downloads, plus user-pinned folders), followed by Navigation: a header
+// naming the folder the list is in, with buttons going up into it and opening
+// a folder, over a scrollable list of the open folder, its siblings and its
+// subfolders.
 func (v *viewer) sidebar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	v.loadStandardPlaces(cx)
 
+	// Section headings (Places, Navigation, and the listed folder's name in
+	// its place) share one style: title case, as in Finder's sidebar.
 	sectionHeadingStyle := func() core.Style {
 		return core.Style{
-			FontSize:   11,
+			FontSize:   12,
 			FontWeight: core.FontWeightSemibold,
 			Color:      colors.Muted(),
 		}
@@ -1096,6 +1099,90 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
+	// listedDir is the folder whose subfolders the Navigation list shows: the
+	// open folder's parent, or the open folder itself at the top of a volume.
+	// It comes from the open folder's path alone, so it names the right folder
+	// the moment a folder or a lone photo opens, before its siblings are read.
+	listedDir := func() string {
+		d := v.dir.Get()
+		if p, ok := folder.Parent(d); ok {
+			return p
+		}
+		return d
+	}
+	listedDirUntracked := func() string { return core.Untracked(v.cx, listedDir) }
+	upLabel := func() string { return locales.SidebarParentName(cx, folderDisplayName(listedDir())) }
+	upBtn := core.Show{
+		When: func() bool { return v.parentDir() != "" },
+		Then: func(cx *core.Scope) core.Node {
+			return ui.Tooltip{
+				Placement: core.PlaceBottom,
+				TextFunc:  func() string { return shortcutHint(cx, upLabel(), "mod+up") },
+				Trigger: base.Button{
+					TestID:    "sidebar-parent",
+					LabelFunc: upLabel,
+					OnPress:   func(core.PressEvent) { v.openParent() },
+					Style: core.Style{
+						Width:          core.Pt(24),
+						Height:         core.Pt(24),
+						CornerRadius:   6,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						FlexShrink:     core.NoShrink,
+					},
+					StyleFunc: func() core.Style {
+						return core.Style{
+							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+							FocusVisible: ui.FocusRing(cx, -2),
+						}
+					},
+					Children: []core.Node{ui.Icon(icons.ArrowUp, 14, colors.Muted)},
+				},
+			}
+		},
+	}
+
+	// The listed folder's name heads the list in place of the Navigation
+	// heading, which shows while no folder is open. The name opens nothing;
+	// it keeps a folder's context menu and drags into Places like the rows
+	// below it.
+	listedName := func(cx *core.Scope) core.Node {
+		name := core.Text{
+			TestID:        "sidebar-parent-name",
+			ContentFunc:   func() string { return folderDisplayName(listedDir()) },
+			MaxLines:      1,
+			EllipsizeMode: core.EllipsizeTail,
+			StyleFunc:     sectionHeadingStyle,
+		}
+		draggable := dragdrop.Source{
+			Threshold: 6,
+			Data: func() any {
+				p := normalizeFolderPath(listedDirUntracked())
+				return sidebarFolderDrag{path: p, name: folderDisplayName(p)}
+			},
+			Preview: func(data any) core.Node {
+				if d, ok := data.(sidebarFolderDrag); ok {
+					return v.dragFolderPreview(cx, d.name)
+				}
+				return nil
+			},
+			OnStart: func(data any) {
+				if d, ok := data.(sidebarFolderDrag); ok {
+					v.sidebarDrag.Set(d)
+				}
+			},
+			OnEnd: func(dragdrop.Result) {
+				v.sidebarDrag.Set(sidebarFolderDrag{})
+				v.placesInAppDropOver.Set(false)
+				v.placesRowDropOver.Set(false)
+				v.markSidebarDragEnded()
+			},
+			View: core.View{Style: core.Style{MinWidth: core.Pt(0)}, Children: []core.Node{name}},
+		}
+		return v.sidebarFolderContextMenu(cx, listedDir, false, draggable)
+	}
+
 	navHeader := core.View{
 		TestID: "sidebar-navigation",
 		Style: core.Style{
@@ -1103,122 +1190,26 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			AlignItems: core.AlignCenter,
 			FlexShrink: core.NoShrink,
 			Padding:    core.Edges{Top: 10, Right: 10, Bottom: 4, Left: 18},
-			Gap:        6,
+			Gap:        2,
 		},
 		Children: []core.Node{
-			core.Text{
-				ContentFunc: func() string { return locales.SidebarNavigation(cx) },
-				StyleFunc: func() core.Style {
-					s := sectionHeadingStyle()
-					s.FlexGrow = 1
-					return s
+			core.View{
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), AlignItems: core.AlignStart, Padding: core.Edges{Right: 4}},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return v.dir.Get() != "" },
+						Then: listedName,
+						Else: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: func() string { return locales.SidebarNavigation(cx) },
+								StyleFunc:   sectionHeadingStyle,
+							}
+						},
+					},
 				},
 			},
+			upBtn,
 			openBtn,
-		},
-	}
-
-	// Parent row pinned above the scrollable sibling list so it stays visible
-	// even in directories with dozens of siblings.
-	pinnedParent := core.Show{
-		When: func() bool { return v.dir.Get() != "" && v.neighbors.Get().Parent != "" },
-		Then: func(cx *core.Scope) core.Node {
-			parentPath := func() string { return v.neighbors.Get().Parent }
-			parentPathUntracked := func() string { return v.neighbors.GetUntracked().Parent }
-			row := core.View{
-				Style: core.Style{
-					Group:    "sidebar-row",
-					Position: core.Relative,
-				},
-				Children: []core.Node{
-					base.Button{
-						TestID: "sidebar-parent",
-						LabelFunc: func() string {
-							return locales.SidebarParentName(cx, folderDisplayName(parentPath()))
-						},
-						OnPress: func(core.PressEvent) {
-							if !v.sidebarDragEnded {
-								v.openParent()
-							}
-						},
-						Style: core.Style{
-							Direction:    core.Row,
-							AlignItems:   core.AlignCenter,
-							Gap:          7,
-							Height:       core.Pt(28),
-							Padding:      core.Symmetric(0, 8),
-							CornerRadius: sidebarRowRadius(cx),
-							BorderCurve:  core.BorderCurveContinuous,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
-								Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-								GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: ui.Alpha(colors.Text(), 0.08)}},
-								FocusVisible: ui.FocusRing(cx, -2),
-							}
-						},
-						Children: []core.Node{
-							ui.Icon(icons.FolderUp, 14, colors.Muted),
-							core.Text{
-								TestID:        "sidebar-parent-name",
-								ContentFunc:   func() string { return folderDisplayName(parentPath()) },
-								MaxLines:      1,
-								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow:   1,
-										MinWidth:   core.Pt(0),
-										FontSize:   12.5,
-										FontWeight: core.FontWeightMedium,
-										Color:      colors.Text(),
-									}
-								},
-							},
-						},
-					},
-					core.Show{
-						When: func() bool {
-							p := parentPath()
-							return p != "" && !v.isStandardPlace(p)
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return v.sidebarPinAction(cx, "sidebar-pin-parent", parentPath, false, func() bool { return false })
-						},
-					},
-				},
-			}
-			draggable := dragdrop.Source{
-				Threshold: 6,
-				Data: func() any {
-					p := normalizeFolderPath(parentPathUntracked())
-					return sidebarFolderDrag{path: p, name: folderDisplayName(p)}
-				},
-				Preview: func(data any) core.Node {
-					if d, ok := data.(sidebarFolderDrag); ok {
-						return v.dragFolderPreview(cx, d.name)
-					}
-					return nil
-				},
-				OnStart: func(data any) {
-					if d, ok := data.(sidebarFolderDrag); ok {
-						v.sidebarDrag.Set(d)
-					}
-				},
-				OnEnd: func(dragdrop.Result) {
-					v.sidebarDrag.Set(sidebarFolderDrag{})
-					v.placesInAppDropOver.Set(false)
-					v.placesRowDropOver.Set(false)
-					v.markSidebarDragEnded()
-				},
-				View: core.View{Children: []core.Node{row}},
-			}
-			return core.View{
-				Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Left: 10, Right: 10, Bottom: 2}},
-				Children: []core.Node{
-					v.sidebarFolderContextMenu(cx, parentPath, false, draggable),
-				},
-			}
 		},
 	}
 
@@ -1240,7 +1231,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 2},
 								Children: []core.Node{
-									v.sidebarNavRow(cx, "sidebar-dir:"+entry.Name, "sidebar-pin:"+entry.Name, entry.Name, entry.Path, 14, isCurrent),
+									v.sidebarNavRow(cx, "sidebar-dir:"+entry.Name, "sidebar-pin:"+entry.Name, entry.Name, entry.Path, 0, isCurrent),
 									core.Show{
 										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
@@ -1249,7 +1240,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
-													return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 28, func() bool { return false })
+													return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 14, func() bool { return false })
 												},
 											)
 										},
@@ -1266,7 +1257,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()
-							return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 14, func() bool { return false })
+							return v.sidebarNavRow(cx, "sidebar-child:"+c.Name, "sidebar-pin-child:"+c.Name, c.Name, c.Path, 0, func() bool { return false })
 						},
 					)
 				},
@@ -1285,11 +1276,11 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 
 	var navBody []core.Node
 	if effectiveOS(cx) == core.OSMacOS {
-		// On macOS, let sibling rows glide under the Navigation heading and
-		// pinned parent row with a progressive soft blur edge (EdgeEffectSoft)
-		// paired with a scroll-triggered top alpha fade so rows remain crisp
-		// at rest and dissolve cleanly before reaching the heading.
-		navBarHeight := core.NewSignal(cx, core.Points(68))
+		// On macOS, let sibling rows glide under the Navigation header with a
+		// progressive soft blur edge (EdgeEffectSoft) paired with a
+		// scroll-triggered top alpha fade so rows remain crisp at rest and
+		// dissolve cleanly before the header.
+		navBarHeight := core.NewSignal(cx, core.Points(38))
 		navScroll := core.Scroll{
 			TestID:      "sidebar-nav-scroll",
 			Ref:         navScrollRef,
@@ -1348,7 +1339,6 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				navHeader,
-				pinnedParent,
 			},
 		}
 		scrollWrap := core.View{
@@ -1369,9 +1359,8 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			},
 		}
 	} else {
-		// On Windows and Linux, keep the header and parent row stacked above
-		// the scroll view and soften the top edge with a scroll-triggered
-		// alpha mask fade.
+		// On Windows and Linux, keep the header above the scroll view and
+		// soften the top edge with a scroll-triggered alpha mask fade.
 		navScroll := core.Scroll{
 			TestID: "sidebar-nav-scroll",
 			Ref:    navScrollRef,
@@ -1402,7 +1391,6 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		}
 		navBody = []core.Node{
 			navHeader,
-			pinnedParent,
 			core.View{
 				TestID: "sidebar-nav-scroll-wrap",
 				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -2040,8 +2028,8 @@ func topScrollFadeMask(scrollY core.Points) *core.Gradient {
 }
 
 // scrollUnderFadeMask pairs with EdgeEffectSoft on macOS so progressively
-// blurred rows glide visibly beneath the pinned parent row while dissolving
-// cleanly before reaching the NAVIGATION heading.
+// blurred rows glide visibly beneath the Navigation header while dissolving
+// cleanly before reaching its text.
 func scrollUnderFadeMask(barHeight, strength core.Points) *core.Gradient {
 	k := float32(min(max(strength, 0), 1))
 	if k <= 0.01 || barHeight <= 0 {

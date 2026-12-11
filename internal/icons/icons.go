@@ -35,6 +35,13 @@ func Aperture() *core.SVG {
 
 var cacheAperture lazyIcon
 
+// ArrowUp returns a Pierre-matched 16px upward arrow (1.25px stroke) icon.
+func ArrowUp() *core.SVG {
+	return cacheArrowUp.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M8 13.375V2.875M3.875 7L8 2.875L12.125 7\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+}
+
+var cacheArrowUp lazyIcon
+
 // Check returns the Pierre v2 Beta IconCheck (outline-16px) icon.
 func Check() *core.SVG {
 	return cacheCheck.get("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"M13.0068 3.11635C13.2187 2.844 13.6113 2.79509 13.8837 3.00698C14.1561 3.21892 14.205 3.61151 13.9931 3.88393L6.99312 12.8839C6.8831 13.0253 6.71778 13.113 6.53902 13.1242C6.36009 13.1353 6.18433 13.0683 6.05757 12.9415L2.05757 8.94155C1.81395 8.69745 1.81368 8.30169 2.05757 8.05776C2.30165 7.81368 2.69826 7.81368 2.94234 8.05776L6.44136 11.5568L13.0068 3.11635Z\" fill=\"currentColor\"/></svg>")

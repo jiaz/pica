@@ -171,7 +171,7 @@ windowClose: Close
 sidebarTitle: Folders
 sidebarParent: Parent Folder
 sidebarParentName: "Up to {name}"
-sidebarDevices: DEVICES
+sidebarDevices: Devices
 sidebarEject: Eject
 sidebarEjectName: "Eject “{name}”"
 sidebarImport: Import…
@@ -179,8 +179,8 @@ sidebarImportName: "Import from “{name}”"
 cardPillCounts: "· {counts}"
 cardPillLabel: "{name} · {counts}"
 cardPillDismiss: Dismiss
-sidebarPlaces: PLACES
-sidebarNavigation: NAVIGATION
+sidebarPlaces: Places
+sidebarNavigation: Navigation
 sidebarSiblings: Sibling Folders
 sidebarSubfolders: Subfolders
 sidebarBack: Back
