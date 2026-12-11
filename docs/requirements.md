@@ -239,9 +239,9 @@ clip too.
 
 `I` (or Command+`I`, or the circular glass toggle button at the right end of the top bar, which
 stays in place as the Inspector opens and closes) shows and hides a full-height, Lightroom-style
-extensible right sidebar (`280 pt`, Liquid Glass on macOS like the left Folders sidebar). Its top header shows the current photo's filename, format, and
-pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
-sections whose open/closed states persist between runs:
+extensible right sidebar (`280 pt`, Liquid Glass on macOS like the left Folders sidebar): an
+extensible vertical stack of independently collapsible/expandable sections, starting right under
+the top bar, whose open/closed states persist between runs:
 
 - **Histogram**: Lightroom-style RGB + luminance histogram at the top of the right sidebar,
   computed lazily only while visible (or while clipping warnings are active) from a color-managed
@@ -272,7 +272,7 @@ sections whose open/closed states persist between runs:
   the section offers a one-click **Download Lensfun** button that installs the database and
   refreshes the current RAW in place.
 - **Info**: what the file says about itself:
-  - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
+  - File: name, folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
     enabled), RAW profile, lens correction (when active on a RAW), color profile (the embedded ICC
     profile's name, or the color space a HEIC, AVIF or PNG names), plus a one-click Copy File Path
     button in the File section header.
