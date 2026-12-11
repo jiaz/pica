@@ -36,8 +36,8 @@ github.com/google/licenseclassifier/v2 v2.0.0 h1:1Y57HHILNf4m0ABuMVb6xk4vAJYEUO0
 github.com/google/licenseclassifier/v2 v2.0.0/go.mod h1:cOjbdH0kyC9R22sdQbYsFkto4NGCAc+ZSwbeThazEtM=
 github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203 h1:RjznxpGXcurTI9oriFKNHRbqFxZEhdrwYnBDiO4lmJE=
 github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203/go.mod h1:ZXfOD+ldQXRf7g4ph3iklnhlFKZM3r383+sneldzvP8=
-github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211195555-ac86ea8267b8 h1:+YXDY1JXfrafY2iMNFRRNlz22V0dqrPo/T26PYUCeEc=
-github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211195555-ac86ea8267b8/go.mod h1:uCp4FOic4pL4WG6UJPNVK72rF4CPQXceEvhC8m7fBrY=
+github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211205458-e90bed203ce1 h1:YjCwjXTlVP3HyurYumh+IDQxjp5iTTe9Vjp1VXgtKys=
+github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211205458-e90bed203ce1/go.mod h1:uCp4FOic4pL4WG6UJPNVK72rF4CPQXceEvhC8m7fBrY=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
 github.com/kr/pty v1.1.1/go.mod h1:pFQYn66WHrOpPYNljwOMqo10TkYh1fy3cYio2l3bCsQ=
 github.com/kr/text v0.1.0/go.mod h1:4Jbv+DJW3UT/LiOwJeYQe1efqtUx/iVham/4vfdArNI=
