@@ -21,9 +21,10 @@ type Volume struct {
 	FSType   string // the file system: "exfat", "msdos", "apfs", "smbfs", …
 	Local    bool   // on a disk of this Mac rather than a network share
 	ReadOnly bool
+	Hidden   bool   // hidden from Finder: mounted nobrowse, as hdiutil attach -nobrowse does
 	Total    uint64 // its size in bytes
 	Free     uint64 // the bytes free for this user
-	Card     bool   // a camera card: see IsCard
+	Card     bool   // a camera card: see IsCard and HiddenCards
 }
 
 // ErrBusy says a volume wasn't ejected because something uses it.
@@ -38,6 +39,14 @@ var ErrGone = errors.New("cardwatch: no volume")
 func IsCard(fsType string, local, hasDCIM bool) bool {
 	return local && hasDCIM && cardFS(fsType)
 }
+
+// HiddenCards lets a volume hidden from Finder be a camera card. Pica
+// leaves it off: a camera's card mounts where Finder shows it, while the
+// fake cards tests attach are hidden, and a test running anywhere on the
+// Mac (a CI job, another checkout) would otherwise show its card in the
+// Pica that is open. Tests that need their fake cards seen turn it on
+// before they start.
+var HiddenCards bool
 
 // cardFS reports whether a camera formats cards with this file system.
 func cardFS(fsType string) bool {

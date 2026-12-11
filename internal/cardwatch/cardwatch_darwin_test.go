@@ -16,6 +16,12 @@ import (
 	"github.com/jiaz/pica/internal/fakecard"
 )
 
+// TestMain lets the fake cards, attached hidden from Finder, be cards.
+func TestMain(m *testing.M) {
+	HiddenCards = true
+	os.Exit(m.Run())
+}
+
 var dissenterPIDRE = regexp.MustCompile(`(?i)dissented\s+by\s+pid\s+(\d+)`)
 
 // dissenterPID extracts the PID reported by diskutil ("Unmount was
@@ -117,6 +123,18 @@ func TestWatchSeesACardComeAndGo(t *testing.T) {
 	}
 	if card.Total < 30<<20 || card.Free == 0 || card.Free > card.Total {
 		t.Fatalf("card size %d, free %d: want about 40 MB with room", card.Total, card.Free)
+	}
+	if !card.Hidden {
+		t.Fatalf("card = %+v, want it hidden from Finder, as attached", card)
+	}
+	// The Pica a user runs leaves HiddenCards off: a card a test attached is
+	// a volume to it, not a card.
+	listed, err := list(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vol, ok := find(listed); !ok || vol.Card || !vol.Hidden {
+		t.Fatalf("without HiddenCards, the card lists as %+v (listed %v), want a hidden volume that is no card", vol, ok)
 	}
 
 	held, err := os.Open(filepath.Join(mnt, "DCIM"))

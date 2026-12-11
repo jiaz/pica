@@ -98,8 +98,10 @@ func watch(kq int, report func([]Volume), done chan<- struct{}) {
 // asks only local volumes for fresh sizes and takes what the kernel last
 // knew of network shares (MNT_NOWAIT), so a share that stopped answering
 // doesn't hold it up, and it looks for a DCIM folder only on local exFAT
-// and FAT volumes.
-func List() ([]Volume, error) {
+// and FAT volumes, and only on those Finder shows unless HiddenCards.
+func List() ([]Volume, error) { return list(HiddenCards) }
+
+func list(hiddenCards bool) ([]Volume, error) {
 	n, err := unix.Getfsstat(nil, unix.MNT_NOWAIT)
 	if err != nil {
 		return nil, fmt.Errorf("cardwatch: getfsstat: %w", err)
@@ -121,6 +123,7 @@ func List() ([]Volume, error) {
 			FSType:   cstr(s.Fstypename[:]),
 			Local:    s.Flags&unix.MNT_LOCAL != 0,
 			ReadOnly: s.Flags&unix.MNT_RDONLY != 0,
+			Hidden:   s.Flags&unix.MNT_DONTBROWSE != 0,
 			Total:    s.Blocks * uint64(s.Bsize),
 			Free:     s.Bavail * uint64(s.Bsize),
 		}
@@ -133,7 +136,7 @@ func List() ([]Volume, error) {
 				v.Free = fresh.Bavail * uint64(fresh.Bsize)
 				v.ReadOnly = fresh.Flags&unix.MNT_RDONLY != 0
 			}
-			if cardFS(v.FSType) {
+			if cardFS(v.FSType) && (!v.Hidden || hiddenCards) {
 				v.Card = isDir(filepath.Join(on, "DCIM"))
 			}
 		}
