@@ -15,8 +15,9 @@ import (
 )
 
 // TestTopToolbarEvidenceOnMac saves the window's top bar in a real window
-// with each mix of the Folders sidebar and the Inspector open, in the grid
-// and with a photo zoomed past the stage's top. It skips unless PICA_EVIDENCE_DIR names where to save them
+// with each mix of the Folders sidebar and the Inspector open, in the grid,
+// with a photo zoomed past the stage's top and with the photo toolbar in
+// the top bar, and the Settings window choosing where the toolbar goes. It skips unless PICA_EVIDENCE_DIR names where to save them
 // (./scripts/pr-evidence.sh capture --run).
 //
 // A capture of the app's own window leaves out the desktop its sidebar
@@ -62,19 +63,28 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 		name             string
 		sidebar, inspect bool
 		grid, zoom       bool
+		topBar           bool // the photo toolbar in the top bar
 	}{
-		{"top-both", true, true, false, false},
-		{"top-inspector", false, true, false, false},
-		{"top-sidebar", true, false, false, false},
-		{"top-none", false, false, false, false},
-		{"top-grid", true, false, true, false},
-		{"top-zoomed", true, false, false, true},
+		{"top-both", true, true, false, false, false},
+		{"top-inspector", false, true, false, false, false},
+		{"top-sidebar", true, false, false, false, false},
+		{"top-none", false, false, false, false, false},
+		{"top-grid", true, false, true, false, false},
+		{"top-zoomed", true, false, false, true, false},
+		{"top-toolbar-none", false, false, false, false, true},
+		{"top-toolbar-both", true, true, false, false, true},
+		{"top-toolbar-zoomed", false, true, false, true, true},
 	}
 	for _, s := range shots {
 		t.Run(s.name, func(t *testing.T) { // each window closes before the next opens
+			place := toolbarFloating
+			if s.topBar {
+				place = toolbarTopBar
+			}
 			app := nsgotest.Start(t, Root, nsgotest.Size(1200, 760), nsgotest.Storage(map[string]string{
-				"sidebar.shown": persistedJSON(t, s.sidebar),
-				"info.shown":    persistedJSON(t, s.inspect),
+				"sidebar.shown":     persistedJSON(t, s.sidebar),
+				"info.shown":        persistedJSON(t, s.inspect),
+				"toolbar.placement": persistedJSON(t, place),
 			}))
 			shown(t, app, "cascades.png")
 			if s.grid {
@@ -89,6 +99,19 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 			saveWindowShot(t, app, vRef, filepath.Join(out, s.name+".png"), func() { app.Hover("id:stage") })
 		})
 	}
+	t.Run("settings-toolbar", func(t *testing.T) {
+		app := nsgotest.Start(t, Root, nsgotest.Size(1200, 760), nsgotest.Storage(map[string]string{
+			"toolbar.placement": persistedJSON(t, toolbarTopBar),
+		}))
+		shown(t, app, "cascades.png")
+		app.Key("mod+,")
+		settings := app.Surface("title:Settings")
+		settings.WaitFor("id:settings-toolbar-row", 5*time.Second)
+		time.Sleep(600 * time.Millisecond)
+		if err := os.WriteFile(filepath.Join(out, "settings-toolbar.png"), settings.CapturePNG(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // saveWindowShot saves v's window to path with the app in front, after

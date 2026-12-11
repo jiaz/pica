@@ -26,6 +26,20 @@ const (
 	toolbarCompactWidth = 440
 	// toolbarButtonSize is the circular hit target of each toolbar icon.
 	toolbarButtonSize core.Points = 28
+	// navPillWide is the navigation pill's width with its folder's name at
+	// its longest, and navPillNarrow without the name, as it is compact;
+	// topBarPillGap is the room kept between it and the toolbar in the top
+	// bar.
+	navPillWide   core.Points = 320
+	navPillNarrow core.Points = 170
+	topBarPillGap core.Points = 12
+	// topBarToolbarWide is the photo toolbar's width in the top bar with
+	// rotate and the RAW + JPEG switcher showing, and topBarToolbarNarrow
+	// with rotate folded into its menu; topBarClipRest is what it takes on
+	// a clip beside the scrubber.
+	topBarToolbarWide   core.Points = 440
+	topBarToolbarNarrow core.Points = 370
+	topBarClipRest      core.Points = 300
 )
 
 var toolbarFade = core.Transition{
@@ -176,10 +190,64 @@ func (v *viewer) clipHoldsHUD() bool {
 }
 
 // toolbarCompact reports whether the stage is narrow enough that secondary
-// controls should fold into menus.
+// controls should fold into menus; with the toolbar in the top bar, whether
+// the bar is too narrow for the navigation pill and the toolbar side by side.
 func (v *viewer) toolbarCompact() bool {
 	w := v.stage.Get().W
-	return w > 0 && w < toolbarCompactWidth
+	if w <= 0 {
+		return false
+	}
+	if v.toolbarInTopBar() && v.current() != "" && !v.gridShown.Get() {
+		return v.topBarToolbarRoom() < navPillWide+topBarToolbarWide
+	}
+	return w < toolbarCompactWidth
+}
+
+// toolbarInTopBar reports whether the photo toolbar sits in the macOS top
+// bar, as Settings can put it, rather than floating over the stage: not
+// where the bar is too narrow for it beside the navigation pill, even with
+// both compact, nor in Windows' and Linux's own title bars.
+func (v *viewer) toolbarInTopBar() bool {
+	return v.toolbarPlace.Get() == toolbarTopBar && !v.usesWindowsTitleBar(v.cx) &&
+		(v.stage.Get().W <= 0 || v.topBarToolbarRoom() >= navPillNarrow+topBarToolbarNarrow)
+}
+
+// setToolbarPlacement puts the photo toolbar over the stage
+// (toolbarFloating) or in the top bar (toolbarTopBar), remembered between
+// runs.
+func (v *viewer) setToolbarPlacement(place string) {
+	if place != toolbarTopBar {
+		place = toolbarFloating
+	}
+	_ = v.toolbarPlace.Set(place)
+}
+
+// topBarToolbarRoom is the room the top bar leaves the navigation pill and
+// the photo toolbar: the bar's width (the stage's and the open Inspector's)
+// less the sidebar toggle beside the window controls while the sidebar is
+// closed, the Inspector toggle and the gaps between them.
+func (v *viewer) topBarToolbarRoom() core.Points {
+	bar := core.Points(v.stage.Get().W)
+	if v.infoShown.Get() {
+		bar += rightSidebarWidth
+	}
+	var left core.Points = 14
+	if !v.sidebarPanel.open.Get() {
+		left = closedSidebarToggleLeft(v.cx) + sidebarToggleSize + 10
+	}
+	right := inspectorToggleRight(v.cx) + sidebarToggleSize + 8
+	return bar - left - topBarPillGap - right
+}
+
+// topBarScrubberWidth is a clip's scrubber's length in the top bar: what the
+// bar leaves it beside the navigation pill and the rest of the clip's
+// toolbar, up to clipScrubberMin, and never under 80 pt.
+func (v *viewer) topBarScrubberWidth() core.Points {
+	nav := navPillWide
+	if v.toolbarCompact() {
+		nav = navPillNarrow
+	}
+	return max(80, min(clipScrubberMin, v.topBarToolbarRoom()-nav-topBarClipRest))
 }
 
 // glassPillStyle styles a floating glass capsule: Liquid Glass on macOS
@@ -220,8 +288,8 @@ func toolbarDivider(cx *core.Scope) core.Node {
 }
 
 // toolbarAction is a circular ghost icon button inside a floating pill,
-// with a tooltip showing its name and keyboard shortcut.
-func toolbarAction(cx *core.Scope, testID string, icon func() *core.SVG, label func() string, shortcut string, disabled func() bool, onPress func()) core.Node {
+// with a tooltip on the tip side showing its name and keyboard shortcut.
+func toolbarAction(cx *core.Scope, tip core.Placement, testID string, icon func() *core.SVG, label func() string, shortcut string, disabled func() bool, onPress func()) core.Node {
 	colors := ui.ColorsOf(cx)
 	btn := base.Button{
 		TestID:    testID,
@@ -247,16 +315,16 @@ func toolbarAction(cx *core.Scope, testID string, icon func() *core.SVG, label f
 		Children: []core.Node{ui.IconOf(icon, 16, colors.Text)},
 	}
 	return ui.Tooltip{
-		Placement: core.PlaceTop,
+		Placement: tip,
 		TextFunc:  func() string { return shortcutHint(cx, label(), shortcut) },
 		Trigger:   btn,
 	}
 }
 
 // toolbarToggle is a circular toggle icon button inside a floating pill,
-// tinted in the accent color while on. When activeIcon is non-nil it replaces
-// icon while the toggle is on.
-func toolbarToggle(cx *core.Scope, testID string, icon, activeIcon func() *core.SVG, label func() string, shortcut string, on func() bool, disabled func() bool, onToggle func()) core.Node {
+// tinted in the accent color while on, with its tooltip on the tip side.
+// When activeIcon is non-nil it replaces icon while the toggle is on.
+func toolbarToggle(cx *core.Scope, tip core.Placement, testID string, icon, activeIcon func() *core.SVG, label func() string, shortcut string, on func() bool, disabled func() bool, onToggle func()) core.Node {
 	colors := ui.ColorsOf(cx)
 	tints := ui.TintsOf(cx)
 	ink := func() core.Color {
@@ -306,7 +374,7 @@ func toolbarToggle(cx *core.Scope, testID string, icon, activeIcon func() *core.
 		Children: []core.Node{glyph},
 	}
 	return ui.Tooltip{
-		Placement: core.PlaceTop,
+		Placement: tip,
 		TextFunc:  func() string { return shortcutHint(cx, label(), shortcut) },
 		Trigger:   btn,
 	}
@@ -746,7 +814,72 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 // toolbar is the streamlined floating photo-action toolbar centered near
 // the bottom of the photo stage.
 func (v *viewer) toolbar(cx *core.Scope) core.Node {
+	pill := v.toolbarPill(cx, false)
+	return core.View{
+		TestID: "toolbar",
+		StyleFunc: func() core.Style {
+			visible := v.toolbarVisible()
+			s := core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(0),
+				Right:          core.Pt(0),
+				Bottom:         core.Pt(16),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Transition:     toolbarFade,
+			}
+			if visible {
+				s.Opacity = core.Alpha(1)
+				s.Transform = core.Transform{TranslateY: 0}
+				s.PointerEvents = core.PointerEventsBoxNone
+			} else {
+				s.Opacity = core.Alpha(0)
+				s.Transform = core.Transform{TranslateY: 6}
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{pill},
+	}
+}
+
+// topBarToolbar is the same toolbar in the macOS top bar, as Settings can
+// put it: at the bar's end, just before the Inspector toggle, at the
+// navigation pill's height, fading with it.
+func (v *viewer) topBarToolbar(cx *core.Scope) core.Node {
+	pill := v.toolbarPill(cx, true)
+	return core.View{
+		TestID: "toolbar",
+		StyleFunc: func() core.Style {
+			s := core.Style{
+				Position:   core.Absolute,
+				Top:        core.Pt((titleBarTop(cx) - sidebarToggleSize) / 2),
+				Right:      core.Pt(inspectorToggleRight(cx) + sidebarToggleSize + 8),
+				Transition: toolbarFade,
+			}
+			if v.toolbarVisible() {
+				s.Opacity = core.Alpha(1)
+				s.Transform = core.Transform{TranslateY: 0}
+				s.PointerEvents = core.PointerEventsBoxNone
+			} else {
+				s.Opacity = core.Alpha(0)
+				s.Transform = core.Transform{TranslateY: -6}
+				s.PointerEvents = core.PointerEventsNone
+			}
+			return s
+		},
+		Children: []core.Node{pill},
+	}
+}
+
+// toolbarPill is the photo toolbar's pill: in the top bar (top) its tips and
+// menus open below it, and over the stage above it.
+func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 	colors := ui.ColorsOf(cx)
+	tip := core.PlaceTop
+	if top {
+		tip = core.PlaceBottom
+	}
 	atFirst := func() bool { return v.folder.Get() == nil || v.index.Get() <= 0 }
 	atLast := func() bool {
 		f := v.folder.Get()
@@ -757,7 +890,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 
 	// Zoom readout button: displays "Fit" or "100%", toggling Fit ↔ 100%.
 	zoomReadout := ui.Tooltip{
-		Placement: core.PlaceTop,
+		Placement: tip,
 		TextFunc: func() string {
 			_, fitted := v.zoomStatus()
 			if fitted {
@@ -826,8 +959,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 				base.ToolbarGroup{
 					Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 					Children: []core.Node{
-						toolbarAction(cx, "toolbar-rotate-left", icons.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
-						toolbarAction(cx, "toolbar-rotate-right", icons.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
+						toolbarAction(cx, tip, "toolbar-rotate-left", icons.RotateCcw, func() string { return locales.MenuRotateLeft(cx) }, "[", noPhoto, func() { v.rotate(-1) }),
+						toolbarAction(cx, tip, "toolbar-rotate-right", icons.RotateCw, func() string { return locales.MenuRotateRight(cx) }, "]", noPhoto, func() { v.rotate(1) }),
 					},
 				},
 			}
@@ -847,7 +980,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 			return core.Group{
 				toolbarDivider(cx),
 				ui.Tooltip{
-					Placement: core.PlaceTop,
+					Placement: tip,
 					TextFunc:  func() string { return shortcutHint(cx, locales.ToolbarPair(cx), "r") },
 					Trigger: ui.Menu{
 						TestID: "toolbar-pair",
@@ -862,7 +995,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 								})
 							}
 						},
-						Placement: core.PlaceTop,
+						Placement: tip,
 						Align:     core.AlignCenter,
 						LabelFunc: func() string { return locales.ToolbarPair(cx) },
 						Trigger:   ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
@@ -978,13 +1111,13 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 
 	// Overflow photo-actions menu ("•••") anchored above the pill.
 	moreMenu := ui.Tooltip{
-		Placement: core.PlaceTop,
+		Placement: tip,
 		TextFunc:  func() string { return locales.ToolbarMore(cx) },
 		Trigger: ui.Menu{
 			TestID:       "toolbar-more",
 			Open:         v.toolbarMenuOpen.Get,
 			OnOpenChange: func(open bool, _ base.Reason) { v.setToolbarMenuOpen(open) },
-			Placement:    core.PlaceTop,
+			Placement:    tip,
 			Align:        core.AlignEnd,
 			LabelFunc:    func() string { return locales.ToolbarMore(cx) },
 			Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
@@ -1023,6 +1156,12 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 		Desktop:      core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		StyleFunc: func() core.Style {
 			s := glassPillStyle(cx)
+			if top {
+				// The navigation pill's height and shape, in the same bar.
+				s.Height = core.Pt(sidebarToggleSize)
+				s.Padding = core.Symmetric(0, 5)
+				s.CornerRadius = sidebarToggleSize / 2
+			}
 			if v.toolbarVisible() {
 				s.PointerEvents = core.PointerEventsOn
 			} else {
@@ -1041,22 +1180,22 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					base.ToolbarGroup{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 						Children: []core.Node{
-							toolbarAction(cx, "toolbar-prev", icons.ChevronLeft, func() string { return locales.MenuPrevious(cx) }, "left", atFirst, func() { v.step(-1) }),
-							toolbarAction(cx, "toolbar-next", icons.ChevronRight, func() string { return locales.MenuNext(cx) }, "right", atLast, func() { v.step(1) }),
+							toolbarAction(cx, tip, "toolbar-prev", icons.ChevronLeft, func() string { return locales.MenuPrevious(cx) }, "left", atFirst, func() { v.step(-1) }),
+							toolbarAction(cx, tip, "toolbar-next", icons.ChevronRight, func() string { return locales.MenuNext(cx) }, "right", atLast, func() { v.step(1) }),
 						},
 					},
 					toolbarDivider(cx),
 					// Zoom on a photo; on a clip, play, the time and mute
 					core.Show{
 						When: v.onClip,
-						Then: v.clipControls,
+						Then: func(cx *core.Scope) core.Node { return v.clipControls(cx, top) },
 						Else: func(cx *core.Scope) core.Node {
 							return base.ToolbarGroup{
 								Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 								Children: []core.Node{
-									toolbarAction(cx, "toolbar-zoom-out", icons.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
+									toolbarAction(cx, tip, "toolbar-zoom-out", icons.Minus, func() string { return locales.MenuZoomOut(cx) }, "-", noPhoto, v.zoomOut),
 									zoomReadout,
-									toolbarAction(cx, "toolbar-zoom-in", icons.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
+									toolbarAction(cx, tip, "toolbar-zoom-in", icons.Plus, func() string { return locales.MenuZoomIn(cx) }, "=", noPhoto, v.zoomIn),
 								},
 							}
 						},
@@ -1070,7 +1209,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 					base.ToolbarGroup{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
 						Children: []core.Node{
-							toolbarToggle(cx, "toolbar-filmstrip", icons.GalleryThumbnails, nil, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
+							toolbarToggle(cx, tip, "toolbar-filmstrip", icons.GalleryThumbnails, nil, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
 						},
 					},
 					toolbarDivider(cx),
@@ -1081,32 +1220,7 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 		},
 	}
 
-	return core.View{
-		TestID: "toolbar",
-		StyleFunc: func() core.Style {
-			visible := v.toolbarVisible()
-			s := core.Style{
-				Position:       core.Absolute,
-				Left:           core.Pt(0),
-				Right:          core.Pt(0),
-				Bottom:         core.Pt(16),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Transition:     toolbarFade,
-			}
-			if visible {
-				s.Opacity = core.Alpha(1)
-				s.Transform = core.Transform{TranslateY: 0}
-				s.PointerEvents = core.PointerEventsBoxNone
-			} else {
-				s.Opacity = core.Alpha(0)
-				s.Transform = core.Transform{TranslateY: 6}
-				s.PointerEvents = core.PointerEventsNone
-			}
-			return s
-		},
-		Children: []core.Node{pill},
-	}
+	return pill
 }
 
 // overflowMenuItems are the photo-scoped actions inside the bottom
@@ -1269,8 +1383,8 @@ func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
 			if v.stripPanel.open.Get() {
 				bottom += stripHeight
 			}
-			if v.current() != "" && !v.gridShown.Get() && v.toolbarVisible() {
-				bottom += 52
+			if v.current() != "" && !v.gridShown.Get() && v.toolbarVisible() && !v.toolbarInTopBar() {
+				bottom += 52 // above the toolbar
 			}
 			s := core.Style{
 				Position:       core.Absolute,

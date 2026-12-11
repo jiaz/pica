@@ -662,3 +662,102 @@ func TestPairSwitcherAndSettingsOnMac(t *testing.T) {
 	settings.Key("escape")
 	app.WaitUntil(2*time.Second, func() bool { return len(app.Surfaces()) == 1 })
 }
+
+// topBarToolbarApp starts a macOS window w wide with three photos open on
+// a.png, the toolbar placed as storage says.
+func topBarToolbarApp(t *testing.T, w core.Points, place string) *nsgotest.App {
+	t.Helper()
+	storage := map[string]string{}
+	if place != "" {
+		storage["toolbar.placement"] = persistedJSON(t, place)
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(w, 600), nsgotest.Storage(storage),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+	dir := photos(t, app, image.Pt(2000, 1000), image.Pt(2000, 1000), image.Pt(2000, 1000))
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
+	shown(t, app, "a.png")
+	app.Hover("id:stage")
+	return app
+}
+
+// inTopBar reports whether the toolbar's pill sits within the top bar.
+func inTopBar(app *nsgotest.App) bool {
+	f := app.Find("id:toolbar-pill").WindowFrame()
+	return f.Origin.Y >= 0 && f.Origin.Y+f.Size.Height <= titleBarHeight
+}
+
+func TestToolbarMovesToTheTopBarFromSettings(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("uses manual clock advancement")
+	}
+	app := topBarToolbarApp(t, 1200, "")
+	if inTopBar(app) {
+		t.Fatal("the toolbar starts in the top bar, want floating over the stage")
+	}
+
+	app.Key("mod+,")
+	settings := app.Surface("title:Settings")
+	if !settings.Find("id:settings-toolbar-floating").Props.Selected {
+		t.Fatal("Floating isn't the toolbar's default in Settings")
+	}
+	settings.Press("id:settings-toolbar-topbar")
+	if !settings.Find("id:settings-toolbar-topbar").Props.Selected {
+		t.Fatal("Top Bar isn't selected after choosing it")
+	}
+	if !settings.Close() {
+		t.Fatal("Settings didn't close")
+	}
+
+	app.Hover("id:stage")
+	app.WaitUntil(time.Second, func() bool { return inTopBar(app) })
+	pill := app.Find("id:toolbar-pill").WindowFrame()
+	nav := app.Find("id:nav-pill").WindowFrame()
+	toggle := app.Find("id:right-sidebar-toggle").WindowFrame()
+	if pill.Origin.X <= nav.Origin.X+nav.Size.Width || pill.Origin.X+pill.Size.Width > toggle.Origin.X {
+		t.Fatalf("toolbar %v should sit between the navigation pill %v and the Inspector toggle %v", pill, nav, toggle)
+	}
+	if pill.Size.Height != sidebarToggleSize || pill.Origin.Y != nav.Origin.Y {
+		t.Fatalf("toolbar %v should match the navigation pill's height and line %v", pill, nav)
+	}
+	// Its buttons work there, and its menu opens below it.
+	app.Press("id:toolbar-next")
+	shown(t, app, "b.png")
+	app.Press("id:toolbar-more")
+	if item := app.Find("role:menuitem Keep Toolbar Visible").WindowFrame(); item.Origin.Y < pill.Origin.Y+pill.Size.Height {
+		t.Fatalf("the toolbar's menu item %v opens above the pill %v, want below", item, pill)
+	}
+	app.Key("escape")
+	// It fades with the navigation pill.
+	app.HoverOut()
+	app.Advance(toolbarIdleDelay + time.Second)
+	if app.Find("id:toolbar").Style.Opacity != 0 || app.Find("id:nav-bar").Style.Opacity != 0 {
+		t.Fatal("the top bar's toolbar should fade with the navigation pill")
+	}
+	app.Hover("id:stage")
+	if app.Find("id:toolbar").Style.Opacity != 1 {
+		t.Fatal("the top bar's toolbar should come back with the pointer")
+	}
+	// The grid shows neither.
+	app.Key("g")
+	app.WaitFor("id:grid", time.Second)
+	if app.Exists("id:toolbar") {
+		t.Fatal("the grid shows the photo toolbar")
+	}
+}
+
+func TestToolbarInTheTopBarFoldsThenFloatsWhenNarrow(t *testing.T) {
+	app := topBarToolbarApp(t, 1200, toolbarTopBar)
+	if !inTopBar(app) || !app.Exists("id:toolbar-rotate-left") || !app.Exists("id:nav-folder") {
+		t.Fatal("a wide window should show the whole toolbar in the top bar")
+	}
+	// Narrower, rotate folds into the menu and the folder's name goes.
+	app = topBarToolbarApp(t, 800, toolbarTopBar)
+	if !inTopBar(app) || app.Exists("id:toolbar-rotate-left") || app.Exists("id:nav-folder") {
+		t.Fatal("a narrower window should keep the toolbar in the top bar, compact")
+	}
+	// Too narrow for both, the toolbar floats over the stage.
+	app = topBarToolbarApp(t, 600, toolbarTopBar)
+	if inTopBar(app) {
+		t.Fatal("a window too narrow for both pills should float the toolbar over the stage")
+	}
+}

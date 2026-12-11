@@ -34,6 +34,12 @@ const (
 	// lensAlignCamera aligns lens distortion with the camera's in-camera JPEG.
 	lensAlignCamera = "camera"
 
+	// toolbarFloating floats the photo toolbar near the bottom of the stage (default).
+	toolbarFloating = "floating"
+	// toolbarTopBar puts the photo toolbar in the macOS top bar, before the
+	// Inspector toggle.
+	toolbarTopBar = "topbar"
+
 	// defaultCacheLimitMB is the default persistent disk thumbnail cache limit.
 	defaultCacheLimitMB = 512
 )
@@ -251,8 +257,8 @@ func (v *viewer) chooseStartupFolder(cx *core.Scope) {
 	})
 }
 
-// settingsContent renders the Startup, Thumbnail cache, and Lens profiles
-// preference sections, shared between the standalone Settings window and its
+// settingsContent renders the Startup, Toolbar, Thumbnail cache, and Lens
+// profiles preference sections, shared between the standalone Settings window and its
 // modal fallback.
 func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -635,9 +641,98 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 		},
 	}
 
+	toolbarSection := ui.FormSection{
+		TitleFunc:  func() string { return locales.SettingsToolbarSection(cx) },
+		FooterFunc: func() string { return locales.SettingsToolbarFooter(cx) },
+		Children: []core.Node{
+			ui.FormRow{
+				TestID:     "settings-toolbar-row",
+				TitleFunc:  func() string { return locales.SettingsToolbarTitle(cx) },
+				DetailFunc: func() string { return locales.SettingsToolbarDetail(cx) },
+				Control: settingsChoice(cx, "settings-toolbar", []settingsOption{
+					{toolbarFloating, locales.SettingsToolbarFloating},
+					{toolbarTopBar, locales.SettingsToolbarTopBar},
+				}, func() string {
+					if v.toolbarPlace.Get() == toolbarTopBar {
+						return toolbarTopBar
+					}
+					return toolbarFloating
+				}, v.setToolbarPlacement),
+			},
+		},
+	}
+
 	return core.View{
 		Style:    core.Style{Gap: 18},
-		Children: []core.Node{startupSection, cacheSection, lensSection},
+		Children: []core.Node{startupSection, toolbarSection, cacheSection, lensSection},
+	}
+}
+
+// settingsOption is one choice of a settingsChoice: its value and its words.
+type settingsOption struct {
+	value string
+	label func(*core.Scope) string
+}
+
+// settingsChoice is a segmented control choosing one of options, the one
+// current returns highlighted; choosing one calls choose with its value.
+// Each option's button has the test ID testID + "-" + its value.
+func settingsChoice(cx *core.Scope, testID string, options []settingsOption, current func() string, choose func(string)) core.Node {
+	colors := ui.ColorsOf(cx)
+	buttons := make([]core.Node, 0, len(options))
+	for _, opt := range options {
+		active := func() bool { return current() == opt.value }
+		buttons = append(buttons, base.Button{
+			TestID:    testID + "-" + opt.value,
+			LabelFunc: func() string { return opt.label(cx) },
+			Selected:  active,
+			OnPress:   func(core.PressEvent) { choose(opt.value) },
+			Style: core.Style{
+				Height:         core.Pt(24),
+				Padding:        core.Symmetric(0, 10),
+				CornerRadius:   6,
+				BorderCurve:    core.BorderCurveContinuous,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if active() {
+					return core.Style{Background: colors.AccentFill(), FocusVisible: ui.FocusRing(cx, -2)}
+				}
+				return core.Style{
+					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
+					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return opt.label(cx) },
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						if active() {
+							return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.OnAccent()}
+						}
+						return core.Style{FontSize: 12, Color: colors.Muted()}
+					},
+				},
+			},
+		})
+	}
+	return core.View{
+		TestID: testID,
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          2,
+				Padding:      core.All(2),
+				CornerRadius: 8,
+				BorderCurve:  core.BorderCurveContinuous,
+				Background:   ui.Alpha(colors.Text(), 0.06),
+			}
+		},
+		Children: buttons,
 	}
 }
 

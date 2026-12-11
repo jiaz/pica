@@ -581,3 +581,27 @@ func TestOpenPicksClipsToo(t *testing.T) {
 	// The clip picked opens on the stage.
 	app.WaitFor("id:clip:C0001.MP4", 2*time.Second)
 }
+
+func TestClipControlsInTheTopBar(t *testing.T) {
+	app, _, _ := clipApp(t)
+	// Without desktop windows, Settings is a dialog in the window.
+	app.Key("mod+,")
+	app.Press("id:settings-toolbar-topbar")
+	app.Key("escape")
+	app.WaitForGone("id:settings-toolbar-topbar", time.Second)
+	app.Key("right")
+	arriveAtClip(t, app, "b.mp4")
+	app.Hover("id:stage")
+	app.WaitFor("id:toolbar-clip-track", time.Second)
+	if !inTopBar(app) {
+		t.Fatal("a clip's controls should sit in the top bar with the toolbar")
+	}
+	pill := app.Find("id:toolbar-pill").WindowFrame()
+	nav := app.Find("id:nav-pill").WindowFrame()
+	if w := app.Find("id:toolbar-clip-track").Frame.Size.Width; w < 80 || w > clipScrubberMin {
+		t.Fatalf("scrubber in the top bar is %v wide, want 80 to %v", w, clipScrubberMin)
+	}
+	if pill.Origin.X <= nav.Origin.X+nav.Size.Width {
+		t.Fatalf("the clip's toolbar %v runs into the navigation pill %v", pill, nav)
+	}
+}

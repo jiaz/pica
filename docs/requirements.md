@@ -535,6 +535,8 @@ holds clips (`4 photos, 8 videos`).
   are unavailable).
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
+- **Toolbar**: where the photo toolbar sits, remembered between runs: **Floating** (default), near
+  the bottom of the stage, or **Top Bar**, in the macOS top bar (see Floating toolbar and menus).
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
@@ -584,6 +586,14 @@ into two floating glass pills plus matching menus:
   actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
   windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
   the right Inspector sidebar rather than the floating bottom bar.
+- With **Toolbar** set to **Top Bar** in Settings, the photo toolbar sits in the macOS top bar
+  instead, right-aligned just before the Inspector toggle, at the navigation pill's height and
+  shape, its tooltips and menus opening below it, fading in and out with the navigation pill; the
+  photo is then free of controls. A clip's scrubber there fits the room the bar leaves it, from
+  `80 pt` to `200 pt`. Where the bar is too narrow for the navigation pill and the whole toolbar,
+  rotate folds into `•••` and the folder's name leaves the navigation pill; where it is too narrow
+  even for both compact, the toolbar floats over the stage as by default. Windows' and Linux's own
+  title bars keep it over the stage.
 - On a clip, the bottom toolbar holds previous/next, Play/Pause (`Space`), the elapsed time, a
   scrubber, the clip's length and Mute (`M`) in place of zoom and rotate, all off on a clip that
   can't play; the Photo and context menus hold Play/Pause and Mute in place of rotate. While a clip
