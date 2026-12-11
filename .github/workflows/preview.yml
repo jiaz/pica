@@ -343,9 +343,15 @@ jobs:
               --title "$title" \
               --notes-file notes.md
 
-            # 4. Delete superseded versioned preview DMGs to keep the release tidy.
+            # 4. Delete superseded versioned preview DMGs once they are a day old. An installed
+            #    copy can still hold the previous appcast (read just before step 2, or served from
+            #    GitHub's cached download redirect, or behind an update alert left open), and it
+            #    downloads that appcast's DMG afterwards: deleting it at once fails that download
+            #    with Sparkle's "An error occurred while downloading the update".
+            cutoff="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
             stale="$(gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
-              --jq '.assets[].name' | grep -E '^pica-preview-.+-macos-arm64\.dmg(\.sha256)?$' || true)"
+              --jq ".assets[] | select(.createdAt < \"$cutoff\") | .name" \
+              | grep -E '^pica-preview-.+-macos-arm64\.dmg(\.sha256)?$' || true)"
             for asset in $stale; do
               if [ "$asset" = "$versioned_dmg" ] || [ "$asset" = "${versioned_dmg}.sha256" ]; then
                 continue

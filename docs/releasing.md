@@ -85,7 +85,9 @@ stable `releases/latest` is never affected).
   `updates.feed: https://github.com/jiaz/pica/releases/download/preview/` and
   `updates.automatic_downloads: true` into `nsgo.yaml` at build time via `cmd/previewrelease`, so
   installed copies silently download new builds and update on restart (or immediately via
-  **Pica Preview → Check for Updates…**).
+  **Pica Preview → Check for Updates…**). Each build's versioned DMG stays on the release for a
+  day after a newer one replaces it, so a copy that read the previous appcast can still download
+  what it lists.
 - **One-line install**:
   `curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh`
 - **Direct DMG**:
