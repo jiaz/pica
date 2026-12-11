@@ -243,9 +243,15 @@ func (v *viewer) clipPosition() (pos, duration time.Duration) {
 }
 
 // clipControls are the HUD's controls on a clip, in place of zoom and rotate:
-// play and pause, the elapsed time, the scrubber, the length and mute.
-func (v *viewer) clipControls(cx *core.Scope) core.Node {
+// play and pause, the elapsed time, the scrubber, the length and mute; in
+// the top bar (top) with their tips below them and the scrubber fitting the
+// bar.
+func (v *viewer) clipControls(cx *core.Scope, top bool) core.Node {
 	colors := ui.ColorsOf(cx)
+	tip := core.PlaceTop
+	if top {
+		tip = core.PlaceBottom
+	}
 	noPlayer := func() bool { return !v.onClip() || v.clipCannotPlay() }
 	timeText := func(testID string, value func() string) core.Node {
 		return core.Text{
@@ -262,7 +268,7 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 		TestID: "toolbar-clip",
 		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 		Children: []core.Node{
-			toolbarAction(cx, "toolbar-play",
+			toolbarAction(cx, tip, "toolbar-play",
 				func() *core.SVG {
 					if v.clipIsPlaying() {
 						return icons.Pause()
@@ -286,7 +292,11 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 			core.View{
 				TestID: "toolbar-clip-track",
 				StyleFunc: func() core.Style {
-					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pt(clipScrubberWidth(v.stage.Get().W))}
+					w := clipScrubberWidth(v.stage.Get().W)
+					if top {
+						w = v.topBarScrubberWidth()
+					}
+					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Width: core.Pt(w)}
 				},
 				Children: []core.Node{
 					ui.Slider{
@@ -318,7 +328,7 @@ func (v *viewer) clipControls(cx *core.Scope) core.Node {
 				_, d := v.clipPosition()
 				return clipLength(d)
 			}),
-			toolbarAction(cx, "toolbar-mute",
+			toolbarAction(cx, tip, "toolbar-mute",
 				func() *core.SVG {
 					if v.clipMuted.Get() {
 						return icons.VolumeOff()
