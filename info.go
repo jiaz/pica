@@ -30,10 +30,11 @@ type details struct {
 }
 
 // infoRow is a line of the info panel: a section's title, or a label and
-// its value.
+// its value, whose text takes id as its test ID when it has one.
 type infoRow struct {
 	title        bool
 	label, value string
+	id           string
 }
 
 // key tells rows apart: a section's title from a label of the same words.
@@ -96,7 +97,10 @@ func (v *viewer) infoRows(cx *core.Scope) []infoRow {
 	m := d.meta
 	tr := locales.For(cx)
 	lang := i18n.Language(cx)
-	rows := []infoRow{{title: true, label: tr.InfoFile()}}
+	rows := []infoRow{
+		{title: true, label: tr.InfoFile()},
+		{label: tr.InfoName(), value: validUTF8(filepath.Base(p)), id: "info-name"},
+	}
 	add := func(label, value string) {
 		if value = validUTF8(value); value != "" {
 			rows = append(rows, infoRow{label: label, value: value})
@@ -340,11 +344,16 @@ func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, index func() int) 
 			}
 		},
 		Else: func(cx *core.Scope) core.Node {
+			// Rows are keyed by their label, so a row's ID stays its own.
+			id := core.Untracked(cx, row).id
+			if id == "" {
+				id = "info-value"
+			}
 			return core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return row().label }, StyleFunc: func() core.Style {
 					return core.Style{Width: core.Pt(92), FlexShrink: core.NoShrink, FontSize: 12, Color: colors.Muted()}
 				}},
-				core.Text{TestID: "info-value", ContentFunc: func() string { return row().value },
+				core.Text{TestID: id, ContentFunc: func() string { return row().value },
 					Style: core.Style{FlexShrink: core.Shrink(1), FontSize: 12}},
 			}}
 		},
