@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/evanoberholster/imagemeta"
-
 	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
+
+// TestMain gives the tests libpica_raw, which finds previews first.
+func TestMain(m *testing.M) { rawenginetest.Main(m) }
 
 func jpegOf(t *testing.T, w, h int) []byte {
 	t.Helper()
@@ -36,11 +38,11 @@ func write(t *testing.T, name string, data []byte) string {
 
 func orientation(t *testing.T, data []byte) uint16 {
 	t.Helper()
-	ex, err := imagemeta.Decode(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
+	o := JPEGOrientation(data)
+	if o == 0 {
+		t.Fatal("the JPEG says no orientation")
 	}
-	return uint16(ex.IFD0.Orientation)
+	return o
 }
 
 func size(t *testing.T, data []byte) image.Point {
