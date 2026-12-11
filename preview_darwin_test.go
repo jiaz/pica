@@ -221,9 +221,13 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 	addShot(emptyApp, "empty", "Empty Window")
 
 	// 2. Main interactive session: screenshots + interaction video.
+	// The HUD stays pinned: the tour runs past its idle delay, and its
+	// presses, which move no pointer, would find it hidden.
 	launchPath = firstPhoto
 	defer func() { launchPath = "" }()
-	app := nsgotest.Start(t, Root, nsgotest.Size(1060, 680))
+	app := nsgotest.Start(t, Root, nsgotest.Size(1060, 680), nsgotest.Storage(map[string]string{
+		"toolbar.pinned": persistedJSON(t, true),
+	}))
 	app.WaitUntil(5*time.Second, func() bool {
 		vs := app.Query("id:photo:temple.png")
 		return len(vs) > 0 && vs[0].Style.Opacity == 1
