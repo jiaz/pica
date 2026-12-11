@@ -60,5 +60,6 @@ replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0
 //   - Scroll edges show only over content scrolled under and fade it over a
 //     see-through background, as AppKit's do (branch fix/macos-edge-under,
 //     https://github.com/nsgo-dev/nsgo/pull/4197): the Navigation list's rows
-//     soften under its header as in Finder's sidebar.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211205458-e90bed203ce1
+//     soften under its header as in Finder's sidebar, and stay drawn while
+//     the list scrolls, as the fade follows the content's translation.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211213724-ad22d48fe228
