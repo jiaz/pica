@@ -166,8 +166,10 @@ they keep compiling.
   the window lags the player's layer, so a test can't time it.
 - `internal/cardwatch`: the volumes under `/Volumes`, now and after every mount and unmount (kernel
   `EVFILT_FS` events, no timer), which of them are camera cards (local exFAT/FAT with `DCIM` at the
-  root), and ejecting one with `diskutil`; other targets report none. Its darwin test attaches a disk
-  image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` and `TestCardPillOnMac`
+  root, shown in Finder: the tests' fake cards are attached hidden, so a Pica open on a CI runner or
+  a dev Mac doesn't list them; `cardwatch.HiddenCards`, which the tests' `TestMain` turns on, lets
+  tests see them), and ejecting one with `diskutil`; other targets report none. Its darwin test
+  attaches a disk image from `./scripts/fake-card.sh`; `TestCardDevicesOnMac` and `TestCardPillOnMac`
   (`devices_darwin_test.go`) mount one in a real window to verify the sidebar row, the stage pill
   and Import… action, browsing and ejecting.
 - `internal/fakecard`: the darwin tests' camera cards. `Create` builds one with
@@ -274,7 +276,7 @@ go tool nsgo test                                    # headless tests, every pac
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
-./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse
+./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse (only tests see it; `attach -f` shows it in Finder and a running Pica)
 ./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)
 ./scripts/fake-card.sh detach card.dmg               # unmount it and detach the image
 ./scripts/push-ci.sh                                 # dual-push current branch to origin + gitlab (triggers gitlab-ci/macos)

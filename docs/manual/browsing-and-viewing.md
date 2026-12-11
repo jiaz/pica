@@ -48,7 +48,7 @@ The sidebar is split into up to three zones:
 
 ### Camera Cards
 
-Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a **Devices** section appears at the top of the sidebar, above **Places**. Pica recognizes a card as a local exFAT or FAT volume with a `DCIM` folder at its root, and notices it the moment macOS mounts it, without polling.
+Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a **Devices** section appears at the top of the sidebar, above **Places**. Pica recognizes a card as a local exFAT or FAT volume with a `DCIM` folder at its root that Finder shows, and notices it the moment macOS mounts it, without polling.
 
 - **Browse a card**: Click its row to open the first folder inside `DCIM` that holds photos (such as `DCIM/100MSDCF`), or `DCIM` itself when none does. The row stays highlighted while you browse anywhere on the card, and **Navigation** shows the card's other folders.
 - **Import**: Click the import button on the row, just before eject, to open the card in the [Import window](./importing.md).

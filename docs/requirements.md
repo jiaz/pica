@@ -356,8 +356,9 @@ holds clips (`4 photos, 8 videos`).
 
 ### Importing
 
-- A camera card (a local exFAT or FAT volume under `/Volumes` with a `DCIM` folder at its root)
-  shows in a **Devices** section at the top of the Folders sidebar, above **Places**, while it is
+- A camera card (a local exFAT or FAT volume under `/Volumes` with a `DCIM` folder at its root,
+  shown in Finder; a volume mounted hidden from Finder, as test disk images are, is no card) shows
+  in a **Devices** section at the top of the Folders sidebar, above **Places**, while it is
   mounted: one row per card with its volume name, a card icon and an Eject button (tooltip
   **Eject**). The section is absent while no card is mounted.
 - Pica notices cards from the kernel's mount and unmount events, with no timer and no polling. It
