@@ -315,11 +315,17 @@ holds clips (`4 photos, 8 videos`).
   scrollable list of the current folder and its siblings in Finder's natural order, flush with the
   header's name, the current folder highlighted and its immediate subfolders indented beneath it.
   The header's name comes from the open folder's path, so it shows as soon as a folder, or a photo
-  opened on its own, opens, before the siblings are read. Only the arrow (or Command+↑) goes up,
+  opened on its own, opens, before the siblings are read. The list follows at once too, from what
+  is already known while the folder is read: a sibling or subfolder of the folder open before
+  lists its siblings with no new read, the folder open before goes beneath its parent, and any
+  other folder shows alone until its siblings are read, so the list never shows the rows of the
+  folder open before under the new header. Only the arrow (or Command+↑) goes up,
   and the highlighted row is always the open folder. As the list scrolls, macOS lets rows glide
-  beneath the header with a progressive soft blur edge (`EdgeEffectSoft`) paired with a
-  scroll-triggered top fade so the first row stays sharp at rest while scrolled rows dissolve
-  cleanly before the header's text; Windows and Linux soften the top scroll edge with a
+  beneath the header and soften there as AppKit's soft scroll edge softens them (Finder's sidebar
+  under its title bar): a blur (`EdgeEffectSoft`) and a fade into the sidebar's material over the
+  same band, both growing toward the top, so a row passing under the header softens as a whole
+  instead of being cut across. The band ends at the header's lower edge at rest, so the first row
+  stays sharp, and reaches 12 pt past it once rows scroll under; Windows and Linux soften the top scroll edge with a
   scroll-triggered alpha fade (also used when **Places** overflows). The sidebar's section
   headings (Devices, Places, Navigation) and the folder name in Navigation's header share one
   title-case style, as in Finder's sidebar.

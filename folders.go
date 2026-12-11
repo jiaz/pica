@@ -667,6 +667,56 @@ func hasFolderEntry(entries []folder.Entry, cleanPath string) bool {
 	return false
 }
 
+// knownSiblings returns the folders beside clean, whose parent is parent,
+// when nb, the neighbors read for another folder, lists them already: the
+// same siblings for a sibling of nb's folder, and its subfolders for one of
+// them.
+func knownSiblings(nb folder.Neighbors, clean, parent string) ([]folder.Entry, bool) {
+	switch {
+	case nb.Dir == "":
+		return nil, false
+	case nb.Parent == parent && hasFolderEntry(nb.Siblings, clean):
+		return nb.Siblings, true
+	case nb.Dir == parent && hasFolderEntry(nb.Children, clean):
+		return nb.Children, true
+	}
+	return nil, false
+}
+
+// listedNeighbors is what Navigation lists for the open folder dir: nb when
+// nb was read for dir. While dir's own are read, it is what nb, read for the
+// folder open before, already says: dir's siblings when nb lists them, or dir
+// alone, and nb's siblings as dir's subfolders when dir is nb's parent. So the
+// list never shows the folder open before under the header naming dir's parent.
+func listedNeighbors(dir string, nb folder.Neighbors) folder.Neighbors {
+	if dir == "" {
+		return folder.Neighbors{}
+	}
+	clean := filepath.Clean(dir)
+	if nb.Dir == clean {
+		return nb
+	}
+	parent, hasParent := folder.Parent(clean)
+	out := folder.Neighbors{Dir: clean, Parent: parent}
+	if hasParent {
+		if sibs, ok := knownSiblings(nb, clean, parent); ok {
+			out.Siblings = sibs
+		} else {
+			out.Siblings = []folder.Entry{{Name: filepath.Base(clean), Path: clean}}
+		}
+	}
+	if nb.Dir != "" && nb.Parent == clean {
+		out.Children = nb.Siblings
+	}
+	return out
+}
+
+// sameNeighbors reports whether a and b list the same folders.
+func sameNeighbors(a, b folder.Neighbors) bool {
+	return a.Dir == b.Dir && a.Parent == b.Parent &&
+		slices.Equal(a.Siblings, b.Siblings) && slices.Equal(a.Children, b.Children)
+}
+
 // invalidateNeighbors marks cached sidebar/navigation folder listings stale
 // and, while browsing UI is open, refreshes them off the engine without
 // clearing the currently shown rows first.
@@ -720,15 +770,14 @@ func (v *viewer) syncNeighbors() {
 	haveChildren := !stale && v.openedDir == clean
 	children := v.openedSubdirs
 	parent, hasParent := folder.Parent(clean)
-	// Navigating between siblings under the same parent can reuse the already
-	// listed sibling slice alongside the opened folder's subdirectories with
-	// zero extra ReadDir round-trips, provided the target is already present in
-	// the cached sibling list and neighbors haven't been invalidated.
-	if haveChildren && (!hasParent || (prev.Parent == parent && hasFolderEntry(prev.Siblings, clean))) {
+	// Moving to a sibling, or into a subfolder, of the folder whose neighbors
+	// are cached reuses the siblings they list alongside the opened folder's
+	// subdirectories, with no extra ReadDir, unless they were invalidated.
+	sibs, known := knownSiblings(prev, clean, parent)
+	if haveChildren && (!hasParent || known) {
 		v.neighborsLoading = ""
-		var sibs []folder.Entry
-		if hasParent {
-			sibs = prev.Siblings
+		if !hasParent {
+			sibs = nil
 		}
 		v.neighbors.Set(folder.Neighbors{
 			Dir:      clean,
@@ -1273,14 +1322,19 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
+	// The list follows the open folder at once, as its header does, from what
+	// is known of its neighbors until they are read (listedNeighbors).
+	listed := core.NewMemoFunc(cx, func() folder.Neighbors {
+		return listedNeighbors(v.dir.Get(), v.neighbors.Get())
+	}, sameNeighbors)
 	folderTree := core.Show{
 		When: func() bool { return v.dir.Get() != "" },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
-				When: func() bool { return len(v.neighbors.Get().Siblings) > 0 },
+				When: func() bool { return len(listed.Get().Siblings) > 0 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Each(
-						func() []folder.Entry { return v.neighbors.Get().Siblings },
+						func() []folder.Entry { return listed.Get().Siblings },
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, item func() folder.Entry, _ func() int) core.Node {
 							entry := item()
@@ -1293,10 +1347,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									v.sidebarNavRow(cx, "sidebar-dir:"+entry.Name, "sidebar-pin:"+entry.Name, entry.Name, entry.Path, 0, isCurrent),
 									core.Show{
-										When: func() bool { return isCurrent() && len(v.neighbors.Get().Children) > 0 },
+										When: func() bool { return isCurrent() && len(listed.Get().Children) > 0 },
 										Then: func(cx *core.Scope) core.Node {
 											return core.Each(
-												func() []folder.Entry { return v.neighbors.Get().Children },
+												func() []folder.Entry { return listed.Get().Children },
 												func(e folder.Entry) string { return e.Path },
 												func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 													c := child()
@@ -1313,7 +1367,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				Else: func(cx *core.Scope) core.Node {
 					// At filesystem root (no siblings): show immediate subfolders directly.
 					return core.Each(
-						func() []folder.Entry { return v.neighbors.Get().Children },
+						func() []folder.Entry { return listed.Get().Children },
 						func(e folder.Entry) string { return e.Path },
 						func(cx *core.Scope, child func() folder.Entry, _ func() int) core.Node {
 							c := child()
@@ -1336,10 +1390,11 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 
 	var navBody []core.Node
 	if effectiveOS(cx) == core.OSMacOS {
-		// On macOS, let sibling rows glide under the Navigation header with a
-		// progressive soft blur edge (EdgeEffectSoft) paired with a
-		// scroll-triggered top alpha fade so rows remain crisp at rest and
-		// dissolve cleanly before the header.
+		// On macOS, sibling rows glide under the Navigation header and soften
+		// as AppKit's soft scroll edge softens them: NSGo's soft edge blurs
+		// them more toward the top, and a mask fades them into the sidebar's
+		// material over the same band. Both come in as rows scroll under the
+		// header, so the first row is sharp at rest.
 		navBarHeight := core.NewSignal(cx, core.Points(38))
 		navScroll := core.Scroll{
 			TestID:      "sidebar-nav-scroll",
@@ -1353,7 +1408,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			OnScroll: func(e core.ScrollEvent) {
 				var y core.Points
 				if e.ContentSize.Height > e.Size.Height {
-					y = min(max(e.Offset.Y, 0), sidebarBlurFadeRange)
+					y = min(max(e.Offset.Y, 0), sidebarSoftEdgeTail)
 				}
 				if y != navScrollY.GetUntracked() {
 					navScrollY.Set(y)
@@ -1373,14 +1428,17 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				},
 			},
 		}
-		// Keep NSGo's 24pt soft edge tail ending cleanly at the bottom of the
-		// overlaid header so the first visible row stays 100% sharp at rest.
+		// edgeEnd is where the soft edge's blur and fade end: the header's
+		// lower edge at rest, so the first row is sharp, moving down to half
+		// NSGo's soft edge tail below it as rows scroll a tail's length under
+		// the header, so rows soften a little before they reach it.
+		edgeEnd := func() core.Points { return navBarHeight.Get() + 2 + navScrollY.Get()/2 }
 		edgeBar := core.View{
 			EdgeBar:       core.EdgeBar{Scroll: navScrollRef, Side: core.SideTop},
 			PointerEvents: core.PointerEventsNone,
 			Style:         core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0)},
 			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(max(0, navBarHeight.Get()+2-sidebarSoftEdgeTail))}
+				return core.Style{Height: core.Pt(max(0, edgeEnd()-sidebarSoftEdgeTail))}
 			},
 		}
 		overlayHeader := core.View{
@@ -1408,7 +1466,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				if navScrollY.Get() <= 0.5 {
 					return core.Style{}
 				}
-				return core.Style{Mask: scrollUnderFadeMask(navBarHeight.Get(), navScrollY.Get()/sidebarBlurFadeRange)}
+				return core.Style{Mask: scrollUnderFadeMask(edgeEnd(), float32(navScrollY.Get()/sidebarSoftEdgeTail))}
 			},
 			Children: []core.Node{navScroll},
 		}
@@ -2048,13 +2106,10 @@ const (
 	// feather the top scroll edge on non-macOS Navigation lists and overflowing
 	// Places lists.
 	sidebarScrollFadeMax core.Points = 26
-	// sidebarSoftEdgeTail matches NSGo's soft edge blur tail past EdgeBar
-	// (driver.SoftEdgeTail), subtracted from EdgeBar's height so the blur band
-	// stops cleanly at the header's lower edge when resting at the top.
+	// sidebarSoftEdgeTail is how far NSGo's soft edge blurs past its bars
+	// (driver.SoftEdgeTail), and the scroll over which the Navigation
+	// header's soft edge comes in.
 	sidebarSoftEdgeTail core.Points = 24
-	// sidebarBlurFadeRange is the scroll distance over which the macOS
-	// scroll-under alpha mask ramps in to keep the overlaid header legible.
-	sidebarBlurFadeRange core.Points = 28
 )
 
 // topScrollFadeMask builds a smooth ease-in vertical alpha mask that softens a
@@ -2081,28 +2136,26 @@ func topScrollFadeMask(scrollY core.Points) *core.Gradient {
 	}
 }
 
-// scrollUnderFadeMask pairs with EdgeEffectSoft on macOS so progressively
-// blurred rows glide visibly beneath the Navigation header while dissolving
-// cleanly before reaching its text.
-func scrollUnderFadeMask(barHeight, strength core.Points) *core.Gradient {
-	k := float32(min(max(strength, 0), 1))
-	if k <= 0.01 || barHeight <= 0 {
+// scrollUnderFadeMask fades the Navigation list into the sidebar's material
+// over its soft edge's band, from clear at the top to opaque at end, where the
+// blur ends too, as AppKit's soft scroll edge fades content into its bar. It
+// eases in so the header's name stays legible over what passes under it, and
+// strength (0 to 1) brings it in as rows scroll under the header.
+func scrollUnderFadeMask(end core.Points, strength float32) *core.Gradient {
+	k := min(max(strength, 0), 1)
+	if k <= 0.01 || end <= 0 {
 		return nil
 	}
-	a := func(target float32) core.Color {
-		return core.RGBA(0xffffff, 1-(1-target)*k)
+	const steps = 8
+	stops := make([]core.ColorStop, 0, steps+2)
+	for i := range steps + 1 {
+		t := float32(i) / steps
+		stops = append(stops, core.ColorStop{Color: core.RGBA(0xffffff, 1-(1-sidebarEdgeAlpha(t))*k), At: core.Pt(end * core.Points(t))})
 	}
-	return &core.Gradient{
-		Kind:  core.GradientLinear,
-		Angle: 180,
-		Space: core.ColorSpaceSRGB,
-		Stops: []core.ColorStop{
-			{Color: a(0.00), At: core.Pt(0)},
-			{Color: a(0.00), At: core.Pt(barHeight * 0.45)},
-			{Color: a(0.24), At: core.Pt(barHeight * 0.72)},
-			{Color: a(0.68), At: core.Pt(barHeight * 0.94)},
-			{Color: core.RGBA(0xffffff, 1.00), At: core.Pt(barHeight + 10)},
-			{Color: core.RGBA(0xffffff, 1.00), At: core.Pct(100)},
-		},
-	}
+	stops = append(stops, core.ColorStop{Color: core.RGBA(0xffffff, 1), At: core.Pct(100)})
+	return &core.Gradient{Kind: core.GradientLinear, Angle: 180, Space: core.ColorSpaceSRGB, Stops: stops}
 }
+
+// sidebarEdgeAlpha is the Navigation list's opacity t of the way down its soft
+// edge's band.
+func sidebarEdgeAlpha(t float32) float32 { return t * t * (3 - 2*t) }
