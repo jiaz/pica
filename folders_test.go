@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -887,4 +888,222 @@ func TestSidebarPinAndDragOnMac(t *testing.T) {
 	app.Hover("id:sidebar-pinned:Hokkaido")
 	app.Press("id:sidebar-unpin:Hokkaido")
 	app.WaitForGone("id:sidebar-pinned:Hokkaido", 2*time.Second)
+}
+
+func TestSidebarScrollEdgeByPlatform(t *testing.T) {
+	makeManySiblings := func(t *testing.T, app *nsgotest.App) (yearDir, openPhoto string, dirs []string) {
+		t.Helper()
+		yearDir = filepath.Join(t.TempDir(), "2026")
+		for i := 1; i <= 20; i++ {
+			d := filepath.Join(yearDir, fmt.Sprintf("2026-01-%02d", i))
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			dirs = append(dirs, d)
+		}
+		openPhoto = writeTestPhoto(t, app, dirs[0], "a.png", image.Pt(400, 300))
+		return yearDir, openPhoto, dirs
+	}
+	hasMask := func(v *nsgotest.View) bool {
+		return v != nil && v.Style.Effects != nil && v.Style.Effects.Mask != nil
+	}
+
+	t.Run("macOS uses progressive blur scroll-under and top fade", func(t *testing.T) {
+		app := nsgotest.Start(t, Root, nsgotest.Size(1000, 620), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+		_, openPhoto, dirs := makeManySiblings(t, app)
+		app.DropFiles("id:stage", fileURL(openPhoto))
+		shown(t, app, "a.png")
+
+		app.Key("b")
+		app.WaitFor("id:sidebar-nav-header-overlay", time.Second)
+		app.WaitFor("id:sidebar-dir:2026-01-20", time.Second)
+
+		scroll := app.Find("id:sidebar-nav-scroll")
+		topEdge := scroll.Scroll.Edges[0]
+		if topEdge.Drawn() != core.EdgeEffectSoft {
+			t.Fatalf("macOS sidebar-nav-scroll top edge = %v, want EdgeEffectSoft", topEdge.Drawn())
+		}
+		// Blur band must end at or above the first visible row so the first row
+		// stays completely sharp when resting at scrollY == 0.
+		scrollTop := scroll.WindowFrame().Origin.Y
+		firstRowTop := app.Find("id:sidebar-dir:2026-01-01").WindowFrame().Origin.Y
+		if blurBottom := scrollTop + topEdge.Band(); blurBottom > firstRowTop+0.5 {
+			t.Fatalf("macOS blur band bottom (%v) overlaps resting first row top (%v)", blurBottom, firstRowTop)
+		}
+		if hasMask(app.Find("id:sidebar-nav-scroll-wrap")) {
+			t.Fatal("macOS sidebar-nav-scroll-wrap should have no mask while resting at top")
+		}
+
+		// Scrolling engages the scroll-under fade mask and keeps the overlaid
+		// parent row interactive.
+		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
+		app.WaitUntil(time.Second, func() bool {
+			return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
+		})
+
+		// Scrolling back to top clears the mask.
+		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 0})
+		app.WaitUntil(time.Second, func() bool {
+			return !hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
+		})
+
+		// Overflowing Places also gets a scroll-triggered top fade mask.
+		uris := make([]string, 0, 10)
+		for _, d := range dirs[:10] {
+			uris = append(uris, fileURL(d))
+		}
+		app.DropFiles("id:sidebar-places", uris...)
+		app.WaitFor("id:sidebar-pinned:2026-01-10", time.Second)
+		if hasMask(app.Find("id:sidebar-places-scroll-wrap")) {
+			t.Fatal("sidebar-places-scroll-wrap should have no mask while resting at top")
+		}
+		app.ScrollTo("id:sidebar-places-scroll", core.Point{Y: 60})
+		app.WaitUntil(time.Second, func() bool {
+			return hasMask(app.Find("id:sidebar-places-scroll-wrap"))
+		})
+		app.ScrollTo("id:sidebar-places-scroll", core.Point{Y: 0})
+		app.WaitUntil(time.Second, func() bool {
+			return !hasMask(app.Find("id:sidebar-places-scroll-wrap"))
+		})
+
+		// Parent button in the overlay remains clickable while scrolled.
+		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
+		app.WaitUntil(time.Second, func() bool {
+			return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
+		})
+		app.Press("id:sidebar-parent")
+		app.WaitUntil(time.Second, func() bool {
+			return app.Find("id:nav-folder").Text == "2026"
+		})
+	})
+
+	for _, tc := range []struct {
+		name string
+		os   core.OS
+	}{
+		{name: "Windows", os: core.OSWindows},
+		{name: "Linux", os: core.OSLinux},
+	} {
+		t.Run(tc.name+" uses top alpha fade without blur overlay", func(t *testing.T) {
+			app := nsgotest.Start(t, Root, nsgotest.Size(1000, 620), nsgotest.Environment(core.Environment{OS: tc.os, Idiom: core.IdiomDesktop}))
+			_, openPhoto, _ := makeManySiblings(t, app)
+			app.DropFiles("id:stage", fileURL(openPhoto))
+			shown(t, app, "a.png")
+
+			app.Key("b")
+			app.WaitFor("id:sidebar-dir:2026-01-20", time.Second)
+
+			if app.Exists("id:sidebar-nav-header-overlay") {
+				t.Fatalf("%s should not mount macOS overlay header", tc.name)
+			}
+			scroll := app.Find("id:sidebar-nav-scroll")
+			if got := scroll.Scroll.Edges[0].Drawn(); got != core.EdgeEffectHidden {
+				t.Fatalf("%s sidebar-nav-scroll top edge = %v, want EdgeEffectHidden", tc.name, got)
+			}
+			if hasMask(app.Find("id:sidebar-nav-scroll-wrap")) {
+				t.Fatalf("%s sidebar-nav-scroll-wrap should have no mask while resting at top", tc.name)
+			}
+
+			app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
+			app.WaitUntil(time.Second, func() bool {
+				return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
+			})
+
+			app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 0})
+			app.WaitUntil(time.Second, func() bool {
+				return !hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
+			})
+		})
+	}
+}
+
+func TestSidebarScrollEdgeOnMac(t *testing.T) {
+	if nsgotest.Target() != "macos" {
+		t.Skip("verifies real macOS sidebar scroll edge rendering: nsgo test -target macos")
+	}
+	yearDir := filepath.Join(t.TempDir(), "2026")
+	var dirs []string
+	for i := 1; i <= 20; i++ {
+		d := filepath.Join(yearDir, fmt.Sprintf("2026-02-%02d", i))
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dirs = append(dirs, d)
+	}
+	hero := filepath.Join(dirs[6], "photo.png")
+	img := image.NewRGBA(image.Rect(0, 0, 800, 540))
+	for y := range 540 {
+		for x := range 800 {
+			img.SetRGBA(x, y, color.RGBA{
+				R: uint8(42 + 40*x/800),
+				G: uint8(78 + 70*(540-y)/540),
+				B: uint8(44 + 35*y/540),
+				A: 255,
+			})
+		}
+	}
+	f, err := os.Create(hero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	launchPath = hero
+	t.Cleanup(func() { launchPath = "" })
+
+	// 1. Native macOS: progressive blur scroll-under + top fade.
+	macApp := nsgotest.Start(t, Root, nsgotest.Size(920, 620), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	macApp.WaitUntil(5*time.Second, func() bool {
+		vs := macApp.Query("id:photo:photo.png")
+		return len(vs) > 0 && vs[0].Style.Opacity == 1
+	})
+	macApp.WaitFor("id:sidebar-nav-header-overlay", 2*time.Second)
+	macApp.WaitFor("id:sidebar-dir:2026-02-20", 2*time.Second)
+	macApp.Screenshot("sidebar-edge-macos-rest")
+	macApp.Scroll("id:sidebar-nav-scroll", 165)
+	macApp.WaitUntil(2*time.Second, func() bool {
+		v := macApp.Find("id:sidebar-nav-scroll-wrap")
+		return v != nil && v.Style.Effects != nil && v.Style.Effects.Mask != nil
+	})
+	// Wait for macOS eased wheel settle before snapping the screenshot.
+	time.Sleep(350 * time.Millisecond)
+	macApp.Screenshot("sidebar-edge-macos-scrolled")
+
+	// Verify parent row remains clickable while scrolled.
+	macApp.Press("id:sidebar-parent")
+	macApp.WaitUntil(2*time.Second, func() bool {
+		return macApp.Find("id:nav-folder").Text == "2026"
+	})
+
+	// 2. Simulated Windows chrome: scroll-triggered top alpha fade (Option A).
+	prevOS := previewOSOverride
+	previewOSOverride = core.OSWindows
+	t.Cleanup(func() { previewOSOverride = prevOS })
+
+	winApp := nsgotest.Start(t, Root, nsgotest.Size(920, 620), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	winApp.WaitUntil(5*time.Second, func() bool {
+		vs := winApp.Query("id:photo:photo.png")
+		return len(vs) > 0 && vs[0].Style.Opacity == 1
+	})
+	winApp.WaitFor("id:sidebar-dir:2026-02-20", 2*time.Second)
+	if winApp.Exists("id:sidebar-nav-header-overlay") {
+		t.Fatal("Windows preview should use top alpha fade, not macOS blur overlay")
+	}
+	winApp.Scroll("id:sidebar-nav-scroll", 165)
+	winApp.WaitUntil(2*time.Second, func() bool {
+		v := winApp.Find("id:sidebar-nav-scroll-wrap")
+		return v != nil && v.Style.Effects != nil && v.Style.Effects.Mask != nil
+	})
+	time.Sleep(350 * time.Millisecond)
+	winApp.Screenshot("sidebar-edge-windows-scrolled")
 }

@@ -887,6 +887,117 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		return d.path != "" && !d.pinned && (v.placesInAppDropOver.Get() || v.placesRowDropOver.Get())
 	}
 
+	placesScrollY := core.NewSignal(cx, core.Points(0))
+	var placesViewH, placesContentH core.Points
+	syncPlacesFade := func() {
+		if placesContentH <= placesViewH && placesScrollY.GetUntracked() != 0 {
+			placesScrollY.Set(0)
+		}
+	}
+	placesList := core.View{
+		TestID: "sidebar-places-scroll-wrap",
+		Style:  core.Style{MinHeight: core.Pt(0)},
+		StyleFunc: func() core.Style {
+			return core.Style{Mask: topScrollFadeMask(placesScrollY.Get())}
+		},
+		Children: []core.Node{
+			core.Scroll{
+				TestID: "sidebar-places-scroll",
+				Style:  core.Style{MaxHeight: core.Pt(249), MinHeight: core.Pt(0)},
+				OnLayout: func(b core.Bounds) {
+					placesViewH = b.Size.Height
+					syncPlacesFade()
+				},
+				OnScroll: func(e core.ScrollEvent) {
+					var y core.Points
+					if e.ContentSize.Height > e.Size.Height {
+						y = min(max(e.Offset.Y, 0), sidebarScrollFadeMax)
+					}
+					if y != placesScrollY.GetUntracked() {
+						placesScrollY.Set(y)
+					}
+				},
+				Children: []core.Node{
+					core.View{
+						OnLayout: func(b core.Bounds) {
+							placesContentH = b.Size.Height
+							syncPlacesFade()
+						},
+						Style: core.Style{Position: core.Relative, Padding: core.Edges{Top: 3, Bottom: 7}, Gap: 2},
+						Children: []core.Node{
+							core.Each(
+								v.standardPlaces.Get,
+								func(p place) string { return p.id },
+								func(cx *core.Scope, item func() place, _ func() int) core.Node {
+									return v.sidebarPlaceRow(cx, item())
+								},
+							),
+							core.View{
+								Style: core.Style{Position: core.Relative, Gap: 2},
+								Children: []core.Node{
+									core.Each(
+										v.pinnedFolders.Get,
+										func(p string) string { return p },
+										func(cx *core.Scope, item func() string, _ func() int) core.Node {
+											return v.sidebarPinnedRow(cx, item())
+										},
+									),
+									core.Show{
+										When: func() bool {
+											return placesOuterEdge.Get() == dropEdgeBefore && len(v.pinnedFolders.Get()) > 0
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return placesInsertionBar(cx, true)
+										},
+									},
+								},
+							},
+							core.Show{
+								When: func() bool {
+									return len(v.standardPlaces.Get()) == 0 && len(v.pinnedFolders.Get()) == 0
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										TestID: "sidebar-places-empty",
+										Style: core.Style{
+											Height:         core.Pt(26),
+											Padding:        core.Symmetric(0, 8),
+											JustifyContent: core.JustifyCenter,
+										},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string { return locales.SidebarDropToPin(cx) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize: 11.5,
+														Color:    colors.Muted(),
+													}
+												},
+											},
+										},
+									}
+								},
+							},
+							core.Show{
+								When: func() bool {
+									hasRows := len(v.standardPlaces.Get()) > 0 || len(v.pinnedFolders.Get()) > 0
+									if !hasRows {
+										return false
+									}
+									return placesOuterEdge.Get() == dropEdgeAfter || v.placesFileDropOver.Get()
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return placesInsertionBarAt(cx, false, 0)
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
 	placesSection := dragdrop.Target{
 		Accept: func(data any) bool {
 			d, ok := data.(sidebarFolderDrag)
@@ -980,82 +1091,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						pinPickBtn,
 					},
 				},
-				core.Scroll{
-					Style: core.Style{MaxHeight: core.Pt(249), MinHeight: core.Pt(0)},
-					Children: []core.Node{
-						core.View{
-							Style: core.Style{Position: core.Relative, Padding: core.Edges{Top: 3, Bottom: 7}, Gap: 2},
-							Children: []core.Node{
-								core.Each(
-									v.standardPlaces.Get,
-									func(p place) string { return p.id },
-									func(cx *core.Scope, item func() place, _ func() int) core.Node {
-										return v.sidebarPlaceRow(cx, item())
-									},
-								),
-								core.View{
-									Style: core.Style{Position: core.Relative, Gap: 2},
-									Children: []core.Node{
-										core.Each(
-											v.pinnedFolders.Get,
-											func(p string) string { return p },
-											func(cx *core.Scope, item func() string, _ func() int) core.Node {
-												return v.sidebarPinnedRow(cx, item())
-											},
-										),
-										core.Show{
-											When: func() bool {
-												return placesOuterEdge.Get() == dropEdgeBefore && len(v.pinnedFolders.Get()) > 0
-											},
-											Then: func(cx *core.Scope) core.Node {
-												return placesInsertionBar(cx, true)
-											},
-										},
-									},
-								},
-								core.Show{
-									When: func() bool {
-										return len(v.standardPlaces.Get()) == 0 && len(v.pinnedFolders.Get()) == 0
-									},
-									Then: func(cx *core.Scope) core.Node {
-										return core.View{
-											TestID: "sidebar-places-empty",
-											Style: core.Style{
-												Height:         core.Pt(26),
-												Padding:        core.Symmetric(0, 8),
-												JustifyContent: core.JustifyCenter,
-											},
-											Children: []core.Node{
-												core.Text{
-													ContentFunc: func() string { return locales.SidebarDropToPin(cx) },
-													MaxLines:    1,
-													StyleFunc: func() core.Style {
-														return core.Style{
-															FontSize: 11.5,
-															Color:    colors.Muted(),
-														}
-													},
-												},
-											},
-										}
-									},
-								},
-								core.Show{
-									When: func() bool {
-										hasRows := len(v.standardPlaces.Get()) > 0 || len(v.pinnedFolders.Get()) > 0
-										if !hasRows {
-											return false
-										}
-										return placesOuterEdge.Get() == dropEdgeAfter || v.placesFileDropOver.Get()
-									},
-									Then: func(cx *core.Scope) core.Node {
-										return placesInsertionBarAt(cx, false, 0)
-									},
-								},
-							},
-						},
-					},
-				},
+				placesList,
 			},
 		},
 	}
@@ -1238,6 +1274,152 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 		},
 	}
 
+	navScrollRef := &core.Ref{}
+	navScrollY := core.NewSignal(cx, core.Points(0))
+	var navViewH, navContentH core.Points
+	syncNavFade := func() {
+		if navContentH <= navViewH && navScrollY.GetUntracked() != 0 {
+			navScrollY.Set(0)
+		}
+	}
+
+	var navBody []core.Node
+	if effectiveOS(cx) == core.OSMacOS {
+		// On macOS, let sibling rows glide under the Navigation heading and
+		// pinned parent row with a progressive soft blur edge (EdgeEffectSoft)
+		// paired with a scroll-triggered top alpha fade so rows remain crisp
+		// at rest and dissolve cleanly before reaching the heading.
+		navBarHeight := core.NewSignal(cx, core.Points(68))
+		navScroll := core.Scroll{
+			TestID:      "sidebar-nav-scroll",
+			Ref:         navScrollRef,
+			EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft},
+			Style:       core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			OnLayout: func(b core.Bounds) {
+				navViewH = b.Size.Height
+				syncNavFade()
+			},
+			OnScroll: func(e core.ScrollEvent) {
+				var y core.Points
+				if e.ContentSize.Height > e.Size.Height {
+					y = min(max(e.Offset.Y, 0), sidebarBlurFadeRange)
+				}
+				if y != navScrollY.GetUntracked() {
+					navScrollY.Set(y)
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					OnLayout: func(b core.Bounds) {
+						navContentH = b.Size.Height
+						syncNavFade()
+					},
+					Style: core.Style{Gap: 2},
+					StyleFunc: func() core.Style {
+						return core.Style{Padding: core.Edges{Top: navBarHeight.Get() + 2, Right: 10, Bottom: 10, Left: 10}}
+					},
+					Children: []core.Node{folderTree},
+				},
+			},
+		}
+		// Keep NSGo's 24pt soft edge tail ending cleanly at the bottom of the
+		// overlaid header so the first visible row stays 100% sharp at rest.
+		edgeBar := core.View{
+			EdgeBar:       core.EdgeBar{Scroll: navScrollRef, Side: core.SideTop},
+			PointerEvents: core.PointerEventsNone,
+			Style:         core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0)},
+			StyleFunc: func() core.Style {
+				return core.Style{Height: core.Pt(max(0, navBarHeight.Get()+2-sidebarSoftEdgeTail))}
+			},
+		}
+		overlayHeader := core.View{
+			TestID:       "sidebar-nav-header-overlay",
+			ScrollTarget: func() *core.Ref { return navScrollRef },
+			OnLayout: func(b core.Bounds) {
+				if b.Size.Height > 0 && b.Size.Height != navBarHeight.GetUntracked() {
+					navBarHeight.Set(b.Size.Height)
+				}
+			},
+			Style: core.Style{
+				Position: core.Absolute,
+				Top:      core.Pt(0),
+				Left:     core.Pt(0),
+				Right:    core.Pt(0),
+			},
+			Children: []core.Node{
+				navHeader,
+				pinnedParent,
+			},
+		}
+		scrollWrap := core.View{
+			TestID: "sidebar-nav-scroll-wrap",
+			Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			StyleFunc: func() core.Style {
+				if navScrollY.Get() <= 0.5 {
+					return core.Style{}
+				}
+				return core.Style{Mask: scrollUnderFadeMask(navBarHeight.Get(), navScrollY.Get()/sidebarBlurFadeRange)}
+			},
+			Children: []core.Node{navScroll},
+		}
+		navBody = []core.Node{
+			core.View{
+				Style:    core.Style{Position: core.Relative, FlexGrow: 1, MinHeight: core.Pt(0)},
+				Children: []core.Node{scrollWrap, edgeBar, overlayHeader},
+			},
+		}
+	} else {
+		// On Windows and Linux, keep the header and parent row stacked above
+		// the scroll view and soften the top edge with a scroll-triggered
+		// alpha mask fade.
+		navScroll := core.Scroll{
+			TestID: "sidebar-nav-scroll",
+			Ref:    navScrollRef,
+			Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			OnLayout: func(b core.Bounds) {
+				navViewH = b.Size.Height
+				syncNavFade()
+			},
+			OnScroll: func(e core.ScrollEvent) {
+				var y core.Points
+				if e.ContentSize.Height > e.Size.Height {
+					y = min(max(e.Offset.Y, 0), sidebarScrollFadeMax)
+				}
+				if y != navScrollY.GetUntracked() {
+					navScrollY.Set(y)
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					OnLayout: func(b core.Bounds) {
+						navContentH = b.Size.Height
+						syncNavFade()
+					},
+					Style:    core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 10, Left: 10}, Gap: 2},
+					Children: []core.Node{folderTree},
+				},
+			},
+		}
+		navBody = []core.Node{
+			navHeader,
+			pinnedParent,
+			core.View{
+				TestID: "sidebar-nav-scroll-wrap",
+				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				StyleFunc: func() core.Style {
+					return core.Style{Mask: topScrollFadeMask(navScrollY.Get())}
+				},
+				Children: []core.Node{navScroll},
+			},
+		}
+	}
+
+	sidebarChildren := append([]core.Node{
+		header,
+		v.devicesSection(cx),
+		placesSection,
+	}, navBody...)
+
 	return dragdrop.Area{
 		Children: []core.Node{
 			core.View{
@@ -1251,22 +1433,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						BorderColor: colors.Border(),
 					}
 				},
-				Children: []core.Node{
-					header,
-					v.devicesSection(cx),
-					placesSection,
-					navHeader,
-					pinnedParent,
-					core.Scroll{
-						Style: core.Style{FlexGrow: 1},
-						Children: []core.Node{
-							core.View{
-								Style:    core.Style{Padding: core.Edges{Top: 2, Right: 10, Bottom: 10, Left: 10}, Gap: 2},
-								Children: []core.Node{folderTree},
-							},
-						},
-					},
-				},
+				Children: sidebarChildren,
 			},
 		},
 	}
@@ -1830,6 +1997,70 @@ func (v *viewer) sidebarRowButton(cx *core.Scope, testID string, nameFn func() s
 					return core.Style{Color: ui.Alpha(colors.Text(), 0.86)}
 				},
 			},
+		},
+	}
+}
+
+const (
+	// sidebarScrollFadeMax is the scroll distance and mask height used to
+	// feather the top scroll edge on non-macOS Navigation lists and overflowing
+	// Places lists.
+	sidebarScrollFadeMax core.Points = 26
+	// sidebarSoftEdgeTail matches NSGo's soft edge blur tail past EdgeBar
+	// (driver.SoftEdgeTail), subtracted from EdgeBar's height so the blur band
+	// stops cleanly at the header's lower edge when resting at the top.
+	sidebarSoftEdgeTail core.Points = 24
+	// sidebarBlurFadeRange is the scroll distance over which the macOS
+	// scroll-under alpha mask ramps in to keep the overlaid header legible.
+	sidebarBlurFadeRange core.Points = 28
+)
+
+// topScrollFadeMask builds a smooth ease-in vertical alpha mask that softens a
+// list's top scroll edge proportionally to its scroll offset, returning nil at
+// rest so the first visible row stays crisp.
+func topScrollFadeMask(scrollY core.Points) *core.Gradient {
+	fade := min(max(scrollY, 0), sidebarScrollFadeMax)
+	if fade <= 0.5 {
+		return nil
+	}
+	return &core.Gradient{
+		Kind:  core.GradientLinear,
+		Angle: 180,
+		Space: core.ColorSpaceSRGB,
+		Stops: []core.ColorStop{
+			{Color: core.RGBA(0xffffff, 0.00), At: core.Pt(0)},
+			{Color: core.RGBA(0xffffff, 0.03), At: core.Pt(fade * 0.20)},
+			{Color: core.RGBA(0xffffff, 0.16), At: core.Pt(fade * 0.40)},
+			{Color: core.RGBA(0xffffff, 0.46), At: core.Pt(fade * 0.60)},
+			{Color: core.RGBA(0xffffff, 0.80), At: core.Pt(fade * 0.80)},
+			{Color: core.RGBA(0xffffff, 1.00), At: core.Pt(fade)},
+			{Color: core.RGBA(0xffffff, 1.00), At: core.Pct(100)},
+		},
+	}
+}
+
+// scrollUnderFadeMask pairs with EdgeEffectSoft on macOS so progressively
+// blurred rows glide visibly beneath the pinned parent row while dissolving
+// cleanly before reaching the NAVIGATION heading.
+func scrollUnderFadeMask(barHeight, strength core.Points) *core.Gradient {
+	k := float32(min(max(strength, 0), 1))
+	if k <= 0.01 || barHeight <= 0 {
+		return nil
+	}
+	a := func(target float32) core.Color {
+		return core.RGBA(0xffffff, 1-(1-target)*k)
+	}
+	return &core.Gradient{
+		Kind:  core.GradientLinear,
+		Angle: 180,
+		Space: core.ColorSpaceSRGB,
+		Stops: []core.ColorStop{
+			{Color: a(0.00), At: core.Pt(0)},
+			{Color: a(0.00), At: core.Pt(barHeight * 0.45)},
+			{Color: a(0.24), At: core.Pt(barHeight * 0.72)},
+			{Color: a(0.68), At: core.Pt(barHeight * 0.94)},
+			{Color: core.RGBA(0xffffff, 1.00), At: core.Pt(barHeight + 10)},
+			{Color: core.RGBA(0xffffff, 1.00), At: core.Pct(100)},
 		},
 	}
 }
