@@ -1087,9 +1087,11 @@ func (v *viewer) title() string {
 }
 
 // view is the window's content: on Windows, a dedicated full-width title bar
-// sits above the sidebar and stage; on macOS, the sidebar and stage run
-// edge-to-edge under the window controls with the floating sidebar toggle,
-// navigation pill and window drag strip.
+// sits above the sidebar and stage; on macOS, the sidebar runs full height
+// under the window controls, and a top bar spans the stage and the Inspector
+// beside it (the window drag strip, the navigation pill and the Inspector
+// toggle), a zoomed photo running under it and the Inspector below it; one
+// sidebar toggle floats over the sidebar and the bar.
 func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)
 	v.cx.Effect(v.syncNeighbors)
@@ -1122,22 +1124,53 @@ func (v *viewer) view() core.Node {
 			core.Show{When: func() bool { return v.usesWindowsTitleBar(v.cx) }, Then: v.topTitleBar},
 			core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row}, Children: []core.Node{
 				v.sidebarPanel.slot("sidebar-slot", panelLeft, sidebarWidth, v.sidebar),
-				core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
-						v.stageContextMenu(v.cx, v.stageView()),
-						v.topScrim(v.cx),
-						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
-					}},
-					v.stripPanel.slot("filmstrip-slot", panelBottom, stripHeight, v.strip),
-					core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && !v.sidebarPanel.open.Get() }, Then: v.closedSidebarToggle},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
-					core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" && !v.infoPanel.open.Get() }, Then: v.closedRightSidebarToggle},
-					core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
-					core.Show{When: func() bool { return v.cardPill.Get().shown() }, Then: v.cardPillView},
-				}},
-				v.infoPanel.slot("right-sidebar-slot", panelRight, rightSidebarWidth, v.rightSidebar),
+				// On macOS the top bar runs across the stage and the
+				// Inspector, which sits under it.
+				core.View{
+					TestID: "main-area",
+					Style:  core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row},
+					Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+							// The stage sits below the top bar, and what a
+							// zoomed photo has past its top edge shows under
+							// the bar, clipped at the window's top.
+							core.View{
+								TestID: "stage-area",
+								StyleFunc: func() core.Style {
+									return core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Overflow: core.Hidden, Background: ui.ColorsOf(v.cx).Background()}
+								},
+								Children: []core.Node{
+									// The room the top bar takes above the stage.
+									core.View{StyleFunc: func() core.Style {
+										var h core.Points
+										if v.topBarReserved(v.cx) {
+											h = titleBarTop(v.cx)
+										}
+										return core.Style{Height: core.Pt(h), FlexShrink: core.NoShrink}
+									}},
+									core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+										v.stageContextMenu(v.cx, v.stageView()),
+										v.topScrim(v.cx),
+										core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+									}},
+								},
+							},
+							v.stripPanel.slot("filmstrip-slot", panelBottom, stripHeight, v.strip),
+							core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
+							core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
+							core.Show{When: func() bool { return v.cardPill.Get().shown() }, Then: v.cardPillView},
+						}},
+						v.infoPanel.slot("right-sidebar-slot", panelRight, rightSidebarWidth, v.rightSidebar),
+						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
+						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
+						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" }, Then: v.inspectorToggleBar},
+					},
+				},
+				// One sidebar toggle over both, sliding with the sidebar.
+				// Windows' and Linux's full-screen sidebar has its own.
+				core.Show{When: func() bool {
+					return !v.usesWindowsTitleBar(v.cx) && (!dedicatedTitleBar(v.cx) || !v.sidebarPanel.open.Get())
+				}, Then: v.sidebarToggleBar},
 			}},
 			v.settingsDialog(v.cx),
 			v.releaseNotesDialog(v.cx),
@@ -1161,7 +1194,12 @@ func (v *viewer) stageView() core.Node {
 	return core.View{
 		TestID: "stage",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Overflow: core.Hidden, Background: ui.ColorsOf(cx).Background()}
+			s := core.Style{FlexGrow: 1, Overflow: core.Hidden, Background: ui.ColorsOf(cx).Background()}
+			if v.topBarReserved(cx) {
+				// The stage area clips it at the window's top, under the bar.
+				s.Overflow = core.Visible
+			}
+			return s
 		},
 		OnLayout: func(b core.Bounds) {
 			v.stage.Set(viewport.Size{W: float64(b.Size.Width), H: float64(b.Size.Height)})

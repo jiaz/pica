@@ -39,9 +39,56 @@ func titleBarTop(cx *core.Scope) core.Points {
 	return max(titleBarHeight, desktop.TitleBar(cx).Top)
 }
 
-// closedSidebarToggleLeft returns the X offset for the floating sidebar toggle
-// button when the sidebar is closed: right beside the macOS traffic lights when
-// windowed, or aligned with the stage's left margin in full screen / headless.
+// panelGlass gives the folder sidebar and the Inspector their surface: on
+// macOS, Liquid Glass, which AppKit draws flat while the window is in the
+// back (nsgo.WindowNativeInactiveAppearance), and a blur where the system
+// has none; elsewhere the platform's chrome with a hairline on the edge it
+// shares with the stage.
+//
+// Under the glass lies the stage's color, darkened in dark mode, where the
+// glass lightens what it covers, and slightly translucent, so the panels
+// sit close to the stage as other Mac apps' sidebars do, with a little of
+// what is behind the window showing through.
+func panelGlass(cx *core.Scope, s core.Style, edge core.Edges) core.Style {
+	c := ui.ColorsOf(cx)
+	if !dedicatedTitleBar(cx) && desktop.ShowsMaterial(cx) {
+		under := c.Background()
+		if cx.Dark() {
+			under = ui.Mix(under, core.RGB(0), 0.5)
+		}
+		s.GlassEffect = core.GlassRegular
+		s.BackdropFilters = []core.Filter{core.Blur(30)}
+		s.Background = ui.Alpha(under, 0.8)
+		return s
+	}
+	s.Background = ui.Chrome(cx)
+	s.Borders = edge
+	s.BorderColor = c.Border()
+	return s
+}
+
+// topBarTint is the macOS top bar's tint over the blur of what scrolls or
+// zooms under it: the stage's color, translucent while the window is in
+// front, so over the bare stage the bar is the stage, and solid and a shade
+// lighter while it is in the back, as AppKit's toolbars are.
+func topBarTint(cx *core.Scope) core.Color {
+	c := ui.ColorsOf(cx)
+	if cx.Env().Lifecycle() != core.LifecycleActive {
+		return ui.Mix(c.Background(), c.Text(), 0.07)
+	}
+	return ui.Alpha(c.Background(), 0.65)
+}
+
+// topBarReserved reports whether the macOS top bar takes its own room above
+// the stage. In full screen it floats over the photo and fades with the HUD.
+func (v *viewer) topBarReserved(cx *core.Scope) bool {
+	return !dedicatedTitleBar(cx) && !cx.Env().FullScreen()
+}
+
+// closedSidebarToggleLeft returns the X offset of the sidebar toggle while
+// the sidebar is closed: right beside the macOS traffic lights when
+// windowed, or aligned with the stage's left margin in full screen and
+// headless.
 func closedSidebarToggleLeft(cx *core.Scope) core.Points {
 	if left := desktop.TitleBar(cx).Left; left > 0 {
 		return left + 4
@@ -49,9 +96,12 @@ func closedSidebarToggleLeft(cx *core.Scope) core.Points {
 	return 14
 }
 
-// sidebarToggleButton renders the circular Liquid Glass sidebar toggle button,
-// used both at the top-right of the open sidebar (like macOS Photos) and beside
-// the window controls when the sidebar is closed.
+// openSidebarToggleLeft is the sidebar toggle's X offset while the sidebar
+// is open: at the sidebar's top-right corner.
+const openSidebarToggleLeft = sidebarWidth - 10 - sidebarToggleSize
+
+// sidebarToggleButton renders the circular Liquid Glass sidebar toggle
+// button.
 func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return ui.Tooltip{
@@ -90,30 +140,32 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 	}
 }
 
-// closedSidebarToggle floats the circular sidebar toggle button beside the
-// window controls whenever the sidebar is closed. In windowed mode it stays
-// visible alongside the traffic lights (including on an empty window); in full
-// screen it follows the floating HUD auto-hide so the photo stays unobstructed.
-func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
+// sidebarToggleBar floats the one sidebar toggle at the top of the window:
+// at the open sidebar's top-right corner, like macOS Photos, and beside the
+// window controls while it is closed, sliding between the two with the
+// sidebar at the same height. With the sidebar closed in full screen it
+// follows the floating HUD's auto-hide so the photo stays unobstructed.
+func (v *viewer) sidebarToggleBar(cx *core.Scope) core.Node {
 	return core.View{
 		TestID:  "sidebar-toggle-bar",
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		StyleFunc: func() core.Style {
-			top := (titleBarTop(cx) - sidebarToggleSize) / 2
-			visible := !cx.Env().FullScreen() || v.navVisible()
+			open := v.sidebarPanel.open.Get()
+			left := closedSidebarToggleLeft(cx)
+			if open {
+				left = openSidebarToggleLeft
+			}
 			s := core.Style{
 				Position:   core.Absolute,
-				Top:        core.Pt(top),
-				Left:       core.Pt(closedSidebarToggleLeft(cx)),
+				Top:        core.Pt((titleBarTop(cx) - sidebarToggleSize) / 2),
+				Left:       core.Pt(left),
 				Transition: toolbarFade,
 			}
-			if visible {
+			if open || !cx.Env().FullScreen() || v.navVisible() {
 				s.Opacity = core.Alpha(1)
-				s.Transform = core.Transform{TranslateY: 0}
 				s.PointerEvents = core.PointerEventsOn
 			} else {
 				s.Opacity = core.Alpha(0)
-				s.Transform = core.Transform{TranslateY: -6}
 				s.PointerEvents = core.PointerEventsNone
 			}
 			return s
@@ -122,9 +174,11 @@ func (v *viewer) closedSidebarToggle(cx *core.Scope) core.Node {
 	}
 }
 
-// topDragBar is a transparent window-drag handle spanning the top title-bar
-// height across the stage/grid so a window with no separate title bar can
-// always be dragged (and double-clicked to zoom) from its top edge.
+// topDragBar is the top bar's surface, spanning the stage and the Inspector
+// at the title-bar height: a window-drag handle, so a window with no separate
+// title bar can always be dragged (and double-clicked to zoom) from its top
+// edge. On macOS it blurs and tints what is under it, a zoomed photo or the
+// grid scrolling up; in full screen it fades with the HUD.
 func (v *viewer) topDragBar(cx *core.Scope) core.Node {
 	return core.View{
 		TestID:       "window-drag-bar",
@@ -134,13 +188,23 @@ func (v *viewer) topDragBar(cx *core.Scope) core.Node {
 		OnMouseLeave: v.stageMouseLeave,
 		OnFileDrop:   v.handleFileDrop,
 		StyleFunc: func() core.Style {
-			return core.Style{
+			s := core.Style{
 				Position: core.Absolute,
 				Top:      core.Pt(0),
 				Left:     core.Pt(0),
 				Right:    core.Pt(0),
 				Height:   core.Pt(titleBarTop(cx)),
 			}
+			if !dedicatedTitleBar(cx) {
+				s.BackdropFilters = []core.Filter{core.Blur(24)}
+				s.Background = topBarTint(cx)
+				s.Transition = toolbarFade
+				s.Opacity = core.Alpha(1)
+				if cx.Env().FullScreen() && !v.navVisible() {
+					s.Opacity = core.Alpha(0)
+				}
+			}
+			return s
 		},
 	}
 }
@@ -848,10 +912,6 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						Padding:    core.Edges{Left: 12 + desktop.TitleBar(cx).Left, Right: 10},
 					}
 				},
-				Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1}},
-					v.sidebarToggleButton(cx),
-				},
 			}
 		},
 	}
@@ -1413,13 +1473,7 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			core.View{
 				TestID: "sidebar",
 				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:       core.Pt(sidebarWidth),
-						FlexShrink:  core.NoShrink,
-						Background:  ui.Chrome(cx),
-						Borders:     core.Edges{Right: 1},
-						BorderColor: colors.Border(),
-					}
+					return panelGlass(cx, core.Style{Width: core.Pt(sidebarWidth), FlexShrink: core.NoShrink}, core.Edges{Right: 1})
 				},
 				Children: sidebarChildren,
 			},

@@ -214,16 +214,11 @@ func TestSidebarRefreshesOnNewExternalFolders(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Tokyo", 2*time.Second)
 }
 
-func TestSidebarToggleMovesBetweenHeaderAndWindowControls(t *testing.T) {
+// The sidebar has one toggle, which slides between the window controls and
+// the open sidebar's top-right corner at the same height.
+func TestSidebarToggleSlidesBetweenWindowControlsAndSidebar(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("sets simulated macOS title-bar insets")
-	}
-	windowX := func(v *nsgotest.View) core.Points {
-		x := v.Frame.Origin.X
-		for p := v.Parent; p != nil; p = p.Parent {
-			x += p.Frame.Origin.X
-		}
-		return x
 	}
 	app := nsgotest.Start(t, Root,
 		nsgotest.Size(1000, 640),
@@ -238,27 +233,28 @@ func TestSidebarToggleMovesBetweenHeaderAndWindowControls(t *testing.T) {
 	shown(t, app, "a.png")
 	app.Hover("id:stage")
 
-	// Closed: toggle sits right of the traffic lights and left of nav-pill.
-	closedToggle := app.Find("id:sidebar-toggle")
-	toggleX := windowX(closedToggle)
-	if toggleX < 78 {
-		t.Fatalf("closed sidebar-toggle x=%v overlaps traffic lights ending at 78", toggleX)
+	// Closed: the toggle sits right of the traffic lights and left of the nav pill.
+	closed := app.Find("id:sidebar-toggle").WindowFrame()
+	if closed.Origin.X < 78 {
+		t.Fatalf("closed sidebar-toggle x=%v overlaps traffic lights ending at 78", closed.Origin.X)
 	}
-	navX := windowX(app.Find("id:nav-pill"))
-	if navX < toggleX+closedToggle.Frame.Size.Width {
-		t.Fatalf("nav-pill x=%v overlaps closed sidebar-toggle (x=%v, w=%v)", navX, toggleX, closedToggle.Frame.Size.Width)
+	if nav := app.Find("id:nav-pill").WindowFrame(); nav.Origin.X < closed.Origin.X+closed.Size.Width {
+		t.Fatalf("nav-pill x=%v overlaps closed sidebar-toggle %+v", nav.Origin.X, closed)
 	}
 
-	// Open: toggle moves inside the sidebar header on its right side, clear of traffic lights.
+	// Open: the same toggle, at the same height, at the sidebar's right.
 	app.Press("id:sidebar-toggle")
 	sidebar := app.WaitFor("id:sidebar", time.Second).WindowFrame()
-	openToggle := app.WaitFor("id:sidebar-header >> id:sidebar-toggle", time.Second)
-	openToggleX := windowX(openToggle)
-	if openToggleX < 78 || openToggleX+openToggle.Frame.Size.Width > sidebar.Origin.X+sidebar.Size.Width {
-		t.Fatalf("open sidebar-toggle x=%v (w=%v) outside sidebar header [78, %v]", openToggleX, openToggle.Frame.Size.Width, sidebar.Origin.X+sidebar.Size.Width)
+	app.Settle()
+	if n := len(app.Query("id:sidebar-toggle")); n != 1 {
+		t.Fatalf("%d sidebar toggles with the sidebar open, want 1", n)
 	}
-	if app.Exists("id:sidebar-toggle-bar") {
-		t.Fatal("closed sidebar toggle bar should not mount while sidebar is open")
+	open := app.Find("id:sidebar-toggle").WindowFrame()
+	if open.Origin.Y != closed.Origin.Y {
+		t.Fatalf("sidebar-toggle y=%v open, %v closed: want it at one height", open.Origin.Y, closed.Origin.Y)
+	}
+	if right := sidebar.Origin.X + sidebar.Size.Width; open.Origin.X < 78 || open.Origin.X+open.Size.Width > right {
+		t.Fatalf("open sidebar-toggle %+v outside the sidebar's top right [78, %v]", open, right)
 	}
 	// Wait for loadStandardPlaces to finish creating nsgotest's lazy user
 	// directories before TempDir cleanup runs RemoveAll.
@@ -496,8 +492,9 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	}
 	lin.WaitFor("id:sidebar-header >> id:win-menu", time.Second)
 
-	// macOS: keeps its unified hidden-title-bar layout completely unchanged
-	// (no win-titlebar, edge-to-edge stage, 52pt sidebar header, 16pt info inset).
+	// macOS: a hidden system title bar, the sidebar full height under the
+	// window controls (a 52pt header), and a 52pt top bar across the stage
+	// and the Inspector; the stage starts under the bar.
 	mac := nsgotest.Start(t, Root,
 		nsgotest.Size(1000, 640),
 		nsgotest.Environment(core.Environment{
@@ -512,20 +509,50 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	if mac.Exists("id:win-titlebar") || mac.Exists("id:win-menu") || mac.Exists("id:top-scrim") {
 		t.Fatal("macOS should not mount Windows title bar or top-scrim")
 	}
-	if y := windowY(mac.Find("id:stage")); y != 0 {
-		t.Fatalf("macOS stage top y=%v, want 0", y)
+	if y := windowY(mac.Find("id:stage")); y != titleBarHeight {
+		t.Fatalf("macOS stage top y=%v, want %v (under the top bar)", y, titleBarHeight)
 	}
 	mac.Key("b")
 	macHeader := mac.WaitFor("id:sidebar-header", time.Second)
 	if macHeader.Frame.Size.Height != titleBarHeight {
 		t.Fatalf("macOS sidebar-header height=%v, want %v", macHeader.Frame.Size.Height, titleBarHeight)
 	}
+	// The Inspector sits under the top bar, whose end holds its toggle.
 	mac.Key("i")
-	macRightHeader := mac.WaitFor("id:right-sidebar-header", time.Second)
-	if macRightHeader.Frame.Size.Height != titleBarHeight {
-		t.Fatalf("macOS right-sidebar-header height=%v, want %v", macRightHeader.Frame.Size.Height, titleBarHeight)
+	macRight := mac.WaitFor("id:right-sidebar-header", time.Second)
+	if y := windowY(macRight); y != titleBarHeight {
+		t.Fatalf("macOS right-sidebar-header top y=%v, want %v (under the top bar)", y, titleBarHeight)
+	}
+	if mac.Exists("id:right-sidebar-header >> id:right-sidebar-toggle") {
+		t.Fatal("the Inspector toggle should sit in the top bar, not the Inspector's header")
+	}
+	if toggle := mac.Find("id:right-sidebar-toggle"); windowY(toggle)+toggle.Frame.Size.Height > titleBarHeight {
+		t.Fatalf("Inspector toggle bottom y=%v, want within the %vpt top bar", windowY(toggle)+toggle.Frame.Size.Height, titleBarHeight)
 	}
 	mac.WaitFor("id:sidebar-place-pictures", time.Second)
+
+	// In full screen the bar floats over a full-height stage and fades with
+	// the HUD.
+	macFull := nsgotest.Start(t, Root,
+		nsgotest.Size(1000, 640),
+		nsgotest.Environment(core.Environment{
+			OS:         core.OSMacOS,
+			Idiom:      core.IdiomDesktop,
+			FullScreen: true,
+		}),
+	)
+	macFull.DropFiles("id:stage", fileURL(filepath.Join(macDir, "a.png")))
+	shown(t, macFull, "a.png")
+	if y := windowY(macFull.Find("id:stage")); y != 0 {
+		t.Fatalf("macOS full-screen stage top y=%v, want 0", y)
+	}
+	if op := macFull.Find("id:window-drag-bar").Style.Opacity; op != 0 {
+		t.Fatalf("macOS full-screen top bar opacity at rest = %v, want 0", op)
+	}
+	macFull.Hover("id:stage")
+	if op := macFull.Find("id:window-drag-bar").Style.Opacity; op != 1 {
+		t.Fatalf("macOS full-screen top bar opacity after hover = %v, want 1", op)
+	}
 }
 
 func TestSidebarSelectionKeepsLayoutAndFontStable(t *testing.T) {
