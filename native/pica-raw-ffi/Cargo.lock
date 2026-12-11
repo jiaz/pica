@@ -1044,7 +1044,9 @@ dependencies = [
  "libc",
  "rawmakase-core",
  "rawmakase-decode",
+ "rawmakase-interop",
  "rawmakase-model",
+ "rawmakase-raw",
 ]
 
 [[package]]

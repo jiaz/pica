@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 #[cfg(target_os = "macos")]
 mod alloc;
+mod file_facts;
 
 #[cfg(target_os = "macos")]
 #[global_allocator]
@@ -41,7 +42,7 @@ fn release_freed_when_idle() {
     }
 }
 
-const ABI_VERSION: u32 = 4;
+const ABI_VERSION: u32 = 5;
 
 const GROUP_BUILTIN: u8 = 0;
 const GROUP_ADOBE: u8 = 1;
@@ -259,7 +260,10 @@ fn camera_display_name(make: &str, model: &str) -> String {
     if make.is_empty() {
         return model.to_string();
     }
-    if model.to_ascii_lowercase().starts_with(&make.to_ascii_lowercase()) {
+    if model
+        .to_ascii_lowercase()
+        .starts_with(&make.to_ascii_lowercase())
+    {
         model.to_string()
     } else {
         format!("{make} {model}")
@@ -313,7 +317,10 @@ fn stage_adobe_base_file(src: &Path, dst_dir: &Path) -> bool {
     let dst = dst_dir.join(file_name);
     // rawmakase's ProfileLibrary::collect checks DirEntry::file_type().is_file(),
     // which ignores symlinks; stage a regular copy of the ~50 KB profile file.
-    if dst.symlink_metadata().is_ok_and(|m| m.file_type().is_file()) {
+    if dst
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_file())
+    {
         return false;
     }
     let _ = std::fs::remove_file(&dst);
@@ -342,20 +349,33 @@ fn camera_make_matches_lcp(camera_make: &str, lcp_prefix: &str, maker_dir: &str)
     if cam.is_empty() {
         return 1;
     }
-    let cam = if cam == "ricoh" { "pentax" } else { cam.as_str() };
+    let cam = if cam == "ricoh" {
+        "pentax"
+    } else {
+        cam.as_str()
+    };
     let pref = first_word_lower(lcp_prefix);
     let dir = first_word_lower(maker_dir);
-    let pref = if pref == "ricoh" { "pentax" } else { pref.as_str() };
-    let dir = if dir == "ricoh" { "pentax" } else { dir.as_str() };
+    let pref = if pref == "ricoh" {
+        "pentax"
+    } else {
+        pref.as_str()
+    };
+    let dir = if dir == "ricoh" {
+        "pentax"
+    } else {
+        dir.as_str()
+    };
     if pref == cam || (!pref.is_empty() && lcp_prefix.contains(cam)) {
         return 3;
     }
     if dir == cam {
         return 2;
     }
-    if SHARED_MOUNTS.iter().any(|group| {
-        group.contains(&cam) && (group.contains(&pref) || group.contains(&dir))
-    }) {
+    if SHARED_MOUNTS
+        .iter()
+        .any(|group| group.contains(&cam) && (group.contains(&pref) || group.contains(&dir)))
+    {
         return 1;
     }
     0
@@ -367,9 +387,8 @@ fn split_lens_tokens(s: &str) -> Vec<String> {
     let mut cur_kind: u8 = 0; // 1 = alpha, 2 = numeric (digits + '.')
     let chars: Vec<char> = s.chars().collect();
     for (i, &c) in chars.iter().enumerate() {
-        let is_dot_num = c == '.'
-            && cur_kind == 2
-            && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+        let is_dot_num =
+            c == '.' && cur_kind == 2 && chars.get(i + 1).is_some_and(char::is_ascii_digit);
         let kind = if c.is_ascii_alphabetic() {
             1
         } else if c.is_ascii_digit() || is_dot_num {
@@ -429,9 +448,7 @@ fn collect_lcp_entries_in(root: &Path, depth: usize, top_dir: &str, out: &mut Ve
                 top_dir.to_string()
             };
             collect_lcp_entries_in(&p, depth + 1, &dir_name, out);
-        } else if p
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("lcp"))
+        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lcp"))
             && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
         {
             let lower = stem.to_ascii_lowercase();
@@ -484,7 +501,8 @@ fn find_matching_adobe_lcps<'a>(
 
     let mut scored: Vec<(i32, &'a Path)> = Vec::new();
     for entry in index {
-        let make_score = camera_make_matches_lcp(camera_make, &entry.camera_prefix, &entry.maker_dir);
+        let make_score =
+            camera_make_matches_lcp(camera_make, &entry.camera_prefix, &entry.maker_dir);
         let cand_tokens = split_lens_tokens(&entry.lens_part);
         if cand_tokens.is_empty() {
             continue;
@@ -570,7 +588,11 @@ fn uses_sony_0x7037_stand_in_distortion(
     m: &rawmakase_model::camera_data::Metadata,
     active: &LensCorrection,
 ) -> bool {
-    if m.lens.as_ref().and_then(|l| l.distortion.as_ref()).is_some() {
+    if m.lens
+        .as_ref()
+        .and_then(|l| l.distortion.as_ref())
+        .is_some()
+    {
         return false;
     }
     let Some(stand_in) = m.lens_stand_in.as_ref() else {
@@ -635,7 +657,9 @@ fn lensfun_xmp_preset(lens: &lensfun::Lens, db_timestamp: i64) -> String {
         ));
     }
     if db_timestamp > 0 {
-        attrs.push_str(&format!("\n   rawmakase:LensfunDatabase=\"{db_timestamp}\""));
+        attrs.push_str(&format!(
+            "\n   rawmakase:LensfunDatabase=\"{db_timestamp}\""
+        ));
     }
     format!(
         r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -843,11 +867,7 @@ fn collect_adobe_profiles(
     if let Ok(entries) = std::fs::read_dir(&std_dir) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if !p.is_file()
-                || !p
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("dcp"))
-            {
+            if !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dcp")) {
                 continue;
             }
             let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
@@ -1026,7 +1046,11 @@ pub extern "C" fn pica_raw_ctx_new(
         let mut b = Context::builder().keep_decodes(false);
         let mut dirs: Vec<PathBuf> = Vec::new();
         if let Some(raw_dirs) = unsafe { cstr_opt(data_dirs) } {
-            for s in raw_dirs.split('\n').map(str::trim).filter(|s| !s.is_empty()) {
+            for s in raw_dirs
+                .split('\n')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 dirs.push(PathBuf::from(s));
             }
         }
@@ -1362,10 +1386,7 @@ pub extern "C" fn pica_raw_photo_profile_group(photo: *const PicaPhoto, idx: u32
 /// Switches `photo`'s active rendering profile to `name` (or resets to the
 /// photo's starting default when `name` is null or empty). Returns 0 on success.
 #[unsafe(no_mangle)]
-pub extern "C" fn pica_raw_photo_set_profile(
-    photo: *mut PicaPhoto,
-    name: *const c_char,
-) -> i32 {
+pub extern "C" fn pica_raw_photo_set_profile(photo: *mut PicaPhoto, name: *const c_char) -> i32 {
     guard_rc(|| {
         clear_err();
         if photo.is_null() {
@@ -1642,7 +1663,10 @@ pub extern "C" fn pica_raw_render_fit(
         } else {
             View::Fit(max_edge)
         };
-        match r.renderer.render(&i.image, &p.recipe, view, cancel_of(cancel)) {
+        match r
+            .renderer
+            .render(&i.image, &p.recipe, view, cancel_of(cancel))
+        {
             Ok(frame) => fill_frame(frame, full_w, full_h, out_frame),
             Err(e) => {
                 set_err(format!("{e:#}"));
@@ -1675,7 +1699,10 @@ pub extern "C" fn pica_raw_render_region(
         let i = unsafe { &*img };
         let (full_w, full_h) = i.image.output_size(&p.recipe).unwrap_or((0, 0));
         let view = View::Region([x, y, w, h]);
-        match r.renderer.render(&i.image, &p.recipe, view, cancel_of(cancel)) {
+        match r
+            .renderer
+            .render(&i.image, &p.recipe, view, cancel_of(cancel))
+        {
             Ok(frame) => fill_frame(frame, full_w, full_h, out_frame),
             Err(e) => {
                 set_err(format!("{e:#}"));
@@ -1762,10 +1789,7 @@ mod tests {
                 "Canon",
                 "Canon EOS 5D Mark II (Canon EF 24-70mm f2.8 L II USM) - RAW.lcp",
             ),
-            mk_entry(
-                "Sigma",
-                "SONY (SIGMA 35mm F1.4 DG DN A021) - RAW.lcp",
-            ),
+            mk_entry("Sigma", "SONY (SIGMA 35mm F1.4 DG DN A021) - RAW.lcp"),
             mk_entry(
                 "Sigma",
                 "NIKON CORPORATION (Sigma_70-300mm_F4-5.6_DG_MACRO ) - RAW.lcp",
@@ -1774,19 +1798,27 @@ mod tests {
 
         let sony = find_matching_adobe_lcps(&index, "Sony", "FE 24-70mm F2.8 GM II");
         assert_eq!(
-            sony.first().and_then(|p| p.file_name()).and_then(|s| s.to_str()),
+            sony.first()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str()),
             Some("SONY (Sony FE 24-70mm F2.8 GM II) - RAW.lcp")
         );
 
         let canon = find_matching_adobe_lcps(&index, "Canon", "EF24-70mm f/2.8L II USM");
         assert_eq!(
-            canon.first().and_then(|p| p.file_name()).and_then(|s| s.to_str()),
+            canon
+                .first()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str()),
             Some("Canon EOS 5D Mark II (Canon EF 24-70mm f2.8 L II USM) - RAW.lcp")
         );
 
         let sigma = find_matching_adobe_lcps(&index, "SONY", "35mm F1.4 DG DN | Art 021");
         assert_eq!(
-            sigma.first().and_then(|p| p.file_name()).and_then(|s| s.to_str()),
+            sigma
+                .first()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str()),
             Some("SONY (SIGMA 35mm F1.4 DG DN A021) - RAW.lcp")
         );
     }
@@ -1850,7 +1882,11 @@ mod tests {
         let exif_size = 2 + usize::from(exif_count) * 12 + 4;
         // Sony's SubIFD: one entry, the distortion table.
         let sub_ifd_off = exif_ifd_off + exif_size as u32;
-        let sub_ifd_size = if sony_distortion.is_some() { 2 + 12 + 4 } else { 0 };
+        let sub_ifd_size = if sony_distortion.is_some() {
+            2 + 12 + 4
+        } else {
+            0
+        };
         let extra_base = sub_ifd_off + sub_ifd_size;
 
         let push_extra = |extra: &mut Vec<u8>, data: &[u8]| -> u32 {
@@ -1873,9 +1909,15 @@ mod tests {
         // ColorMatrix1 (9 SRATIONAL = 72 bytes): identity-ish sRGB/XYZ matrix
         let mut cm1 = Vec::with_capacity(72);
         for &(n, d) in &[
-            (10000i32, 10000i32), (0, 10000), (0, 10000),
-            (0, 10000), (10000, 10000), (0, 10000),
-            (0, 10000), (0, 10000), (10000, 10000),
+            (10000i32, 10000i32),
+            (0, 10000),
+            (0, 10000),
+            (0, 10000),
+            (10000, 10000),
+            (0, 10000),
+            (0, 10000),
+            (0, 10000),
+            (10000, 10000),
         ] {
             cm1.extend_from_slice(&n.to_le_bytes());
             cm1.extend_from_slice(&d.to_le_bytes());
@@ -1891,9 +1933,18 @@ mod tests {
         let asn_off = push_extra(&mut extra, &asn);
 
         // FocalLength = 35/1, FNumber = 20/10, ExposureTime = 1/100
-        let focal_off = push_extra(&mut extra, &[35u32.to_le_bytes(), 1u32.to_le_bytes()].concat());
-        let fnum_off = push_extra(&mut extra, &[20u32.to_le_bytes(), 10u32.to_le_bytes()].concat());
-        let exp_off = push_extra(&mut extra, &[1u32.to_le_bytes(), 100u32.to_le_bytes()].concat());
+        let focal_off = push_extra(
+            &mut extra,
+            &[35u32.to_le_bytes(), 1u32.to_le_bytes()].concat(),
+        );
+        let fnum_off = push_extra(
+            &mut extra,
+            &[20u32.to_le_bytes(), 10u32.to_le_bytes()].concat(),
+        );
+        let exp_off = push_extra(
+            &mut extra,
+            &[1u32.to_le_bytes(), 100u32.to_le_bytes()].concat(),
+        );
 
         let strip_off = push_extra(&mut extra, &pixels);
         let sony_distortion = sony_distortion.map(|table| {
@@ -1979,7 +2030,11 @@ mod tests {
   <stCamera:VignetteModel stCamera:VignetteModelParam1="-0.5"/>
  </rdf:Description></stCamera:PerspectiveModel></rdf:Description></rdf:li>
 </rdf:Seq></photoshop:CameraProfiles></rdf:Description></rdf:RDF></x:xmpmeta>"#;
-        std::fs::write(lcp_dir.join("SONY (Sony FE 35mm F1.4 GM) - RAW.lcp"), lcp_xml).unwrap();
+        std::fs::write(
+            lcp_dir.join("SONY (Sony FE 35mm F1.4 GM) - RAW.lcp"),
+            lcp_xml,
+        )
+        .unwrap();
 
         let dng_path = root.join("test.dng");
         write_test_dng(&dng_path, "FE 35mm F1.4 GM");
@@ -2012,24 +2067,25 @@ mod tests {
         let renderer = pica_raw_renderer_new(ctx);
         assert!(!renderer.is_null(), "pica_raw_renderer_new failed");
 
-        let render_pixels = |r: *mut PicaRenderer, p: *const PicaPhoto, i: *const PicaImage| -> Vec<u8> {
-            let mut f = PicaFrame {
-                ptr: ptr::null_mut(),
-                len: 0,
-                cap: 0,
-                width: 0,
-                height: 0,
-                full_width: 0,
-                full_height: 0,
-                on_gpu: 0,
-                _pad: [0; 3],
+        let render_pixels =
+            |r: *mut PicaRenderer, p: *const PicaPhoto, i: *const PicaImage| -> Vec<u8> {
+                let mut f = PicaFrame {
+                    ptr: ptr::null_mut(),
+                    len: 0,
+                    cap: 0,
+                    width: 0,
+                    height: 0,
+                    full_width: 0,
+                    full_height: 0,
+                    on_gpu: 0,
+                    _pad: [0; 3],
+                };
+                let rc = pica_raw_render_fit(r, p, i, 0, ptr::null(), &mut f);
+                assert_eq!(rc, 0, "pica_raw_render_fit failed");
+                let bytes = unsafe { std::slice::from_raw_parts(f.ptr, f.len).to_vec() };
+                pica_raw_frame_free(&mut f);
+                bytes
             };
-            let rc = pica_raw_render_fit(r, p, i, 0, ptr::null(), &mut f);
-            assert_eq!(rc, 0, "pica_raw_render_fit failed");
-            let bytes = unsafe { std::slice::from_raw_parts(f.ptr, f.len).to_vec() };
-            pica_raw_frame_free(&mut f);
-            bytes
-        };
 
         let on_pixels = render_pixels(renderer, photo, img);
         assert_eq!(pica_raw_photo_set_lens_correction(photo, 0), 0);
@@ -2099,8 +2155,11 @@ mod tests {
             std::fs::create_dir_all(&lcp_dir).unwrap();
             std::fs::create_dir_all(&cache_dir).unwrap();
             if let Some(lcp) = lcp {
-                std::fs::write(lcp_dir.join("SONY (Sony PicaTest 35mm F2 Wide) - RAW.lcp"), lcp)
-                    .unwrap();
+                std::fs::write(
+                    lcp_dir.join("SONY (Sony PicaTest 35mm F2 Wide) - RAW.lcp"),
+                    lcp,
+                )
+                .unwrap();
             }
             let c_cache = CString::new(cache_dir.to_str().unwrap()).unwrap();
             let c_data = CString::new(data_dir.to_str().unwrap()).unwrap();
@@ -2139,9 +2198,15 @@ mod tests {
                 pica_raw_frame_free(&mut f);
                 bytes
             };
-            assert_eq!(pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_LIGHTROOM), 0);
+            assert_eq!(
+                pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_LIGHTROOM),
+                0
+            );
             let lightroom = pixels();
-            assert_eq!(pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_CAMERA), 0);
+            assert_eq!(
+                pica_raw_photo_set_lens_alignment(photo, LENS_ALIGN_CAMERA),
+                0
+            );
             let camera = pixels();
             assert_eq!(pica_raw_photo_set_lens_correction(photo, 0), 0);
             let off = pixels();
@@ -2154,7 +2219,11 @@ mod tests {
         // The largest difference of any channel of any pixel.
         let apart = |a: &[u8], b: &[u8]| -> u8 {
             assert_eq!(a.len(), b.len());
-            a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0)
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| x.abs_diff(*y))
+                .max()
+                .unwrap_or(0)
         };
 
         let (stand_in_source, [stand_in, stand_in_camera, stand_in_off]) = render("stand-in", None);
@@ -2164,10 +2233,23 @@ mod tests {
         assert_eq!(profile_source, LENS_SOURCE_ADOBE);
 
         // The table bends the grid, and Camera alignment bends it further.
-        assert!(apart(&stand_in, &stand_in_off) > 32, "the stand-in must correct distortion");
-        assert!(apart(&profile, &profile_off) > 32, "the profile must correct distortion");
-        assert!(apart(&stand_in, &stand_in_camera) > 32, "Camera alignment must differ");
-        assert_eq!(apart(&stand_in_off, &profile_off), 0, "the same photo without correction");
+        assert!(
+            apart(&stand_in, &stand_in_off) > 32,
+            "the stand-in must correct distortion"
+        );
+        assert!(
+            apart(&profile, &profile_off) > 32,
+            "the profile must correct distortion"
+        );
+        assert!(
+            apart(&stand_in, &stand_in_camera) > 32,
+            "Camera alignment must differ"
+        );
+        assert_eq!(
+            apart(&stand_in_off, &profile_off),
+            0,
+            "the same photo without correction"
+        );
 
         // The same table, framed alike: the same picture either way.
         assert!(
@@ -2260,23 +2342,24 @@ mod tests {
         let renderer = pica_raw_renderer_new(ctx);
         assert!(!renderer.is_null());
 
-        let render_pixels = |r: *mut PicaRenderer, p: *const PicaPhoto, i: *const PicaImage| -> Vec<u8> {
-            let mut f = PicaFrame {
-                ptr: ptr::null_mut(),
-                len: 0,
-                cap: 0,
-                width: 0,
-                height: 0,
-                full_width: 0,
-                full_height: 0,
-                on_gpu: 0,
-                _pad: [0; 3],
+        let render_pixels =
+            |r: *mut PicaRenderer, p: *const PicaPhoto, i: *const PicaImage| -> Vec<u8> {
+                let mut f = PicaFrame {
+                    ptr: ptr::null_mut(),
+                    len: 0,
+                    cap: 0,
+                    width: 0,
+                    height: 0,
+                    full_width: 0,
+                    full_height: 0,
+                    on_gpu: 0,
+                    _pad: [0; 3],
+                };
+                assert_eq!(pica_raw_render_fit(r, p, i, 0, ptr::null(), &mut f), 0);
+                let bytes = unsafe { std::slice::from_raw_parts(f.ptr, f.len).to_vec() };
+                pica_raw_frame_free(&mut f);
+                bytes
             };
-            assert_eq!(pica_raw_render_fit(r, p, i, 0, ptr::null(), &mut f), 0);
-            let bytes = unsafe { std::slice::from_raw_parts(f.ptr, f.len).to_vec() };
-            pica_raw_frame_free(&mut f);
-            bytes
-        };
 
         let on_pixels = render_pixels(renderer, photo, img);
         assert_eq!(pica_raw_photo_set_lens_correction(photo, 0), 0);
@@ -2306,7 +2389,11 @@ mod tests {
   <stCamera:VignetteModel stCamera:VignetteModelParam1="-0.3"/>
  </rdf:Description></stCamera:PerspectiveModel></rdf:Description></rdf:li>
 </rdf:Seq></photoshop:CameraProfiles></rdf:Description></rdf:RDF></x:xmpmeta>"#;
-        std::fs::write(lcp_dir.join("SONY (Sony PicaTest 35mm F1.9) - RAW.lcp"), lcp_xml).unwrap();
+        std::fs::write(
+            lcp_dir.join("SONY (Sony PicaTest 35mm F1.9) - RAW.lcp"),
+            lcp_xml,
+        )
+        .unwrap();
 
         let photo2 = pica_raw_open(ctx, c_dng.as_ptr(), ptr::null(), &mut info);
         assert!(!photo2.is_null());
