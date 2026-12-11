@@ -49,7 +49,6 @@ func TestInfoPanelEvidenceOnMac(t *testing.T) {
 	launchPath = filepath.Join(dir, names[0])
 	t.Cleanup(func() { launchPath = "" })
 	app := nsgotest.Start(t, Root, nsgotest.Size(1280, 800))
-	app.Key("i")
 	for i, name := range names {
 		if i > 0 {
 			app.Key("right")
@@ -58,8 +57,18 @@ func TestInfoPanelEvidenceOnMac(t *testing.T) {
 			p := app.Query("id:photo:" + name)
 			return len(p) == 1 && p[0].Style.Opacity == 1
 		})
-		// The panel's EXIF is read off the main thread.
+		if i == 0 {
+			app.Key("i")
+			slidePanels(app)
+			app.WaitFor("id:info", 5*time.Second)
+		}
+		// The panel's EXIF is read off the main thread; the window's clock
+		// is the test's.
 		time.Sleep(1500 * time.Millisecond)
+		app.Advance(100 * time.Millisecond)
+		// Below a RAW's sections, the panel's rows end past the window's edge.
+		app.ScrollIntoView("id:info")
+		app.Advance(100 * time.Millisecond)
 		shot := filepath.Join(out, "info-"+strings.ReplaceAll(name, ".", "-")+".png")
 		if err := os.WriteFile(shot, app.CapturePNG(), 0o644); err != nil {
 			t.Fatal(err)
