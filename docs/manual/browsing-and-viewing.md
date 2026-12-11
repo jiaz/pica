@@ -42,7 +42,7 @@ The sidebar is split into up to three zones:
 
 > **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top-left **Navigation menu**.
 
-![Pica All Photos contact grid with the left Folders sidebar showing Places and Navigation](./images/browsing-sidebar-grid.webp)
+![Pica All Photos contact grid with the left Folders sidebar: Places with a pinned folder, and Navigation headed by the parent folder Field Notes with its up arrow, the open Yellowstone folder highlighted among its siblings](./images/browsing-sidebar-grid.webp)
 
 ### Camera Cards
 
