@@ -37,6 +37,8 @@ pub struct PicaExif {
     pub flash: u16,
     pub has_flash: u8,
     pub located: u8,
+    /// The maker as RAWmakase spells it ("SONY" is "Sony", "NIKON
+    /// CORPORATION" "Nikon"), and the model as the file names it.
     pub make: [u8; 64],
     pub model: [u8; 64],
     pub lens: [u8; 128],
@@ -148,7 +150,10 @@ fn fill(out: &mut PicaExif, ex: &CameraExif, path: &Path) {
             out.focal_length_35 = f64::from(h.focal_35mm);
         }
     }
-    put_text(&mut out.make, &text(ex, tag::MAKE));
+    put_text(
+        &mut out.make,
+        &rawmakase_raw::maker_name(&text(ex, tag::MAKE)),
+    );
     put_text(&mut out.model, &text(ex, tag::MODEL));
     put_text(&mut out.lens, &lens);
     put_text(&mut out.taken, &text(ex, tag::DATE_TIME_ORIGINAL));
@@ -405,6 +410,27 @@ mod tests {
             pica_raw_embedded_preview(c.as_ptr(), 0, preview.as_mut_ptr()),
             1
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn makers_are_named_as_rawmakase_spells_them() {
+        let dir = std::env::temp_dir().join(format!("pica-maker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("DSC_0001.JPG");
+        let jpeg = jpeg_with_exif(
+            &[
+                ascii(tag::MAKE, "NIKON CORPORATION"),
+                ascii(tag::MODEL, "NIKON Z 8"),
+            ],
+            &[short(tag::ISO, 64)],
+        );
+        std::fs::write(&path, jpeg).unwrap();
+        let c = CString::new(path.to_str().unwrap()).unwrap();
+        let mut out = std::mem::MaybeUninit::<PicaExif>::uninit();
+        assert_eq!(pica_raw_photo_exif(c.as_ptr(), out.as_mut_ptr()), 0);
+        let out = unsafe { out.assume_init() };
+        assert_eq!((cstr(&out.make), cstr(&out.model)), ("Nikon", "NIKON Z 8"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
