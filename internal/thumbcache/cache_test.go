@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evanoberholster/imagemeta"
-
 	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawpreview"
 )
 
 func makeJPEG(t *testing.T, w, h int) []byte {
@@ -102,9 +101,8 @@ func TestStripExtractsJPEGExifThumbWithOrientationAndCachesOnDisk(t *testing.T) 
 	if err != nil || cfg.Width != 160 || cfg.Height != 120 {
 		t.Fatalf("strip thumb = %dx%d, err=%v; want 160x120", cfg.Width, cfg.Height, err)
 	}
-	ex, err := imagemeta.Decode(bytes.NewReader(res.Data))
-	if err != nil || uint16(ex.IFD0.Orientation) != 6 {
-		t.Fatalf("strip thumb orientation = %v (err=%v), want 6", ex.IFD0.Orientation, err)
+	if o := rawpreview.JPEGOrientation(res.Data); o != 6 {
+		t.Fatalf("strip thumb orientation = %d, want 6", o)
 	}
 
 	// Second call must hit disk cache directly.

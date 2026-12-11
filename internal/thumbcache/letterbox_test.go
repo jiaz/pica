@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/evanoberholster/imagemeta"
+	"github.com/jiaz/pica/internal/rawpreview"
 )
 
 // barredJPEG draws a w x h picture inside a bw x bh black frame, centered, as
@@ -137,8 +137,7 @@ func TestStripThumbOfLetterboxedExifThumbIsCroppedAndUpright(t *testing.T) {
 	if err != nil || cfg.Width != 160 || cfg.Height < 102 || cfg.Height > 106 {
 		t.Fatalf("strip thumb = %dx%d (err=%v), want 160 x 102..106", cfg.Width, cfg.Height, err)
 	}
-	ex, err := imagemeta.Decode(bytes.NewReader(res.Data))
-	if err != nil || uint16(ex.IFD0.Orientation) != 6 {
-		t.Fatalf("strip thumb orientation = %v (err=%v), want 6", ex.IFD0.Orientation, err)
+	if o := rawpreview.JPEGOrientation(res.Data); o != 6 {
+		t.Fatalf("strip thumb orientation = %d, want 6", o)
 	}
 }
