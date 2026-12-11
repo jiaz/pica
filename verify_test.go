@@ -349,5 +349,6 @@ func TestInfoPanelInvalidUTF8OnMac(t *testing.T) {
 		t.Fatalf("photo didn't load:\n%s", app.Dump())
 	}
 	app.Key("i")
+	slidePanels(app)
 	app.WaitFor("text:Cam123", 2*time.Second)
 }

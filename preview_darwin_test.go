@@ -221,9 +221,13 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 	addShot(emptyApp, "empty", "Empty Window")
 
 	// 2. Main interactive session: screenshots + interaction video.
+	// The HUD stays pinned: the tour runs past its idle delay, and its
+	// presses, which move no pointer, would find it hidden.
 	launchPath = firstPhoto
 	defer func() { launchPath = "" }()
-	app := nsgotest.Start(t, Root, nsgotest.Size(1060, 680))
+	app := nsgotest.Start(t, Root, nsgotest.Size(1060, 680), nsgotest.Storage(map[string]string{
+		"toolbar.pinned": persistedJSON(t, true),
+	}))
 	app.WaitUntil(5*time.Second, func() bool {
 		vs := app.Query("id:photo:temple.png")
 		return len(vs) > 0 && vs[0].Style.Opacity == 1
@@ -242,6 +246,7 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 
 	// Open Folders sidebar.
 	app.Key("b")
+	slidePanels(app)
 	app.WaitFor("id:sidebar-child:Day 1 - Arashiyama", 2*time.Second)
 	rec.burst(2, 80*time.Millisecond)
 	rec.frame(800 * time.Millisecond)
@@ -278,6 +283,7 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 
 	// Toggle Info panel.
 	app.Key("i")
+	slidePanels(app)
 	app.WaitFor("id:info", 2*time.Second)
 	rec.frame(800 * time.Millisecond)
 	addShot(app, "sidebar-info", "Sidebar + Info Panel")
@@ -303,6 +309,7 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 	rec.frame(500 * time.Millisecond)
 
 	app.Key("t")
+	slidePanels(app)
 	app.WaitFor("id:filmstrip", 2*time.Second)
 	rec.frame(700 * time.Millisecond)
 
@@ -313,14 +320,17 @@ func capturePlatformPreview(t *testing.T, outDir, id, label, note string, overri
 
 	// Hide filmstrip & collapse sidebar to show clean photo + info view.
 	app.Key("t")
+	slidePanels(app)
 	app.WaitForGone("id:filmstrip", 2*time.Second)
 	app.Key("b")
+	slidePanels(app)
 	app.WaitForGone("id:sidebar", 2*time.Second)
 	rec.frame(800 * time.Millisecond)
 	addShot(app, "photo-info", "Collapsed Sidebar + Info Panel")
 
 	// Hide info panel for a final calm frame.
 	app.Key("i")
+	slidePanels(app)
 	app.WaitForGone("id:info", 2*time.Second)
 	rec.frame(650 * time.Millisecond)
 

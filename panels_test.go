@@ -158,3 +158,13 @@ func TestFilmstripGoesAtOnceForTheGrid(t *testing.T) {
 		t.Fatalf("back from the grid, the filmstrip shows %+v", s.ShownFrame)
 	}
 }
+
+// slidePanels runs a panel's slide to its end in a target run, where the
+// app's clock moves only as the test moves it: the frame that opens a
+// panel's slot and the timer that unmounts a closed one wait for it.
+// Headless, a step already takes them.
+func slidePanels(app *nsgotest.App) {
+	if nsgotest.Target() != "" {
+		app.Advance(panelSlideDuration + 50*time.Millisecond)
+	}
+}
