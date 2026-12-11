@@ -1111,18 +1111,26 @@ func TestSidebarScrollEdgeByPlatform(t *testing.T) {
 			t.Fatal("macOS sidebar-nav-scroll-wrap should have no mask while resting at top")
 		}
 
-		// Scrolling engages the scroll-under fade mask and keeps the overlaid
-		// parent row interactive.
+		// Scrolling engages the scroll-under fade mask and stretches the
+		// blur past the header, so rows soften before they reach it.
+		restBand := topEdge.Band()
 		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
 		app.WaitUntil(time.Second, func() bool {
 			return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
 		})
+		if band := app.Find("id:sidebar-nav-scroll").Scroll.Edges[0].Band(); band != restBand+sidebarSoftEdgeTail/2 {
+			t.Fatalf("macOS blur band scrolled = %v, want %v past its resting %v", band, sidebarSoftEdgeTail/2, restBand)
+		}
 
-		// Scrolling back to top clears the mask.
+		// Scrolling back to top clears the mask and pulls the blur back
+		// above the first row.
 		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 0})
 		app.WaitUntil(time.Second, func() bool {
 			return !hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
 		})
+		if band := app.Find("id:sidebar-nav-scroll").Scroll.Edges[0].Band(); band != restBand {
+			t.Fatalf("macOS blur band back at rest = %v, want %v", band, restBand)
+		}
 
 		// Overflowing Places also gets a scroll-triggered top fade mask.
 		uris := make([]string, 0, 10)
