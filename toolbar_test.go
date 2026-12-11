@@ -108,6 +108,52 @@ func TestHUDHiddenWhenEmptyAndAutoHidesOnIdle(t *testing.T) {
 	}
 }
 
+// The HUD comes back when the pointer returns to the photo from the
+// sidebar, after a folder picked there and the HUD idled out meanwhile.
+func TestHUDWakesWhenThePointerComesBackFromTheSidebar(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("reports loads headless; TestHUDWakesWhenThePointerComesBackFromTheSidebarOnMac runs it in a real window")
+	}
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Idiom(core.IdiomDesktop))
+	_, _, kyoto, _, _ := albumTree(t, app)
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+	hudWakesFromTheSidebar(t, app, "Osaka", func() { shown(t, app, "o1.png") })
+}
+
+// hudWakesFromTheSidebar opens the sidebar on a photo shown, moves the
+// pointer onto the photo, then to the folder's row to pick it, waits for
+// the HUD to idle out and moves the pointer back: the HUD shows each time
+// the pointer is on the photo. picked waits for the folder's photo.
+func hudWakesFromTheSidebar(t *testing.T, app *nsgotest.App, folder string, picked func()) {
+	t.Helper()
+	hud := func(want float32, when string) {
+		t.Helper()
+		if op := app.Find("id:nav-bar").Style.Opacity; op != want {
+			t.Fatalf("nav-bar opacity %s = %v, want %v", when, op, want)
+		}
+		if op := app.Find("id:toolbar").Style.Opacity; op != want {
+			t.Fatalf("toolbar opacity %s = %v, want %v", when, op, want)
+		}
+	}
+	app.Key("b")
+	slidePanels(app)
+	row := "id:sidebar-dir:" + folder
+	app.WaitFor(row, time.Second)
+
+	app.Hover("id:stage")
+	hud(1, "with the pointer on the photo")
+
+	app.Hover(row)
+	app.Press(row)
+	picked()
+	app.Advance(toolbarIdleDelay + 200*time.Millisecond)
+	hud(0, "once idle with the pointer in the sidebar")
+
+	app.Hover("id:stage")
+	hud(1, "with the pointer back on the photo")
+}
+
 func TestNavBarSwitchesViewsInPlaceAndControlsPhotoNavigation(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("uses manual clock advancement")
