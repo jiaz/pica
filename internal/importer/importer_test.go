@@ -18,7 +18,12 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
+
+// TestMain gives the tests that read a photo's EXIF date libpica_raw.
+func TestMain(m *testing.M) { rawenginetest.Main(m) }
 
 func writeTestFile(t *testing.T, path string, data []byte, mtime time.Time) {
 	t.Helper()
@@ -268,6 +273,7 @@ func TestFingerprintSpans(t *testing.T) {
 }
 
 func TestScanGroupingSidecarsSkippedAndSubfolders(t *testing.T) {
+	rawenginetest.Require(t)
 	if runtime.GOOS != "darwin" {
 		t.Skip("RAW extensions are enabled on darwin")
 	}
@@ -384,6 +390,7 @@ func TestScanGroupingSidecarsSkippedAndSubfolders(t *testing.T) {
 }
 
 func TestScanDaysAroundMidnightNoTimezoneShift(t *testing.T) {
+	rawenginetest.Require(t)
 	dir := t.TempDir()
 	// Shot at 00:15 in Tokyo (+09:00): in UTC and US Pacific this instant is the
 	// previous calendar day (Dec 5), so the day MUST stay 2026-12-06.
@@ -425,6 +432,7 @@ func TestScanDaysAroundMidnightNoTimezoneShift(t *testing.T) {
 }
 
 func TestScanStableOrderByTimeThenNaturalName(t *testing.T) {
+	rawenginetest.Require(t)
 	dir := t.TempDir()
 	same := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
 	for _, name := range []string{"IMG_10.JPG", "IMG_2.JPG", "IMG_1.JPG"} {

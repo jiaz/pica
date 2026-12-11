@@ -44,7 +44,7 @@ The **Info** section organizes everything the file records about itself into fou
 | Group | Details Shown |
 | --- | --- |
 | **File** | Folder path, file size on disk, exact pixel dimensions & megapixels, format, paired companion file (when **Group RAW + JPEG** is enabled), active RAW profile, active lens correction, and embedded ICC color profile / color space (`Display P3`, `Adobe RGB`, `sRGB`, etc.). Includes a **one-click Copy File Path icon** in the section header (`⌥⌘C`). |
-| **Camera** | Camera make & model, lens model, focal length (with 35 mm equivalent when recorded), aperture, shutter speed, ISO, exposure bias, and flash state. |
+| **Camera** | Camera make & model, lens model, focal length (with 35 mm equivalent when recorded), aperture, shutter speed, ISO, exposure bias, and flash state. On a RAW whose EXIF leaves out the lens or the ISO, they come from the camera's own notes in the file (an older Canon names its lens only there). |
 | **Taken** | Capture date and time, including embedded time zone offset when recorded. |
 | **Location** | Embedded GPS coordinates (latitude and longitude) when present. |
 

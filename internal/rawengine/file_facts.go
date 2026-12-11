@@ -21,7 +21,8 @@ type Exif struct {
 	// Flash is the Flash tag's value, when HasFlash.
 	Flash    uint16
 	HasFlash bool
-	// Taken is DateTimeOriginal ("2024:05:01 14:03:22") and Offset its
+	// Taken is DateTimeOriginal with SubSecTimeOriginal's fraction of a
+	// second when it has one ("2024:05:01 14:03:22.517"), and Offset its
 	// OffsetTimeOriginal ("+09:00").
 	Taken, Offset string
 	// Lat and Lon are degrees, when Located.

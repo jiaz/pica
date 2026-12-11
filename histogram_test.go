@@ -19,6 +19,7 @@ import (
 
 	"github.com/jiaz/pica/internal/exiftest"
 	"github.com/jiaz/pica/internal/rawengine"
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
 
 func writeHistogramTestPNG(t *testing.T, path string, img image.Image) {
@@ -33,6 +34,7 @@ func writeHistogramTestPNG(t *testing.T, path string, img image.Image) {
 }
 
 func TestHistogramSectionExposureHoverAndProbe(t *testing.T) {
+	rawenginetest.Require(t)
 	if nsgotest.Target() != "" {
 		t.Skip("headless histogram section test")
 	}

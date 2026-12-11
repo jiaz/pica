@@ -13,9 +13,11 @@ import (
 
 	"github.com/jiaz/pica/internal/clipinfo"
 	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
 
 func TestInfoPanelSaysWhatThePhotoSays(t *testing.T) {
+	rawenginetest.Require(t)
 	app := nsgotest.Start(t, Root, nsgotest.Size(800, 600))
 	path, err := exiftest.PhoneJPEG(t.TempDir())
 	if err != nil {
