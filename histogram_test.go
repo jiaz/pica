@@ -492,8 +492,8 @@ func TestHistogramVisualOnMac(t *testing.T) {
 		app.Screenshot("histogram-rgb-probe")
 	}
 
-	// Move pointer to sidebar header (neutral resting state) before stepping.
-	app.Hover("id:right-sidebar-header")
+	// Move pointer to the Info section (neutral resting state) before stepping.
+	app.Hover("id:info")
 
 	// Step to 02_clipped.png and toggle Lightroom clipping warnings (J).
 	app.Key("right")

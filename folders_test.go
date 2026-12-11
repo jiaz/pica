@@ -536,8 +536,8 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	if y := windowY(rs); y != windowsTitleBarHeight {
 		t.Fatalf("Windows right-sidebar top y=%v, want %v", y, windowsTitleBarHeight)
 	}
-	if nameY := windowY(win.Find("id:info-name")); nameY != windowsTitleBarHeight+10 {
-		t.Fatalf("Windows info-name y=%v, want %v", nameY, windowsTitleBarHeight+10)
+	if y := windowY(win.Find("id:inspector-section:histogram")); y != windowsTitleBarHeight {
+		t.Fatalf("Windows first Inspector section y=%v, want %v", y, windowsTitleBarHeight)
 	}
 
 	// Grid view keeps the mode switcher and folder menu in win-titlebar.
@@ -648,12 +648,12 @@ func TestWindowsTitleBarSidebarAndSystemMenu(t *testing.T) {
 	}
 	// The Inspector sits under the top bar, whose end holds its toggle.
 	mac.Key("i")
-	macRight := mac.WaitFor("id:right-sidebar-header", time.Second)
+	macRight := mac.WaitFor("id:inspector-section:histogram", time.Second)
 	if y := windowY(macRight); y != titleBarHeight {
-		t.Fatalf("macOS right-sidebar-header top y=%v, want %v (under the top bar)", y, titleBarHeight)
+		t.Fatalf("macOS first Inspector section top y=%v, want %v (under the top bar)", y, titleBarHeight)
 	}
-	if mac.Exists("id:right-sidebar-header >> id:right-sidebar-toggle") {
-		t.Fatal("the Inspector toggle should sit in the top bar, not the Inspector's header")
+	if mac.Exists("id:right-sidebar >> id:right-sidebar-toggle") {
+		t.Fatal("the Inspector toggle should sit in the top bar, not the Inspector")
 	}
 	if toggle := mac.Find("id:right-sidebar-toggle"); windowY(toggle)+toggle.Frame.Size.Height > titleBarHeight {
 		t.Fatalf("Inspector toggle bottom y=%v, want within the %vpt top bar", windowY(toggle)+toggle.Frame.Size.Height, titleBarHeight)

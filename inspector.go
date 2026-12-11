@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -331,77 +330,10 @@ func (v *viewer) inspectorToggleBar(cx *core.Scope) core.Node {
 	}
 }
 
-// rightSidebarSubtitle returns a compact format + pixel dimensions line for
-// the right sidebar's top header (e.g. "ARW · 4608 × 3072").
-func (v *viewer) rightSidebarSubtitle(cx *core.Scope) string {
-	p := v.current()
-	if p == "" {
-		return ""
-	}
-	v.changes.Get()
-	ext := strings.ToUpper(strings.TrimPrefix(filepath.Ext(p), "."))
-	if px, ok := v.sizes[p]; ok && px.W > 0 && px.H > 0 {
-		return locales.InspectorHeaderSpecs(cx, ext, strconv.Itoa(int(px.W)), strconv.Itoa(int(px.H)))
-	}
-	return ext
-}
-
 // rightSidebar renders the Lightroom-inspired extensible right inspector
-// sidebar with a photo header and collapsible feature sections.
+// sidebar: its collapsible feature sections, the photo's name in Info.
 func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
-	colors := ui.ColorsOf(cx)
 	sections := v.inspectorSections()
-
-	titleBlock := core.View{
-		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
-		Children: []core.Node{
-			core.Text{
-				TestID:        "info-name",
-				ContentFunc:   func() string { return validUTF8(filepath.Base(v.current())) },
-				MaxLines:      1,
-				EllipsizeMode: core.EllipsizeTail,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   13,
-						FontWeight: core.FontWeightSemibold,
-						Color:      colors.Text(),
-					}
-				},
-			},
-			core.Show{
-				When: func() bool { return v.rightSidebarSubtitle(cx) != "" },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Text{
-						TestID:        "right-sidebar-subtitle",
-						ContentFunc:   func() string { return v.rightSidebarSubtitle(cx) },
-						MaxLines:      1,
-						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:    11,
-								FontVariant: core.FontTabularNums,
-								Color:       colors.Muted(),
-							}
-						},
-					}
-				},
-			},
-		},
-	}
-
-	// The header names the photo; its toggle lives in the top bar above.
-	header := core.View{
-		TestID: "right-sidebar-header",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexShrink:  core.NoShrink,
-				Padding:     core.Edges{Top: 10, Right: 14, Bottom: 10, Left: 14},
-				Borders:     core.Edges{Bottom: 1},
-				BorderColor: colors.Border(),
-			}
-		},
-		Children: []core.Node{titleBlock},
-	}
 
 	sectionNodes := func(cx *core.Scope) []core.Node {
 		nodes := make([]core.Node, 0, len(sections))
@@ -429,7 +361,6 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 			return s
 		},
 		Children: []core.Node{
-			header,
 			// The profile browser takes the sidebar below the histogram,
 			// which stays put while only its list scrolls.
 			core.Show{
