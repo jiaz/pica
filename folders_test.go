@@ -85,6 +85,28 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
+	// The folder they are in names the Navigation header, with its up button
+	// beside Open Folder: its name opens nothing, and the folders below start
+	// where it does.
+	if app.Exists("text:Navigation") {
+		t.Fatal("the header still says Navigation with a folder open")
+	}
+	parentName := app.Find("id:sidebar-parent-name")
+	if parentName.Text != "2026" {
+		t.Fatalf("sidebar-parent-name = %q, want 2026", parentName.Text)
+	}
+	nameX := parentName.WindowFrame().Origin.X
+	if iconX := app.Find("id:sidebar-dir:Hokkaido").Children[0].WindowFrame().Origin.X; iconX != nameX {
+		t.Fatalf("sibling folder icon x=%v, want it under the parent's name x=%v", iconX, nameX)
+	}
+	up := app.Find("id:sidebar-parent").WindowFrame()
+	if open := app.Find("id:sidebar-open").WindowFrame(); up.Origin.Y != open.Origin.Y || up.Origin.X >= open.Origin.X {
+		t.Fatalf("up button %+v, want it just left of the Open Folder button %+v", up, open)
+	}
+	app.Press("id:sidebar-parent-name")
+	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {
+		t.Fatalf("pressing the parent's name opened %q, want Kyoto still open", got)
+	}
 	// Places sits above Navigation in the sidebar; wait for loadStandardPlaces
 	// so nsgotest's lazy user directories are created before TempDir cleanup.
 	placesY := app.WaitFor("id:sidebar-places", time.Second).Frame.Origin.Y
@@ -142,6 +164,29 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-toggle-bar", time.Second)
 	app.Press("id:sidebar-toggle")
 	app.WaitFor("id:sidebar", time.Second)
+}
+
+func TestNavigationHeaderNamesTheListedFolder(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	// With no folder open, the section is headed Navigation and has no way up.
+	app.WaitFor("text:Navigation", time.Second)
+	if app.Exists("id:sidebar-parent") || app.Exists("id:sidebar-parent-name") {
+		t.Fatal("an empty window shows a folder name or an up button in Navigation")
+	}
+
+	// A photo opened on its own names the folder its folder is in.
+	_, _, kyoto, _, _ := albumTree(t, app)
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+	if got := app.WaitFor("id:sidebar-parent-name", time.Second).Text; got != "2026" {
+		t.Fatalf("header names %q, want 2026", got)
+	}
+	app.WaitFor("id:sidebar-parent", time.Second)
+	if app.Exists("text:Navigation") {
+		t.Fatal("the header still says Navigation with a photo open")
+	}
 }
 
 func TestSidebarRefreshesOnNewExternalFolders(t *testing.T) {
@@ -574,13 +619,15 @@ func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
 	app.Press("id:sidebar-pin:Osaka")
 	app.WaitFor("id:sidebar-pinned:Osaka", time.Second)
 
-	// Pin a subfolder (Day1) and the parent folder (2026) via their pin buttons.
+	// Pin a subfolder (Day1) via its pin button, and the parent folder (2026)
+	// from its name's context menu.
 	app.Hover("id:sidebar-child:Day1")
 	app.Press("id:sidebar-pin-child:Day1")
 	app.WaitFor("id:sidebar-pinned:Day1", time.Second)
 
-	app.Hover("id:sidebar-parent")
-	app.Press("id:sidebar-pin-parent")
+	app.RightClick("id:sidebar-parent-name")
+	app.WaitFor("id:sidebar-ctx-pin-toggle", time.Second)
+	app.Press("id:sidebar-ctx-pin-toggle")
 	app.WaitFor("id:sidebar-pinned:2026", time.Second)
 
 	// Clicking a pinned folder in Places opens its photos directly.

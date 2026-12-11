@@ -11,6 +11,7 @@ func TestAllIconsParseAndMeasure(t *testing.T) {
 		name string
 		fn   func() *core.SVG
 	}{
+		{"ArrowUp", ArrowUp},
 		{"Check", Check},
 		{"ChevronDown", ChevronDown},
 		{"ChevronFirst", ChevronFirst},

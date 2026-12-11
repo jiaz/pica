@@ -597,7 +597,7 @@ func (v *viewer) devicesSection(cx *core.Scope) core.Node {
 								ContentFunc: func() string { return locales.SidebarDevices(cx) },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   11,
+										FontSize:   12,
 										FontWeight: core.FontWeightSemibold,
 										Color:      colors.Muted(),
 									}
