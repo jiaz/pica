@@ -47,7 +47,8 @@ func TestSystemDecodesHEICOnMac(t *testing.T) {
 	// A real platform drops nothing a test makes up: open it as a launch does.
 	launchPath = photo
 	t.Cleanup(func() { launchPath = "" })
-	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
+	// A 900×600 stage under the top bar.
+	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600+titleBarHeight))
 	shown(t, app, "Mac Blue.heic")
 	if f := app.Find("id:photo:Mac Blue.heic").Frame; f.Size.Width != 600 || f.Size.Height != 600 || f.Origin.X != 150 {
 		t.Fatalf("frame = %+v, want 600×600 at x 150", f)
