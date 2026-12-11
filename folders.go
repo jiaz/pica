@@ -39,32 +39,57 @@ func titleBarTop(cx *core.Scope) core.Points {
 	return max(titleBarHeight, desktop.TitleBar(cx).Top)
 }
 
+// panelShowsGlass reports whether the folder sidebar and the Inspector are
+// Liquid Glass: on macOS, over the window's material.
+func panelShowsGlass(cx *core.Scope) bool {
+	return !dedicatedTitleBar(cx) && desktop.ShowsMaterial(cx)
+}
+
 // panelGlass gives the folder sidebar and the Inspector their surface: on
 // macOS, Liquid Glass, which AppKit draws flat while the window is in the
 // back (nsgo.WindowNativeInactiveAppearance), and a blur where the system
-// has none; elsewhere the platform's chrome with a hairline on the edge it
-// shares with the stage.
-//
-// Under the glass lies the stage's color, darkened in dark mode, where the
-// glass lightens what it covers, and slightly translucent, so the panels
-// sit close to the stage as other Mac apps' sidebars do, with a little of
-// what is behind the window showing through.
+// has none, over panelBehind; elsewhere the platform's chrome with a
+// hairline on the edge it shares with the stage.
 func panelGlass(cx *core.Scope, s core.Style, edge core.Edges) core.Style {
-	c := ui.ColorsOf(cx)
-	if !dedicatedTitleBar(cx) && desktop.ShowsMaterial(cx) {
-		under := c.Background()
-		if cx.Dark() {
-			under = ui.Mix(under, core.RGB(0), 0.5)
-		}
+	if panelShowsGlass(cx) {
 		s.GlassEffect = core.GlassRegular
 		s.BackdropFilters = []core.Filter{core.Blur(30)}
-		s.Background = ui.Alpha(under, 0.8)
 		return s
 	}
 	s.Background = ui.Chrome(cx)
 	s.Borders = edge
-	s.BorderColor = c.Border()
+	s.BorderColor = ui.ColorsOf(cx).Border()
 	return s
+}
+
+// panelBehind puts what lies under a panel's glass behind panel, width wide:
+// the stage's color, darkened in dark mode, where the glass lightens what it
+// covers, and slightly translucent, so the panels sit close to the stage as
+// other Mac apps' sidebars do, with a little of what is behind the window
+// showing through. It is a view behind the panel rather than the panel's
+// background, as a scroll edge in the panel takes its tint from the nearest
+// background around it, which would darken the top of the Navigation list.
+func panelBehind(cx *core.Scope, width core.Points, panel core.Node) core.Node {
+	return core.View{
+		Style: core.Style{Width: core.Pt(width), FlexShrink: core.NoShrink},
+		Children: []core.Node{
+			core.View{StyleFunc: func() core.Style {
+				s := core.Style{
+					Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
+					PointerEvents: core.PointerEventsNone,
+				}
+				if panelShowsGlass(cx) {
+					under := ui.ColorsOf(cx).Background()
+					if cx.Dark() {
+						under = ui.Mix(under, core.RGB(0), 0.5)
+					}
+					s.Background = ui.Alpha(under, 0.8)
+				}
+				return s
+			}},
+			panel,
+		},
+	}
 }
 
 // topBarTint is the macOS top bar's tint over the blur of what scrolls or
@@ -1528,13 +1553,13 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 
 	return dragdrop.Area{
 		Children: []core.Node{
-			core.View{
+			panelBehind(cx, sidebarWidth, core.View{
 				TestID: "sidebar",
 				StyleFunc: func() core.Style {
-					return panelGlass(cx, core.Style{Width: core.Pt(sidebarWidth), FlexShrink: core.NoShrink}, core.Edges{Right: 1})
+					return panelGlass(cx, core.Style{Width: core.Pt(sidebarWidth), FlexGrow: 1}, core.Edges{Right: 1})
 				},
 				Children: sidebarChildren,
-			},
+			}),
 		},
 	}
 }

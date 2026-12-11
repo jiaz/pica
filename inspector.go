@@ -418,10 +418,10 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 		return nodes
 	}
 
-	return core.View{
+	return panelBehind(cx, rightSidebarWidth, core.View{
 		TestID: "right-sidebar",
 		StyleFunc: func() core.Style {
-			s := panelGlass(cx, core.Style{Width: core.Pt(rightSidebarWidth), FlexShrink: core.NoShrink}, core.Edges{Left: 1})
+			s := panelGlass(cx, core.Style{Width: core.Pt(rightSidebarWidth), FlexGrow: 1}, core.Edges{Left: 1})
 			if !v.usesWindowsTitleBar(cx) {
 				// Its content starts under the top bar.
 				s.Padding = core.Edges{Top: titleBarTop(cx)}
@@ -456,7 +456,7 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	}
+	})
 }
 
 // renderInspectorSection renders one Lightroom-style collapsible module with
