@@ -469,6 +469,7 @@ func TestHistogramVisualOnMac(t *testing.T) {
 
 	// Open Inspector with Histogram at top.
 	app.Key("i")
+	slidePanels(app)
 	app.WaitFor("id:histogram-canvas", 2*time.Second)
 	time.Sleep(400 * time.Millisecond)
 	app.Screenshot("histogram-sunset")
