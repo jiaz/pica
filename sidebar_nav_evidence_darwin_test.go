@@ -14,9 +14,9 @@ import (
 )
 
 // TestSidebarNavigationEvidenceOnMac saves the Navigation section of the
-// folder sidebar in a real window: a folder among dated siblings, with
-// subfolders of its own, and then after going up into the folder they are
-// in. It skips unless PICA_EVIDENCE_DIR names where to save them
+// folder sidebar in a real window: with no folder open, then a photo opened
+// on its own in a folder among dated siblings, with subfolders of its own,
+// and then after going up into the folder they are in. It skips unless PICA_EVIDENCE_DIR names where to save them
 // (./scripts/pr-evidence.sh capture --run).
 func TestSidebarNavigationEvidenceOnMac(t *testing.T) {
 	out := os.Getenv("PICA_EVIDENCE_DIR")
@@ -46,6 +46,16 @@ func TestSidebarNavigationEvidenceOnMac(t *testing.T) {
 	}
 	photo := filepath.Join(current, "photo.png")
 	writePNG(t, photo, img)
+
+	empty := nsgotest.Start(t, Root, nsgotest.Size(920, 620), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	empty.WaitFor("id:sidebar-navigation", 2*time.Second)
+	empty.Settle()
+	if err := os.WriteFile(filepath.Join(out, "sidebar-nav-empty.png"), empty.CapturePNG(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	launchPath = photo
 	t.Cleanup(func() { launchPath = "" })
 

@@ -309,17 +309,18 @@ holds clips (`4 photos, 8 videos`).
   closed, like macOS Photos) toggles a collapsible full-height left **Folders** sidebar (remembered
   between runs, using macOS sidebar vibrancy) in both single-photo and grid modes. It places quick
   **Places** (Pictures, Desktop, Downloads, plus user-pinned favorite folders persisted between
-  runs) fixed at the top, followed by **Navigation** (with an Open Folder button), the parent
-  folder's name with an up-arrow button at its right end, under the Open Folder button, and an
-  independently scrollable list of the current folder and its siblings in Finder's natural order,
-  flush with the parent's name, the current folder highlighted and its immediate subfolders
-  indented beneath it. The parent's name heads the list: only its arrow (or Command+↑) goes up, and
-  the highlighted row is always the open folder. As the list scrolls, macOS lets rows glide beneath
-  the **Navigation** header and the parent's name with a progressive soft blur edge
-  (`EdgeEffectSoft`) paired with a
+  runs) fixed at the top, followed by **Navigation**: a header naming the folder the list is in
+  (the open folder's parent, or the open folder at the top of a volume; **Navigation** while no
+  folder is open), with an up-arrow button beside its Open Folder button, over an independently
+  scrollable list of the current folder and its siblings in Finder's natural order, flush with the
+  header's name, the current folder highlighted and its immediate subfolders indented beneath it.
+  The header's name comes from the open folder's path, so it shows as soon as a folder, or a photo
+  opened on its own, opens, before the siblings are read. Only the arrow (or Command+↑) goes up,
+  and the highlighted row is always the open folder. As the list scrolls, macOS lets rows glide
+  beneath the header with a progressive soft blur edge (`EdgeEffectSoft`) paired with a
   scroll-triggered top fade so the first row stays sharp at rest while scrolled rows dissolve
-  cleanly before the heading; Windows and Linux soften the top scroll edge with a scroll-triggered
-  alpha fade (also used when **Places** overflows).
+  cleanly before the header's text; Windows and Linux soften the top scroll edge with a
+  scroll-triggered alpha fade (also used when **Places** overflows).
 - Folders can be pinned to **Places** in several ways: clicking the hover pin button or right-click
   context menu (`Pin to Places` / `Remove from Places`) on any folder in **Navigation**, clicking
   the `+` (`Pin Folder…`) button in the **Places** header, dragging any folder row from

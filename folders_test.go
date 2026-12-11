@@ -85,8 +85,12 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
-	// The folder they are in heads the list with its up button at the right
-	// end: its name opens nothing, and the folders below start where it does.
+	// The folder they are in names the Navigation header, with its up button
+	// beside Open Folder: its name opens nothing, and the folders below start
+	// where it does.
+	if app.Exists("text:NAVIGATION") {
+		t.Fatal("the header still says NAVIGATION with a folder open")
+	}
 	parentName := app.Find("id:sidebar-parent-name")
 	if parentName.Text != "2026" {
 		t.Fatalf("sidebar-parent-name = %q, want 2026", parentName.Text)
@@ -96,8 +100,8 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 		t.Fatalf("sibling folder icon x=%v, want it under the parent's name x=%v", iconX, nameX)
 	}
 	up := app.Find("id:sidebar-parent").WindowFrame()
-	if open := app.Find("id:sidebar-open").WindowFrame(); up.Origin.X != open.Origin.X {
-		t.Fatalf("up button x=%v, want it under the Open Folder button x=%v", up.Origin.X, open.Origin.X)
+	if open := app.Find("id:sidebar-open").WindowFrame(); up.Origin.Y != open.Origin.Y || up.Origin.X >= open.Origin.X {
+		t.Fatalf("up button %+v, want it just left of the Open Folder button %+v", up, open)
 	}
 	app.Press("id:sidebar-parent-name")
 	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {
@@ -160,6 +164,29 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-toggle-bar", time.Second)
 	app.Press("id:sidebar-toggle")
 	app.WaitFor("id:sidebar", time.Second)
+}
+
+func TestNavigationHeaderNamesTheListedFolder(t *testing.T) {
+	app := nsgotest.Start(t, Root, nsgotest.Size(1000, 640), nsgotest.Storage(map[string]string{
+		"sidebar.shown": persistedJSON(t, true),
+	}))
+	// With no folder open, the section is headed NAVIGATION and has no way up.
+	app.WaitFor("text:NAVIGATION", time.Second)
+	if app.Exists("id:sidebar-parent") || app.Exists("id:sidebar-parent-name") {
+		t.Fatal("an empty window shows a folder name or an up button in Navigation")
+	}
+
+	// A photo opened on its own names the folder its folder is in.
+	_, _, kyoto, _, _ := albumTree(t, app)
+	app.DropFiles("id:stage", fileURL(filepath.Join(kyoto, "k1.png")))
+	shown(t, app, "k1.png")
+	if got := app.WaitFor("id:sidebar-parent-name", time.Second).Text; got != "2026" {
+		t.Fatalf("header names %q, want 2026", got)
+	}
+	app.WaitFor("id:sidebar-parent", time.Second)
+	if app.Exists("text:NAVIGATION") {
+		t.Fatal("the header still says NAVIGATION with a photo open")
+	}
 }
 
 func TestSidebarRefreshesOnNewExternalFolders(t *testing.T) {
