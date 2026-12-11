@@ -88,7 +88,11 @@ they keep compiling.
   before.
   `TestTopToolbarEvidenceOnMac` saves the top bar with each mix of panels, in the grid and over a
   zoomed photo; `TestManualSidebarGridOnMac` saves the manual's sidebar picture from
-  `.nsgo/manual-photos`.
+  `.nsgo/manual-photos`. `TestNavigationScrollingOnMac` (`sidebar_scroll_evidence_darwin_test.go`)
+  scrolls 150 folders in the Navigation list up and down with trackpad gestures in a real window,
+  which `./scripts/nav-scroll-evidence.sh` records at 60 fps, on a git ref with `--ref` for the
+  before: a capture in the test commits the list's offset first, so only a recording shows the
+  frames while it moves.
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks
