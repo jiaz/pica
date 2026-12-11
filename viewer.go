@@ -243,9 +243,12 @@ type viewer struct {
 	releaseNotesModal    *core.Signal[bool]
 
 	// Floating HUD state: toolbarPinned keeps both floating pills visible
-	// between runs; toolbarActive is transient pointer activity, held open
-	// while either pill is hovered, focused, or has a menu open.
+	// between runs; toolbarPlace is where the photo toolbar sits
+	// (toolbarFloating or toolbarTopBar); toolbarActive is transient pointer
+	// activity, held open while either pill is hovered, focused, or has a
+	// menu open.
 	toolbarPinned     *core.Persisted[bool]
+	toolbarPlace      *core.Persisted[string]
 	toolbarActive     *core.Signal[bool]
 	toolbarHover      *core.Signal[bool]
 	navHover          *core.Signal[bool]
@@ -350,6 +353,7 @@ func newViewer(cx *core.Scope) *viewer {
 		releaseNotesModal:   core.NewSignal(cx, false),
 
 		toolbarPinned:     core.NewPersisted(cx, "toolbar.pinned", false, core.PersistOptions{}),
+		toolbarPlace:      core.NewPersisted(cx, "toolbar.placement", toolbarFloating, core.PersistOptions{}),
 		toolbarActive:     core.NewSignal(cx, false),
 		toolbarHover:      core.NewSignal(cx, false),
 		navHover:          core.NewSignal(cx, false),
@@ -1154,7 +1158,7 @@ func (v *viewer) view() core.Node {
 									core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
 										v.stageContextMenu(v.cx, v.stageView()),
 										v.topScrim(v.cx),
-										core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() }, Then: v.toolbar},
+										core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() && !v.toolbarInTopBar() }, Then: v.toolbar},
 									}},
 								},
 							},
@@ -1167,6 +1171,7 @@ func (v *viewer) view() core.Node {
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" }, Then: v.inspectorToggleBar},
+						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() && v.toolbarInTopBar() }, Then: v.topBarToolbar},
 					},
 				},
 				// One sidebar toggle over both, sliding with the sidebar.

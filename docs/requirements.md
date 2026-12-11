@@ -239,9 +239,9 @@ clip too.
 
 `I` (or Command+`I`, or the circular glass toggle button at the right end of the top bar, which
 stays in place as the Inspector opens and closes) shows and hides a full-height, Lightroom-style
-extensible right sidebar (`280 pt`, Liquid Glass on macOS like the left Folders sidebar). Its top header shows the current photo's filename, format, and
-pixel dimensions, followed by an extensible vertical stack of independently collapsible/expandable
-sections whose open/closed states persist between runs:
+extensible right sidebar (`280 pt`, Liquid Glass on macOS like the left Folders sidebar): an
+extensible vertical stack of independently collapsible/expandable sections, starting right under
+the top bar, whose open/closed states persist between runs:
 
 - **Histogram**: Lightroom-style RGB + luminance histogram at the top of the right sidebar,
   computed lazily only while visible (or while clipping warnings are active) from a color-managed
@@ -272,7 +272,7 @@ sections whose open/closed states persist between runs:
   the section offers a one-click **Download Lensfun** button that installs the database and
   refreshes the current RAW in place.
 - **Info**: what the file says about itself:
-  - File: folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
+  - File: name, folder, size on disk, pixel dimensions, format, paired file (when Group RAW + JPEG is
     enabled), RAW profile, lens correction (when active on a RAW), color profile (the embedded ICC
     profile's name, or the color space a HEIC, AVIF or PNG names), plus a one-click Copy File Path
     button in the File section header.
@@ -535,6 +535,8 @@ holds clips (`4 photos, 8 videos`).
   are unavailable).
 - **When Pica opens**: choose between Last opened folder (default), Default folder (system Pictures
   by default, with Choose… and Pictures reset), or Empty window.
+- **Toolbar**: where the photo toolbar sits, remembered between runs: **Floating** (default), near
+  the bottom of the stage, or **Top Bar**, in the macOS top bar (see Floating toolbar and menus).
 - **Thumbnail cache**: shows local disk cache usage and thumbnail count with a **Clear Cache**
   button, plus a persisted maximum cache size limit (`256 MB`, `512 MB` default, `1 GB`, or `2 GB`)
   that prunes the oldest thumbnails automatically when exceeded.
@@ -584,6 +586,14 @@ into two floating glass pills plus matching menus:
   actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
   windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
   the right Inspector sidebar rather than the floating bottom bar.
+- With **Toolbar** set to **Top Bar** in Settings, the photo toolbar sits in the macOS top bar
+  instead, right-aligned just before the Inspector toggle, at the navigation pill's height and
+  shape, its tooltips and menus opening below it, fading in and out with the navigation pill; the
+  photo is then free of controls. A clip's scrubber there fits the room the bar leaves it, from
+  `80 pt` to `200 pt`. Where the bar is too narrow for the navigation pill and the whole toolbar,
+  rotate folds into `•••` and the folder's name leaves the navigation pill; where it is too narrow
+  even for both compact, the toolbar floats over the stage as by default. Windows' and Linux's own
+  title bars keep it over the stage.
 - On a clip, the bottom toolbar holds previous/next, Play/Pause (`Space`), the elapsed time, a
   scrubber, the clip's length and Mute (`M`) in place of zoom and rotate, all off on a clip that
   can't play; the Photo and context menus hold Play/Pause and Mute in place of rotate. While a clip

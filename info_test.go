@@ -62,6 +62,13 @@ func TestInfoPanelFollowsThePhoto(t *testing.T) {
 	if got := app.Find("id:info-name").Text; got != "b.png" {
 		t.Fatalf("the panel names %q, want b.png", got)
 	}
+	// The name is Info's first row, under File, not a header of its own.
+	if !app.Exists("id:info >> id:info-name") || !app.Exists("id:info >> text:Name") {
+		t.Fatal("the photo's name isn't a row of the Info section")
+	}
+	if app.Exists("id:right-sidebar-header") || app.Exists("id:right-sidebar-subtitle") {
+		t.Fatal("the Inspector still has a header above its sections")
+	}
 }
 
 func TestHomeAbbreviated(t *testing.T) {

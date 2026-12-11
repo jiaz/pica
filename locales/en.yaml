@@ -117,8 +117,8 @@ inspectorProfileCustom: CUSTOM
 inspectorRawLoading: Loading…
 inspectorRawUnavailable: Unavailable
 inspectorNoProfiles: No profiles for this photo
-inspectorHeaderSpecs: "{format} · {w} × {h}"
 infoFile: FILE
+infoName: Name
 infoFolder: Folder
 infoSize: Size
 infoDimensions: Dimensions
@@ -206,6 +206,12 @@ settingsStartupEmptyDetail: Start with the Open a photo screen
 settingsChooseFolder: Choose…
 settingsUsePictures: Pictures
 settingsDefaultFolderPickerTitle: Choose a default startup folder
+settingsToolbarSection: Toolbar
+settingsToolbarFooter: "Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits beside the Inspector button."
+settingsToolbarTitle: Photo toolbar
+settingsToolbarDetail: Zoom, rotate, filmstrip and more
+settingsToolbarFloating: Floating
+settingsToolbarTopBar: Top Bar
 settingsCacheSection: Thumbnail cache
 settingsCacheFooter: Thumbnails are stored locally to speed up browsing large or network folders.
 settingsCacheUsage: Disk usage

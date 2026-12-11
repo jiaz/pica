@@ -43,12 +43,12 @@ The **Info** section organizes everything the file records about itself into fou
 
 | Group | Details Shown |
 | --- | --- |
-| **File** | Folder path, file size on disk, exact pixel dimensions & megapixels, format, paired companion file (when **Group RAW + JPEG** is enabled), active RAW profile, active lens correction, and embedded ICC color profile / color space (`Display P3`, `Adobe RGB`, `sRGB`, etc.). Includes a **one-click Copy File Path icon** in the section header (`⌥⌘C`). |
+| **File** | File name, folder path, file size on disk, exact pixel dimensions & megapixels, format, paired companion file (when **Group RAW + JPEG** is enabled), active RAW profile, active lens correction, and embedded ICC color profile / color space (`Display P3`, `Adobe RGB`, `sRGB`, etc.). Includes a **one-click Copy File Path icon** in the section header (`⌥⌘C`). |
 | **Camera** | Camera make & model, lens model, focal length (with 35 mm equivalent when recorded), aperture, shutter speed, ISO, exposure bias, and flash state. On a RAW whose EXIF leaves out the lens or the ISO, they come from the camera's own notes in the file (an older Canon names its lens only there). |
 | **Taken** | Capture date and time, including embedded time zone offset when recorded. |
 | **Location** | Embedded GPS coordinates (latitude and longitude) when present. |
 
-On a video clip, the Info section shows what a clip has: its folder, size, dimensions (upright, so a phone's portrait clip reads `1080 × 1920`), length and format, and under **Taken** when it was recorded. That's the date the clip records with its time zone, as iPhones write it; a clip without one shows its file's date, the date an import files it by. The camera rows, color profile and location are for photos and don't show on a clip, and neither do the Histogram, Basic Adjustment and Lens Correction sections.
+On a video clip, the Info section shows what a clip has: its name, folder, size, dimensions (upright, so a phone's portrait clip reads `1080 × 1920`), length and format, and under **Taken** when it was recorded. That's the date the clip records with its time zone, as iPhones write it; a clip without one shows its file's date, the date an import files it by. The camera rows, color profile and location are for photos and don't show on a clip, and neither do the Histogram, Basic Adjustment and Lens Correction sections.
 
 ![The Inspector on a 4K clip: its folder, size, 3840 × 2160, a length of 0:10, MOV, and the date it was recorded](./images/inspector-clip-info.webp)
 
