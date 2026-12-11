@@ -1100,37 +1100,17 @@ func TestSidebarScrollEdgeByPlatform(t *testing.T) {
 		if topEdge.Drawn() != core.EdgeEffectSoft {
 			t.Fatalf("macOS sidebar-nav-scroll top edge = %v, want EdgeEffectSoft", topEdge.Drawn())
 		}
-		// Blur band must end at or above the first visible row so the first row
-		// stays completely sharp when resting at scrollY == 0.
-		scrollTop := scroll.WindowFrame().Origin.Y
-		firstRowTop := app.Find("id:sidebar-dir:2026-01-01").WindowFrame().Origin.Y
-		if blurBottom := scrollTop + topEdge.Band(); blurBottom > firstRowTop+0.5 {
-			t.Fatalf("macOS blur band bottom (%v) overlaps resting first row top (%v)", blurBottom, firstRowTop)
+		// The header is the edge's bar: the effect reaches to its lower
+		// edge, and NSGo shows it only once rows scroll under it.
+		header := app.Find("id:sidebar-nav-header-overlay").WindowFrame()
+		if want := header.Origin.Y + header.Size.Height - scroll.WindowFrame().Origin.Y; topEdge.Extent != want {
+			t.Fatalf("macOS top edge reaches %v, want the header's lower edge, %v", topEdge.Extent, want)
 		}
-		if hasMask(app.Find("id:sidebar-nav-scroll-wrap")) {
-			t.Fatal("macOS sidebar-nav-scroll-wrap should have no mask while resting at top")
-		}
-
-		// Scrolling engages the scroll-under fade mask and stretches the
-		// blur past the header, so rows soften before they reach it.
-		restBand := topEdge.Band()
 		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
-		app.WaitUntil(time.Second, func() bool {
-			return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
-		})
-		if band := app.Find("id:sidebar-nav-scroll").Scroll.Edges[0].Band(); band != restBand+sidebarSoftEdgeTail/2 {
-			t.Fatalf("macOS blur band scrolled = %v, want %v past its resting %v", band, sidebarSoftEdgeTail/2, restBand)
+		if hasMask(app.Find("id:sidebar-nav-scroll-wrap")) {
+			t.Fatal("macOS sidebar-nav-scroll-wrap should leave the fade to NSGo's edge")
 		}
-
-		// Scrolling back to top clears the mask and pulls the blur back
-		// above the first row.
 		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 0})
-		app.WaitUntil(time.Second, func() bool {
-			return !hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
-		})
-		if band := app.Find("id:sidebar-nav-scroll").Scroll.Edges[0].Band(); band != restBand {
-			t.Fatalf("macOS blur band back at rest = %v, want %v", band, restBand)
-		}
 
 		// Overflowing Places also gets a scroll-triggered top fade mask.
 		uris := make([]string, 0, 10)
@@ -1153,9 +1133,6 @@ func TestSidebarScrollEdgeByPlatform(t *testing.T) {
 
 		// Parent button in the overlay remains clickable while scrolled.
 		app.ScrollTo("id:sidebar-nav-scroll", core.Point{Y: 120})
-		app.WaitUntil(time.Second, func() bool {
-			return hasMask(app.Find("id:sidebar-nav-scroll-wrap"))
-		})
 		app.Press("id:sidebar-parent")
 		app.WaitUntil(time.Second, func() bool {
 			return app.Find("id:nav-folder").Text == "2026"
@@ -1254,10 +1231,6 @@ func TestSidebarScrollEdgeOnMac(t *testing.T) {
 	macApp.WaitFor("id:sidebar-dir:2026-02-20", 2*time.Second)
 	macApp.Screenshot("sidebar-edge-macos-rest")
 	macApp.Scroll("id:sidebar-nav-scroll", 165)
-	macApp.WaitUntil(2*time.Second, func() bool {
-		v := macApp.Find("id:sidebar-nav-scroll-wrap")
-		return v != nil && v.Style.Effects != nil && v.Style.Effects.Mask != nil
-	})
 	// Wait for macOS eased wheel settle before snapping the screenshot.
 	time.Sleep(350 * time.Millisecond)
 	macApp.Screenshot("sidebar-edge-macos-scrolled")

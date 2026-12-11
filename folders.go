@@ -1330,36 +1330,18 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 
 	var navBody []core.Node
 	if effectiveOS(cx) == core.OSMacOS {
-		// On macOS, sibling rows glide under the Navigation header and soften
-		// as AppKit's soft scroll edge softens them: NSGo's soft edge blurs
-		// them more toward the top, and a mask fades them into the sidebar's
-		// material over the same band. Both come in as rows scroll under the
-		// header, so the first row is sharp at rest.
+		// On macOS, sibling rows glide under the Navigation header, which is
+		// the bar of the list's soft scroll edge: NSGo blurs them and fades
+		// them into the sidebar's material as AppKit's own edge does, once
+		// they scroll under it.
 		navBarHeight := core.NewSignal(cx, core.Points(38))
 		navScroll := core.Scroll{
 			TestID:      "sidebar-nav-scroll",
 			Ref:         navScrollRef,
 			EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft},
 			Style:       core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-			OnLayout: func(b core.Bounds) {
-				navViewH = b.Size.Height
-				syncNavFade()
-			},
-			OnScroll: func(e core.ScrollEvent) {
-				var y core.Points
-				if e.ContentSize.Height > e.Size.Height {
-					y = min(max(e.Offset.Y, 0), sidebarSoftEdgeTail)
-				}
-				if y != navScrollY.GetUntracked() {
-					navScrollY.Set(y)
-				}
-			},
 			Children: []core.Node{
 				core.View{
-					OnLayout: func(b core.Bounds) {
-						navContentH = b.Size.Height
-						syncNavFade()
-					},
 					Style: core.Style{Gap: 2},
 					StyleFunc: func() core.Style {
 						return core.Style{Padding: core.Edges{Top: navBarHeight.Get() + 2, Right: 10, Bottom: 10, Left: 10}}
@@ -1368,21 +1350,9 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				},
 			},
 		}
-		// edgeEnd is where the soft edge's blur and fade end: the header's
-		// lower edge at rest, so the first row is sharp, moving down to half
-		// NSGo's soft edge tail below it as rows scroll a tail's length under
-		// the header, so rows soften a little before they reach it.
-		edgeEnd := func() core.Points { return navBarHeight.Get() + 2 + navScrollY.Get()/2 }
-		edgeBar := core.View{
-			EdgeBar:       core.EdgeBar{Scroll: navScrollRef, Side: core.SideTop},
-			PointerEvents: core.PointerEventsNone,
-			Style:         core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0)},
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(max(0, edgeEnd()-sidebarSoftEdgeTail))}
-			},
-		}
 		overlayHeader := core.View{
 			TestID:       "sidebar-nav-header-overlay",
+			EdgeBar:      core.EdgeBar{Scroll: navScrollRef, Side: core.SideTop},
 			ScrollTarget: func() *core.Ref { return navScrollRef },
 			OnLayout: func(b core.Bounds) {
 				if b.Size.Height > 0 && b.Size.Height != navBarHeight.GetUntracked() {
@@ -1400,20 +1370,14 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 			},
 		}
 		scrollWrap := core.View{
-			TestID: "sidebar-nav-scroll-wrap",
-			Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-			StyleFunc: func() core.Style {
-				if navScrollY.Get() <= 0.5 {
-					return core.Style{}
-				}
-				return core.Style{Mask: scrollUnderFadeMask(edgeEnd(), float32(navScrollY.Get()/sidebarSoftEdgeTail))}
-			},
+			TestID:   "sidebar-nav-scroll-wrap",
+			Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 			Children: []core.Node{navScroll},
 		}
 		navBody = []core.Node{
 			core.View{
 				Style:    core.Style{Position: core.Relative, FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{scrollWrap, edgeBar, overlayHeader},
+				Children: []core.Node{scrollWrap, overlayHeader},
 			},
 		}
 	} else {
@@ -2052,10 +2016,6 @@ const (
 	// feather the top scroll edge on non-macOS Navigation lists and overflowing
 	// Places lists.
 	sidebarScrollFadeMax core.Points = 26
-	// sidebarSoftEdgeTail is how far NSGo's soft edge blurs past its bars
-	// (driver.SoftEdgeTail), and the scroll over which the Navigation
-	// header's soft edge comes in.
-	sidebarSoftEdgeTail core.Points = 24
 )
 
 // topScrollFadeMask builds a smooth ease-in vertical alpha mask that softens a
@@ -2081,27 +2041,3 @@ func topScrollFadeMask(scrollY core.Points) *core.Gradient {
 		},
 	}
 }
-
-// scrollUnderFadeMask fades the Navigation list into the sidebar's material
-// over its soft edge's band, from clear at the top to opaque at end, where the
-// blur ends too, as AppKit's soft scroll edge fades content into its bar. It
-// eases in so the header's name stays legible over what passes under it, and
-// strength (0 to 1) brings it in as rows scroll under the header.
-func scrollUnderFadeMask(end core.Points, strength float32) *core.Gradient {
-	k := min(max(strength, 0), 1)
-	if k <= 0.01 || end <= 0 {
-		return nil
-	}
-	const steps = 8
-	stops := make([]core.ColorStop, 0, steps+2)
-	for i := range steps + 1 {
-		t := float32(i) / steps
-		stops = append(stops, core.ColorStop{Color: core.RGBA(0xffffff, 1-(1-sidebarEdgeAlpha(t))*k), At: core.Pt(end * core.Points(t))})
-	}
-	stops = append(stops, core.ColorStop{Color: core.RGBA(0xffffff, 1), At: core.Pct(100)})
-	return &core.Gradient{Kind: core.GradientLinear, Angle: 180, Space: core.ColorSpaceSRGB, Stops: stops}
-}
-
-// sidebarEdgeAlpha is the Navigation list's opacity t of the way down its soft
-// edge's band.
-func sidebarEdgeAlpha(t float32) float32 { return t * t * (3 - 2*t) }
