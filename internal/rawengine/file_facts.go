@@ -82,6 +82,13 @@ func factsLib() (*ffiFuncs, error) {
 	return f, nil
 }
 
+// FileFactsError says why ReadExif and ReadEmbeddedPreview can't read
+// anything: the library isn't found or loaded, or predates them (ABI 5).
+func FileFactsError() error {
+	_, err := factsLib()
+	return err
+}
+
 // ReadExif reads the camera EXIF of the photo at path, reading only the parts
 // of the file it is in; ErrNoFacts when it has none that can be read.
 func ReadExif(path string) (Exif, error) {

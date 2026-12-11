@@ -1,11 +1,12 @@
 // Package rawenginetest gives a package's tests libpica_raw, which headless
-// tests have no bundle to find it in: the library rawengine finds
-// (PICA_RAW_LIB, a bundle, a Cargo build in native/pica-raw-ffi), else the
-// macOS build internal/rawengine/nsgo-natives.yaml names. That is a file
-// staged beside it (CI stages the library it built from a changed
+// tests have no bundle to find it in: PICA_RAW_LIB when set, the bundled
+// library in a target test, else the macOS build
+// internal/rawengine/nsgo-natives.yaml names, as the app bundles it. That is
+// a file staged beside it (CI stages the library it built from a changed
 // native/pica-raw-ffi, scripts/raw-ffi.sh stage-local-macos) or a release
 // download, fetched once into the user's cache and checked against its
-// SHA-256.
+// SHA-256. A Cargo build in native/pica-raw-ffi, which rawengine finds
+// otherwise, may be stale: name it in PICA_RAW_LIB to test it.
 //
 // A package whose tests read photos through libpica_raw calls Main from its
 // TestMain, before anything loads the library, and Require in each test that
@@ -50,13 +51,14 @@ func Ready() error {
 	return readyErr
 }
 
-// Require skips t unless libpica_raw loads; on CI (CI set, as GitLab and
-// GitHub Actions set it), where it must, it fails t instead.
+// Require skips t unless libpica_raw loads and reads EXIF and previews; on
+// CI (CI set, as GitLab and GitHub Actions set it), where it must, it fails
+// t instead.
 func Require(t testing.TB) {
 	t.Helper()
 	err := Ready()
 	if err == nil {
-		err = rawengine.LoadError()
+		err = rawengine.FileFactsError()
 	}
 	if err == nil {
 		return
@@ -68,7 +70,11 @@ func Require(t testing.TB) {
 }
 
 func ready() error {
-	if rawengine.FindLibrary() != "" {
+	if os.Getenv("PICA_RAW_LIB") != "" {
+		return nil
+	}
+	cargo := filepath.Join("native", "pica-raw-ffi", "target")
+	if p := rawengine.FindLibrary(); p != "" && !strings.Contains(p, cargo) {
 		return nil
 	}
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {

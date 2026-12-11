@@ -211,8 +211,8 @@ they keep compiling.
   which also reads a photo's camera EXIF and a RAW's embedded previews without developing it
   (`file_facts.go`, `ReadExif` and `ReadEmbeddedPreview`); headless tests find the library through
   `internal/rawengine/rawenginetest` (`Main` in a package's `TestMain`, `Require` in a test), which
-  takes the one `nsgo-natives.yaml` names when no build is found, and `TestFactsOfRealRAWs` reads
-  the RAWs in `PICA_RAW_TEST_DIR`.
+  takes the one `nsgo-natives.yaml` names unless `PICA_RAW_LIB` is set (a Cargo build is named
+  there to be tested), and `TestFactsOfRealRAWs` reads the RAWs in `PICA_RAW_TEST_DIR`.
   `TestEngineMemoryOnRAWs` (`memory_darwin_test.go`) reads the engine's physical footprint on real
   RAWs when `PICA_RAW_MEM` lists some: half-size and full-size developments, each in a process of
   its own, developed, idle, evicted and closed.

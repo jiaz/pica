@@ -51,7 +51,7 @@ codesign --force --sign - target/release/libpica_raw.dylib
 2. Bundled path (`Contents/Frameworks/libpica_raw.dylib` on macOS; beside the executable on Windows/Linux).
 3. Local Cargo release output (`native/pica-raw-ffi/target/release/<lib>`).
 
-Headless tests (`go tool nsgo test`) have no bundle. A package whose tests read photos through the library starts them with [`rawenginetest.Main`](../../internal/rawengine/rawenginetest/rawenginetest.go): when the order above finds no library, it takes the `macos_arm64` one `nsgo-natives.yaml` names, a file CI staged beside it or the release download, fetched once into the user-cache directory (`pica/raw-ffi`) and checked against its SHA-256.
+Headless tests (`go tool nsgo test`) have no bundle. A package whose tests read photos through the library starts them with [`rawenginetest.Main`](../../internal/rawengine/rawenginetest/rawenginetest.go): unless `PICA_RAW_LIB` is set, it takes the `macos_arm64` library `nsgo-natives.yaml` names, as the app bundles it, rather than a Cargo build, which may be stale. That is a file CI staged beside the manifest, or the release download, fetched once into the user-cache directory (`pica/raw-ffi`) and checked against its SHA-256. Tests that need the library (`rawenginetest.Require`) skip without it, and fail on CI.
 
 To run Pica or the native smoke test against your local build:
 
