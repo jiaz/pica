@@ -12,8 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/evanoberholster/imagemeta"
-	"github.com/evanoberholster/imagemeta/meta"
+	"github.com/jiaz/pica/internal/rawengine"
 )
 
 // headReadBytes bounds the initial buffered read for EXIF and color profile
@@ -132,42 +131,69 @@ func Read(path string) (Info, error) {
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return Info{}, err
 	}
-	ex, err := imagemeta.Decode(r)
+	ex, err := rawengine.ReadExif(path)
 	if err != nil {
 		// No metadata is not an error the user can act on.
 		return Info{Profile: profile}, nil
 	}
 	in := Info{
 		Profile:       profile,
-		Camera:        camera(ex.IFD0.Make, ex.IFD0.Model),
-		Lens:          clean(ex.ExifIFD.LensModel),
-		FocalLength:   float64(ex.ExifIFD.FocalLength),
-		FocalLength35: float64(ex.ExifIFD.FocalLengthIn35mmFormat),
-		Aperture:      float64(ex.ExifIFD.FNumber),
-		Exposure:      exposure(ex.ExifIFD.ExposureTime),
-		ISO:           ex.ExifIFD.ISOSpeedRatings,
-		Bias:          bias(ex.ExifIFD.ExposureBias),
-	}
-	if in.Aperture == 0 {
-		in.Aperture = float64(ex.ExifIFD.ApertureValue)
+		Camera:        camera(ex.Make, ex.Model),
+		Lens:          clean(ex.Lens),
+		FocalLength:   ex.FocalLength,
+		FocalLength35: ex.FocalLength35,
+		Aperture:      ex.Aperture,
+		Exposure:      exposure(ex.ExposureTime),
+		ISO:           ex.ISO,
+		Bias:          bias(ex.BiasNum, ex.BiasDen),
 	}
 	// A camera always writes whether its flash fired; 0 is "did not".
 	if in.Camera != "" {
 		in.Flash = FlashNotFired
-		if ex.ExifIFD.Flash.Fired() {
+		if ex.HasFlash && ex.Flash&1 != 0 {
 			in.Flash = FlashFired
 		}
 	}
-	if t := ex.ExifIFD.DateTimeOriginal; !t.IsZero() {
-		in.Taken = t
-		if loc := ex.ExifIFD.OffsetTimeOriginal; loc != nil {
-			in.Taken, in.Zoned = t.In(loc), true
-		}
-	}
-	if lat, lon := ex.GPS.Latitude(), ex.GPS.Longitude(); (lat != 0 || lon != 0) && !math.IsNaN(lat) && !math.IsNaN(lon) {
-		in.Lat, in.Lon, in.Located = lat, lon, true
+	in.Taken, in.Zoned = taken(ex.Taken, ex.Offset)
+	if ex.Located && !math.IsNaN(ex.Lat) && !math.IsNaN(ex.Lon) {
+		in.Lat, in.Lon, in.Located = ex.Lat, ex.Lon, true
 	}
 	return in, nil
+}
+
+// taken reads when a photo was taken from its DateTimeOriginal, with the
+// fraction of a second when it has one ("2024:05:01 14:03:22.517"), and
+// OffsetTimeOriginal ("+09:00"): the camera's clock in its time zone when it
+// wrote one (zoned), else in UTC.
+func taken(at, offset string) (time.Time, bool) {
+	loc, zoned := time.UTC, false
+	if z, ok := zone(offset); ok {
+		loc, zoned = z, true
+	}
+	t, err := time.ParseInLocation("2006:01:02 15:04:05", strings.TrimSpace(at), loc)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, zoned
+}
+
+// zone reads an EXIF time offset, "+09:00" or "-0800", as a zone named
+// "+09:00".
+func zone(offset string) (*time.Location, bool) {
+	s := strings.ReplaceAll(strings.TrimSpace(offset), ":", "")
+	if len(s) != 5 || (s[0] != '+' && s[0] != '-') {
+		return nil, false
+	}
+	h, err1 := strconv.Atoi(s[1:3])
+	m, err2 := strconv.Atoi(s[3:5])
+	if err1 != nil || err2 != nil || h > 14 || m > 59 {
+		return nil, false
+	}
+	secs := (h*60 + m) * 60
+	if s[0] == '-' {
+		secs = -secs
+	}
+	return time.FixedZone(s[:3]+":"+s[3:], secs), true
 }
 
 // camera joins a camera's make and model, leaving out the make where the
@@ -192,8 +218,7 @@ func firstWord(s string) string {
 
 // exposure writes an exposure time as photographers do: a fraction of a
 // second below one, else seconds.
-func exposure(t meta.ExposureTime) string {
-	s := float64(t)
+func exposure(s float64) string {
 	switch {
 	case s <= 0:
 		return ""
@@ -205,11 +230,12 @@ func exposure(t meta.ExposureTime) string {
 
 // bias writes an exposure compensation in EV as the camera set it, a
 // signed fraction in its lowest terms: "+2/3", "-1"; "" for none.
-func bias(b meta.ExposureBias) string {
-	n, d, ok := strings.Cut(b.String(), "/")
-	num, err1 := strconv.Atoi(n)
-	den, err2 := strconv.Atoi(d)
-	if !ok || err1 != nil || err2 != nil || num == 0 || den == 0 {
+func bias(n, d int32) string {
+	num, den := int(n), int(d)
+	if den < 0 {
+		num, den = -num, -den
+	}
+	if num == 0 || den == 0 {
 		return ""
 	}
 	g := gcd(abs(num), den)

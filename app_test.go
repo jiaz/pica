@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/jiaz/pica/internal/cardwatch"
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
 
 // TestMain gives the platform the main thread under nsgo test -target.
@@ -28,6 +29,8 @@ func TestMain(m *testing.M) {
 			return func() {}, nil
 		}
 	}
+	// libpica_raw reads a photo's EXIF; the tests that read it require it.
+	_ = rawenginetest.Ready()
 	nsgotest.Main(m)
 }
 

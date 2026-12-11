@@ -42,7 +42,8 @@ pub struct PicaExif {
     pub make: [u8; 64],
     pub model: [u8; 64],
     pub lens: [u8; 128],
-    /// DateTimeOriginal ("2024:05:01 14:03:22") and OffsetTimeOriginal
+    /// DateTimeOriginal with SubSecTimeOriginal's fraction of a second,
+    /// when it has one ("2024:05:01 14:03:22.517"), and OffsetTimeOriginal
     /// ("+09:00").
     pub taken: [u8; 32],
     pub offset: [u8; 16],
@@ -171,8 +172,26 @@ fn fill(out: &mut PicaExif, ex: &CameraExif, path: &Path) {
     );
     put_text(&mut out.model, &text(ex, tag::MODEL));
     put_text(&mut out.lens, &lens);
-    put_text(&mut out.taken, &text(ex, tag::DATE_TIME_ORIGINAL));
+    put_text(&mut out.taken, &taken(ex));
     put_text(&mut out.offset, &text(ex, tag::OFFSET_TIME_ORIGINAL));
+}
+
+/// DateTimeOriginal, with SubSecTimeOriginal's digits (up to nanoseconds)
+/// after it as the fraction of a second: "2024:05:01 14:03:22.517".
+fn taken(ex: &CameraExif) -> String {
+    let mut at = text(ex, tag::DATE_TIME_ORIGINAL);
+    let sub = text(ex, tag::SUBSEC_TIME_ORIGINAL);
+    let digits: String = sub
+        .trim()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .take(9)
+        .collect();
+    if !at.is_empty() && !digits.is_empty() {
+        at.push('.');
+        at.push_str(&digits);
+    }
+    at
 }
 
 /// Whether the file at `path` is a Panasonic RW2 or a Leica RWL, which keep
@@ -406,6 +425,7 @@ mod tests {
                 rational(tag::F_NUMBER, 5, 178, 100),
                 short(tag::ISO, 80),
                 ascii(tag::DATE_TIME_ORIGINAL, "2024:05:01 14:03:22"),
+                ascii(tag::SUBSEC_TIME_ORIGINAL, "517"),
                 ascii(tag::OFFSET_TIME_ORIGINAL, "+09:00"),
                 rational(EXPOSURE_BIAS, 10, -2, 3),
                 short(FLASH, 16),
@@ -431,7 +451,7 @@ mod tests {
             cstr(&out.lens),
             "iPhone 15 Pro back triple camera 6.765mm f/1.78"
         );
-        assert_eq!(cstr(&out.taken), "2024:05:01 14:03:22");
+        assert_eq!(cstr(&out.taken), "2024:05:01 14:03:22.517");
         assert_eq!(cstr(&out.offset), "+09:00");
         assert!((out.exposure_time - 1. / 120.).abs() < 1e-9);
         assert!((out.aperture - 1.78).abs() < 1e-9);

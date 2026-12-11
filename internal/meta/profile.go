@@ -524,5 +524,7 @@ func clean(s string) string {
 	if before, _, ok := strings.Cut(s, "\x00"); ok {
 		s = before
 	}
-	return strings.TrimSpace(strings.ToValidUTF8(s, ""))
+	// Bytes that aren't UTF-8 go, and so do the replacement characters
+	// RAWmakase reads them as.
+	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\uFFFD", ""))
 }

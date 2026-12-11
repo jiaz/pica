@@ -38,7 +38,7 @@ func TestReadExifOfAPhonePhoto(t *testing.T) {
 	if !ex.HasFlash || ex.Flash != 0x10 {
 		t.Errorf("flash %#x (has %v), want 0x10", ex.Flash, ex.HasFlash)
 	}
-	if ex.Taken != "2026:11:20 14:30:05" || ex.Offset != "-08:00" {
+	if ex.Taken != "2026:11:20 14:30:05.517" || ex.Offset != "-08:00" {
 		t.Errorf("taken %q %q", ex.Taken, ex.Offset)
 	}
 	if !ex.Located || ex.Lat < 47.609 || ex.Lat > 47.611 || ex.Lon < -122.201 || ex.Lon > -122.199 {

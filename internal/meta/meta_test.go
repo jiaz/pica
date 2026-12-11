@@ -11,9 +11,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/jiaz/pica/internal/exiftest"
+	"github.com/jiaz/pica/internal/rawengine/rawenginetest"
 )
 
+func TestMain(m *testing.M) { rawenginetest.Main(m) }
+
 func TestReadPhoneJPEG(t *testing.T) {
+	rawenginetest.Require(t)
 	path, err := exiftest.PhoneJPEG(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +44,7 @@ func TestReadPhoneJPEG(t *testing.T) {
 	if in.Flash != FlashNotFired {
 		t.Errorf("Flash = %v, want not fired", in.Flash)
 	}
-	want := time.Date(2026, 11, 20, 14, 30, 5, 0, time.FixedZone("", -8*3600))
+	want := time.Date(2026, 11, 20, 14, 30, 5, 517e6, time.FixedZone("", -8*3600))
 	if !in.Taken.Equal(want) || !in.Zoned {
 		t.Errorf("Taken = %v (zoned %v), want %v", in.Taken, in.Zoned, want)
 	}
@@ -57,6 +61,7 @@ func TestReadPhoneJPEG(t *testing.T) {
 
 // TestReadSonyARW reads the lens a Sony RAW file names after its maker note.
 func TestReadSonyARW(t *testing.T) {
+	rawenginetest.Require(t)
 	path, err := exiftest.SonyARW(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +113,7 @@ func TestCamera(t *testing.T) {
 }
 
 func TestReadSanitizesInvalidUTF8EXIF(t *testing.T) {
+	rawenginetest.Require(t)
 	path, err := exiftest.PhoneJPEG(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 // Package exiftest writes photos with known EXIF for tests: an iPhone 15
 // Pro's JPEG taken at 1/125 s, ƒ/1.8, ISO 200, −2/3 EV, without flash,
-// at 50 mm (75 mm in 35 mm), on 2026-11-20 at 14:30:05 UTC−08:00, at
+// at 50 mm (75 mm in 35 mm), on 2026-11-20 at 14:30:05.517 UTC−08:00, at
 // 47.61° N, 122.2° W, in Display P3. It also builds ICC profiles that
 // name themselves.
 package exiftest
@@ -88,6 +88,7 @@ func PhoneJPEG(dir string) (string, error) {
 		rational(0x9204, typSRational, -2, 3),
 		short(0x9209, 0x10),
 		rational(0x920a, typRational, 50, 1),
+		ascii(0x9291, "517"),
 		short(0xa405, 75),
 		ascii(0xa434, "iPhone 15 Pro back triple camera 6.86mm f/1.78"),
 	}

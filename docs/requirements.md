@@ -120,8 +120,8 @@ color management for free.
      again, up to its 4096 px; past that it immediately cancels any background prefetch, lazily
      triggers a full-resolution demosaic, and sharpens in place, releasing oversized zoomed frames
      on navigation and retaining at most one active decoded RAW.
-  When the prebuilt `libpica_raw` library is not bundled (e.g., headless tests or unsupported
-  targets), Pica falls back cleanly to embedded previews.
+  The prebuilt `libpica_raw` library is part of Pica on every target: it also reads every photo's
+  EXIF (the info panel, the importer's dates).
 - Photos turn upright as their EXIF orientation says.
 - An embedded color profile (Display P3 from an iPhone, Adobe RGB) is honored, so colors match
   Preview's.

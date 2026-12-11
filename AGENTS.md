@@ -248,9 +248,11 @@ they keep compiling.
   (`./scripts/pr-evidence.sh capture --run TestProfileBrowserEvidenceOnMac`);
   `TestRawMasterEvidenceOnMac` records before/after evidence from RAWs in
   `.nsgo/raw-samples` (`./scripts/pr-evidence.sh capture --run TestRawMasterEvidenceOnMac`).
-- `internal/meta`: a photo's EXIF, read with imagemeta, and its color profile's name, read from the
-  file's own container (`profile.go`); `internal/exiftest` writes test JPEGs with known EXIF and
-  builds ICC profiles; `internal/memtest` reads macOS `ri_phys_footprint` in process via
+- `internal/meta`: a photo's EXIF, read by `libpica_raw` (`rawengine.ReadExif`), and its color
+  profile's name, read from the file's own container (`profile.go`);
+  `info_evidence_darwin_test.go` has `TestInfoPanelEvidenceOnMac` (the info panel on each photo
+  `PICA_INFO_PHOTOS` lists, saved in `PICA_EVIDENCE_DIR`); `internal/exiftest` writes test JPEGs
+  with known EXIF and builds ICC profiles; `internal/memtest` reads macOS `ri_phys_footprint` in process via
   `proc_pid_rusage` (`purego`, no cgo) so test suites never shell out to `footprint -p` (which
   takes a Mach corpse, marking dirty anonymous mappings `SM=COW` and stopping XNU from honoring
   subsequent `madvise(MADV_FREE_REUSABLE)` calls).
