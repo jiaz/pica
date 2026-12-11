@@ -134,12 +134,27 @@ fn fill(out: &mut PicaExif, ex: &CameraExif, path: &Path) {
         out.located = 1;
     }
     let mut lens = text(ex, tag::LENS_MODEL);
-    if (lens.is_empty() || out.iso == 0)
+    let rw2 = out.focal_length_35 == 0. && is_rw2(path);
+    if (lens.is_empty() || out.iso == 0 || rw2)
         && rawmakase_decode::photo::source(path) == rawmakase_model::camera_data::Source::Raw
         && let Ok(mut file) = File::open(path)
-        && let Some(header) = rawmakase_raw::header_from_file(&mut file)
+        && let Some(h) = if rw2 {
+            // An RW2's EXIF has the 35 mm equivalent only in the JPEG it
+            // embeds, read with the header in the same pieces.
+            rawmakase_raw::largest_preview_from_file(&mut file).map(|p| {
+                if let Some(f35) = jpeg_exif(&p.preview)
+                    .and_then(|tiff| rawmakase_interop::exif::read_tiffs(Some(tiff), None, None))
+                    .and_then(|e| e.get(tag::FOCAL_LENGTH_IN_35MM).and_then(Field::number))
+                    .filter(|n| n.is_finite() && *n > 0.)
+                {
+                    out.focal_length_35 = f35;
+                }
+                p.info
+            })
+        } else {
+            rawmakase_raw::header_from_file(&mut file).map(|h| h.info)
+        }
     {
-        let h = header.info;
         if lens.is_empty() {
             lens = h.lens.trim().to_string();
         }
@@ -158,6 +173,39 @@ fn fill(out: &mut PicaExif, ex: &CameraExif, path: &Path) {
     put_text(&mut out.lens, &lens);
     put_text(&mut out.taken, &text(ex, tag::DATE_TIME_ORIGINAL));
     put_text(&mut out.offset, &text(ex, tag::OFFSET_TIME_ORIGINAL));
+}
+
+/// Whether the file at `path` is a Panasonic RW2 or a Leica RWL, which keep
+/// the 35 mm equivalent focal length only in the EXIF of the JPEG they embed.
+fn is_rw2(path: &Path) -> bool {
+    let mut head = [0u8; 4];
+    File::open(path).is_ok_and(|mut f| std::io::Read::read_exact(&mut f, &mut head).is_ok())
+        && head == *b"IIU\0"
+}
+
+/// The TIFF of the EXIF in `jpeg`'s APP1 segment, before its image data.
+fn jpeg_exif(jpeg: &[u8]) -> Option<&[u8]> {
+    if !jpeg.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut i = 2;
+    while let [0xff, marker, ..] = jpeg.get(i..)? {
+        match *marker {
+            0xff => i += 1,
+            0xd9 | 0xda => return None,
+            marker => {
+                let len = usize::from(u16::from_be_bytes([*jpeg.get(i + 2)?, *jpeg.get(i + 3)?]));
+                let body = jpeg.get(i + 4..(i + 2 + len).max(i + 4))?;
+                if marker == 0xe1
+                    && let Some(tiff) = body.strip_prefix(b"Exif\0\0")
+                {
+                    return Some(tiff);
+                }
+                i += 2 + len.max(2);
+            }
+        }
+    }
+    None
 }
 
 /// Reads the camera EXIF of the photo at `path` (a RAW, JPEG, HEIF, TIFF,
@@ -432,6 +480,21 @@ mod tests {
         let out = unsafe { out.assume_init() };
         assert_eq!((cstr(&out.make), cstr(&out.model)), ("Nikon", "NIKON Z 8"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_jpegs_exif_is_found_before_its_image() {
+        let jpeg = jpeg_with_exif(
+            &[ascii(tag::MAKE, "Panasonic")],
+            &[short(tag::FOCAL_LENGTH_IN_35MM, 84)],
+        );
+        let tiff = jpeg_exif(&jpeg).expect("the EXIF");
+        let ex = rawmakase_interop::exif::read_tiffs(Some(tiff), None, None).unwrap();
+        let f35 = ex.get(tag::FOCAL_LENGTH_IN_35MM).and_then(Field::number);
+        assert_eq!(f35, Some(84.));
+        assert_eq!(jpeg_exif(&[0xff, 0xd8, 0xff, 0xda, 0, 2]), None);
+        assert_eq!(jpeg_exif(&[0xff, 0xd8, 0xff, 0xe1, 0, 40]), None);
+        assert_eq!(jpeg_exif(b"not a jpeg"), None);
     }
 
     #[test]
