@@ -21,7 +21,9 @@ gpu-dx12 = ["rawmakase-core/gpu-dx12"]
 # read into in pieces) is under review; switch back to pch/rawmakase once merged.
 rawmakase-core = { git = "https://github.com/jiaz/rawmakase", rev = "dee8dbdaaf796f070c743fc30a2968744f95095d", default-features = false }
 rawmakase-decode = { git = "https://github.com/jiaz/rawmakase", rev = "dee8dbdaaf796f070c743fc30a2968744f95095d", default-features = false }
+rawmakase-interop = { git = "https://github.com/jiaz/rawmakase", rev = "dee8dbdaaf796f070c743fc30a2968744f95095d", default-features = false }
 rawmakase-model = { git = "https://github.com/jiaz/rawmakase", rev = "dee8dbdaaf796f070c743fc30a2968744f95095d", default-features = false }
+rawmakase-raw = { git = "https://github.com/jiaz/rawmakase", rev = "dee8dbdaaf796f070c743fc30a2968744f95095d", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
