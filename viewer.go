@@ -385,6 +385,9 @@ func newViewer(cx *core.Scope) *viewer {
 // folder opens at its first photo. The folder is read off the engine.
 func (v *viewer) open(path string) { v.openPath(path, false) }
 
+// readFolder lists a folder openDir opens; tests replace it to hold a read.
+var readFolder = folder.Read
+
 // openDir opens a known directory (e.g. from the sidebar, nav menu, or
 // folder picker) with immediate visual feedback: it purges stale thumbnail
 // jobs, pauses background workers so os.ReadDir gets uncontested SMB access,
@@ -404,7 +407,7 @@ func (v *viewer) openDir(dir string) {
 	v.dir.Set(clean)
 	go func() {
 		t0 := time.Now()
-		f, err := folder.Read(clean)
+		f, err := readFolder(clean)
 		readDur := time.Since(t0)
 		if err == nil && f.Len() == 0 {
 			err = folder.ErrNoPictures

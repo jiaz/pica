@@ -315,7 +315,11 @@ holds clips (`4 photos, 8 videos`).
   scrollable list of the current folder and its siblings in Finder's natural order, flush with the
   header's name, the current folder highlighted and its immediate subfolders indented beneath it.
   The header's name comes from the open folder's path, so it shows as soon as a folder, or a photo
-  opened on its own, opens, before the siblings are read. Only the arrow (or Command+↑) goes up,
+  opened on its own, opens, before the siblings are read. The list follows at once too, from what
+  is already known while the folder is read: a sibling or subfolder of the folder open before
+  lists its siblings with no new read, the folder open before goes beneath its parent, and any
+  other folder shows alone until its siblings are read, so the list never shows the rows of the
+  folder open before under the new header. Only the arrow (or Command+↑) goes up,
   and the highlighted row is always the open folder. As the list scrolls, macOS lets rows glide
   beneath the header with a progressive soft blur edge (`EdgeEffectSoft`) paired with a
   scroll-triggered top fade so the first row stays sharp at rest while scrolled rows dissolve
