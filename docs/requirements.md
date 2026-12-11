@@ -322,10 +322,11 @@ holds clips (`4 photos, 8 videos`).
   folder open before under the new header. Only the arrow (or Command+↑) goes up,
   and the highlighted row is always the open folder. As the list scrolls, macOS lets rows glide
   beneath the header and soften there as AppKit's soft scroll edge softens them (Finder's sidebar
-  under its title bar): a blur (`EdgeEffectSoft`) and a fade into the sidebar's material over the
-  same band, both growing toward the top, so a row passing under the header softens as a whole
-  instead of being cut across. The band ends at the header's lower edge at rest, so the first row
-  stays sharp, and reaches 12 pt past it once rows scroll under; Windows and Linux soften the top scroll edge with a
+  under its title bar): the header is the bar of NSGo's soft edge (`EdgeEffectSoft`), which blurs
+  the rows and fades them into the sidebar's material, most under the header and only a little
+  past it, so a row passing under the header softens as a whole instead of being cut across. The
+  edge shows only once rows scroll under the header, growing over their first 24 pt, so at rest
+  the first row stays sharp; Windows and Linux soften the top scroll edge with a
   scroll-triggered alpha fade (also used when **Places** overflows). The sidebar's section
   headings (Devices, Places, Navigation) and the folder name in Navigation's header share one
   title-case style, as in Finder's sidebar.
