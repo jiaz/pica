@@ -305,6 +305,7 @@ func TestRightSidebarVisualOnMac(t *testing.T) {
 
 	// Open the right sidebar via the top-right glass toggle: Basic Adjustment Profile field + Info.
 	app.Press("id:right-sidebar-toggle")
+	slidePanels(app)
 	app.WaitFor("id:basic-profile-field", 3*time.Second)
 	app.Settle()
 	app.Screenshot("right-sidebar-open-both")

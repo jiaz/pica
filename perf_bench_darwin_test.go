@@ -1949,7 +1949,7 @@ func TestPerfBenchSmoothnessOnMac(t *testing.T) {
 	launchPath = firstFileInDir(t, m.Canonical.JPEGDir)
 	app := nsgotest.Start(t, Root, nsgotest.Size(1200, 800), nsgotest.Measure(), nsgotest.Storage(perfBaseStorage(nil)))
 	app.WaitUntil(15*time.Second, func() bool {
-		return vRef != nil && vRef.currentUntracked() != "" && vRef.isLoaded(vRef.currentUntracked())
+		return vRef != nil && onEngine(vRef, func() bool { c := vRef.currentUntracked(); return c != "" && vRef.isLoaded(c) })
 	})
 	app.Advance(400 * time.Millisecond)
 

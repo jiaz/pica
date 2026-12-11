@@ -129,7 +129,7 @@ func TestShowcaseOnMac(t *testing.T) {
 	}
 	app := nsgotest.Start(t, Root, nsgotest.Size(showcaseWindow.Width, showcaseWindow.Height), nsgotest.Storage(perfBaseStorage(nil)))
 	app.WaitUntil(20*time.Second, func() bool {
-		return vRef != nil && vRef.currentUntracked() != "" && vRef.isLoaded(vRef.currentUntracked())
+		return vRef != nil && onEngine(vRef, func() bool { c := vRef.currentUntracked(); return c != "" && vRef.isLoaded(c) })
 	})
 	// The window opens on its first photo before it has read the folder; the
 	// scenes move through all of it.

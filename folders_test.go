@@ -848,6 +848,7 @@ func TestSidebarPinAndDragOnMac(t *testing.T) {
 	})
 
 	app.Key("b")
+	slidePanels(app)
 	app.WaitFor("id:sidebar-places", 2*time.Second)
 	app.WaitFor("id:sidebar-dir:Hokkaido", 2*time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", 2*time.Second)

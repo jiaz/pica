@@ -46,15 +46,21 @@ func TestPanelsToggleOnMac(t *testing.T) {
 	t.Cleanup(func() { onViewerCreated = prev })
 
 	const winW, winH = 1100, 700
-	app := nsgotest.Start(t, Root, nsgotest.Size(winW, winH))
+	record := os.Getenv("PICA_PANEL_RECORD")
+	opts := []nsgotest.Option{nsgotest.Size(winW, winH)}
+	if record != "" {
+		// The video shows the slides at the display's pace, on the system's
+		// clock, rather than stepped on the test's.
+		opts = append(opts, nsgotest.Measure())
+	}
+	app := nsgotest.Start(t, Root, opts...)
 	app.WaitUntil(10*time.Second, func() bool {
-		return vRef != nil && vRef.currentUntracked() != "" && vRef.isLoaded(vRef.currentUntracked())
+		return vRef != nil && onEngine(vRef, func() bool { c := vRef.currentUntracked(); return c != "" && vRef.isLoaded(c) })
 	})
 	if !waitCond(t, 10*time.Second, "the folder", func() bool { return onEngine(vRef, vRef.photoCountUntracked) == 12 }) {
 		t.Fatal("the folder did not list")
 	}
 
-	record := os.Getenv("PICA_PANEL_RECORD")
 	hold := func(d time.Duration) {
 		if record != "" {
 			time.Sleep(d)
@@ -114,6 +120,9 @@ func TestPanelsToggleOnMac(t *testing.T) {
 	toggle := func(i int, show bool) {
 		t.Helper()
 		postNow(vRef, panels[i].toggle)
+		// The app's clock moves only as the test moves it (or, recording,
+		// as the system's does): run the slide to its end.
+		app.Advance(panelSlideDuration + 50*time.Millisecond)
 		hold(900 * time.Millisecond)
 		if show {
 			app.WaitFor("id:"+panels[i].id, 3*time.Second)
