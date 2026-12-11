@@ -250,9 +250,9 @@ func (v *viewer) inspectorSections() []inspectorSection {
 	}
 }
 
-// closedRightSidebarToggleRight returns the X inset from the right edge for
-// the floating right-sidebar toggle when the right sidebar is closed.
-func closedRightSidebarToggleRight(cx *core.Scope) core.Points {
+// inspectorToggleRight returns the X inset from the window's right edge for
+// the Inspector toggle at the end of the top bar.
+func inspectorToggleRight(cx *core.Scope) core.Points {
 	if right := desktop.TitleBar(cx).Right; right > 0 {
 		return right + 8
 	}
@@ -299,11 +299,11 @@ func (v *viewer) rightSidebarToggleButton(cx *core.Scope) core.Node {
 	}
 }
 
-// closedRightSidebarToggle floats the circular right-sidebar toggle button at
-// the top-right corner of the stage whenever the right sidebar is closed and a
+// inspectorToggleBar holds the circular Inspector toggle at the end of the
+// top bar, in the same spot with the Inspector open or closed, whenever a
 // photo is open. In windowed mode it stays visible; in full screen it follows
 // the floating HUD auto-hide so the photo stays unobstructed.
-func (v *viewer) closedRightSidebarToggle(cx *core.Scope) core.Node {
+func (v *viewer) inspectorToggleBar(cx *core.Scope) core.Node {
 	return core.View{
 		TestID:  "right-sidebar-toggle-bar",
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
@@ -313,7 +313,7 @@ func (v *viewer) closedRightSidebarToggle(cx *core.Scope) core.Node {
 			s := core.Style{
 				Position:   core.Absolute,
 				Top:        core.Pt(top),
-				Right:      core.Pt(closedRightSidebarToggleRight(cx)),
+				Right:      core.Pt(inspectorToggleRight(cx)),
 				Transition: toolbarFade,
 			}
 			if visible {
@@ -389,44 +389,18 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 		},
 	}
 
-	header := core.Show{
-		When: func() bool { return !v.usesWindowsTitleBar(cx) },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID:  "right-sidebar-header",
-				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						FlexShrink:  core.NoShrink,
-						Height:      core.Pt(titleBarTop(cx)),
-						Padding:     core.Edges{Left: 14, Right: 14},
-						Gap:         8,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: colors.Border(),
-					}
-				},
-				Children: []core.Node{
-					titleBlock,
-					v.rightSidebarToggleButton(cx),
-				},
+	// The header names the photo; its toggle lives in the top bar above.
+	header := core.View{
+		TestID: "right-sidebar-header",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				FlexShrink:  core.NoShrink,
+				Padding:     core.Edges{Top: 10, Right: 14, Bottom: 10, Left: 14},
+				Borders:     core.Edges{Bottom: 1},
+				BorderColor: colors.Border(),
 			}
 		},
-		Else: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID: "right-sidebar-header",
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexShrink:  core.NoShrink,
-						Padding:     core.Edges{Top: 10, Right: 14, Bottom: 10, Left: 14},
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: colors.Border(),
-					}
-				},
-				Children: []core.Node{titleBlock},
-			}
-		},
+		Children: []core.Node{titleBlock},
 	}
 
 	sectionNodes := func(cx *core.Scope) []core.Node {
@@ -444,16 +418,15 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 		return nodes
 	}
 
-	return core.View{
+	return panelBehind(cx, rightSidebarWidth, core.View{
 		TestID: "right-sidebar",
 		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:       core.Pt(rightSidebarWidth),
-				FlexShrink:  core.NoShrink,
-				Background:  ui.Chrome(cx),
-				Borders:     core.Edges{Left: 1},
-				BorderColor: colors.Border(),
+			s := panelGlass(cx, core.Style{Width: core.Pt(rightSidebarWidth), FlexGrow: 1}, core.Edges{Left: 1})
+			if !v.usesWindowsTitleBar(cx) {
+				// Its content starts under the top bar.
+				s.Padding = core.Edges{Top: titleBarTop(cx)}
 			}
+			return s
 		},
 		Children: []core.Node{
 			header,
@@ -483,7 +456,7 @@ func (v *viewer) rightSidebar(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	}
+	})
 }
 
 // renderInspectorSection renders one Lightroom-style collapsible module with

@@ -6,7 +6,7 @@ order: 3
 
 # Inspector, Live Histogram & Clipping
 
-Press `I` (or `⌘I`, or click the circular glass toggle button in the top-right corner) to slide in Pica's extensible **280 pt Right Inspector Sidebar** from the window's right edge. Its macOS vibrancy surface matches the left Folders sidebar, and every section collapses and expands independently with its state remembered between sessions.
+Press `I` (or `⌘I`, or click the circular glass toggle button in the top-right corner, which stays put as the Inspector opens and closes) to slide in Pica's extensible **280 pt Right Inspector Sidebar** from the window's right edge. Its Liquid Glass surface matches the left Folders sidebar, and every section collapses and expands independently with its state remembered between sessions.
 
 ![Pica Right Inspector Sidebar showing the 7-color RGB Histogram, Basic Adjustment, Lens Correction, and EXIF File Info on a Sony A7 V RAW](./images/inspector-raw-histogram.webp)
 

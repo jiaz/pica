@@ -124,7 +124,8 @@ func pixelAt(t *testing.T, app *nsgotest.App, name string, fx, fy float64) color
 	if img == nil {
 		t.Fatal("no capture")
 	}
-	f := frameOf(app, name)
+	// Where the photo is in the window: below the macOS top bar.
+	f := app.Find("id:photo:" + name).WindowFrame()
 	// The stage fills the window's width while no panel shows.
 	scale := float64(img.Bounds().Dx()) / float64(app.Find("id:stage").Frame.Size.Width)
 	x := int((float64(f.Origin.X) + fx*float64(f.Size.Width)) * scale)

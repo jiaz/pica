@@ -114,6 +114,43 @@ func TestPanelsSlideWhenToggled(t *testing.T) {
 	}
 }
 
+// The sidebar's one toggle slides with the sidebar between the window
+// controls and the sidebar's top-right corner, at one height: never a
+// second toggle fading in or out.
+func TestSidebarToggleSlidesWithTheSidebar(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("advances the test clock")
+	}
+	app := panelApp(t)
+	toggle := func() *nsgotest.View { return mountedView(t, app, "id:sidebar-toggle-bar") }
+	closed := toggle().Frame
+	slide := func(when string, from, to core.Bounds) {
+		t.Helper()
+		app.Settle()
+		if when == "opening" {
+			app.Advance(time.Second / 60) // the slot opens at the next frame
+		}
+		if tg := toggle(); tg.Frame != to || tg.ShownFrame != from {
+			t.Fatalf("%s: toggle shows %+v heading for %+v, want from %+v to %+v", when, tg.ShownFrame, tg.Frame, from, to)
+		}
+		app.Advance(panelSlideDuration / 2)
+		tg := toggle()
+		lo, hi := min(from.Origin.X, to.Origin.X), max(from.Origin.X, to.Origin.X)
+		if x := tg.ShownFrame.Origin.X; x <= lo || x >= hi || tg.ShownFrame.Origin.Y != from.Origin.Y {
+			t.Fatalf("%s: toggle shows %+v midway, want between x %v and %v at y %v", when, tg.ShownFrame, lo, hi, from.Origin.Y)
+		}
+		app.Advance(panelSlideDuration)
+		if tg := toggle(); tg.ShownFrame != to {
+			t.Fatalf("%s: toggle shows %+v, want %+v", when, tg.ShownFrame, to)
+		}
+	}
+	app.Key("b")
+	slide("opening", closed, core.Bounds{Origin: core.Point{X: openSidebarToggleLeft, Y: closed.Origin.Y}, Size: closed.Size})
+	opened := toggle().Frame
+	app.Key("b")
+	slide("closing", opened, closed)
+}
+
 func TestPanelSlidesBackWhenToggledMidway(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("advances the test clock")

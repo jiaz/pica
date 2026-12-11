@@ -89,6 +89,9 @@ func main() {
 	opts := []nsgo.Option{
 		nsgo.WindowSize(1200, 800),
 		nsgo.WindowMaterial(desktop.WindowMaterialSidebar),
+		// The sidebars' Liquid Glass and the title bar go flat while the
+		// window is in the back, as other Mac apps' do.
+		nsgo.WindowNativeInactiveAppearance(),
 	}
 	windowFile = windowFilePath()
 	if f, ok := loadFrame(windowFile); ok {

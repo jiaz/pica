@@ -115,7 +115,7 @@ func TestOpenFolderShowsItsFirstPhoto(t *testing.T) {
 }
 
 func TestDroppedPhotoShowsFittedAndArrowsMoveThroughFolder(t *testing.T) {
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	dir := photos(t, app, image.Pt(800, 400), image.Pt(400, 800), image.Pt(100, 50), image.Pt(60, 60))
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "b.png")))
 	// It mounts at once to decode, hidden, at the stage's size.
@@ -155,7 +155,7 @@ func TestDroppedPhotoShowsFittedAndArrowsMoveThroughFolder(t *testing.T) {
 }
 
 func TestPhotosAreNeverBlownUpWhenFitting(t *testing.T) {
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	dir := photos(t, app, image.Pt(100, 50))
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
 	shown(t, app, "a.png")
@@ -211,9 +211,13 @@ func frameOf(app *nsgotest.App, name string) core.Bounds {
 
 // zoomed opens a 2000×1000 photo a.png, with b.png after it, in a
 // 400×400 window, fitted at 400×200.
+// stageSize400 opens the window 400 points wide and as tall as a 400×400
+// stage under the macOS top bar.
+var stageSize400 = nsgotest.Size(400, 400+titleBarHeight)
+
 func zoomed(t *testing.T) *nsgotest.App {
 	t.Helper()
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	dir := photos(t, app, image.Pt(2000, 1000), image.Pt(2000, 1000))
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
 	shown(t, app, "a.png")
@@ -318,7 +322,7 @@ func TestJumpKeepsTheLastPhotoUntilTheNextDecodes(t *testing.T) {
 }
 
 func TestDirectionalPrefetchLeansTowardTravelDirection(t *testing.T) {
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	sizes := make([]image.Point, 8)
 	for i := range sizes {
 		sizes[i] = image.Pt(10, 10)
@@ -359,7 +363,7 @@ func TestWindowKeepsDecodedNeighborsWhileJumping(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("checks exact intermediate window state before load completes")
 	}
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	sizes := make([]image.Point, 10)
 	for i := range sizes {
 		sizes[i] = image.Pt(10, 10)

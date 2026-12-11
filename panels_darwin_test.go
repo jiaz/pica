@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -104,6 +105,7 @@ func TestPanelsToggleOnMac(t *testing.T) {
 			t.Fatal("the recorder did not start")
 		}
 		t.Cleanup(func() { _ = os.WriteFile(filepath.Join(record, "done"), nil, 0o644) })
+		activateTestApp(t, vRef)
 		hold(800 * time.Millisecond)
 	}
 
@@ -182,4 +184,37 @@ func panelScene(i int) image.Image {
 		}
 	}
 	return img
+}
+
+// testAppActive reports whether v's window sees its app as the active one.
+func testAppActive(v *viewer) bool {
+	return onEngine(v, func() bool { return v.cx.Env().Lifecycle() == core.LifecycleActive })
+}
+
+// activateTestApp brings the test process to the front, so v's window looks
+// as an app's does in use: a test window becomes key without its app being
+// the active one, which leaves the window's surfaces in their inactive look.
+// It asks System Events, as the test's terminal may (AppKit's own
+// activation is the active app's to grant), and waits for v to see the app
+// active. A window that opens while the app is already in front can miss
+// that (no activation comes to tell it), so it then puts Finder in front and
+// the test back.
+func activateTestApp(t *testing.T, v *viewer) {
+	t.Helper()
+	run := func(script string) {
+		if out, err := exec.Command("/usr/bin/osascript", "-e", script).CombinedOutput(); err != nil {
+			t.Logf("%s: %v: %s", script, err, out)
+		}
+	}
+	for attempt := range 3 {
+		if attempt > 0 {
+			run(`tell application "Finder" to activate`)
+			time.Sleep(300 * time.Millisecond)
+		}
+		run(fmt.Sprintf(`tell application "System Events" to set frontmost of (first process whose unix id is %d) to true`, os.Getpid()))
+		if waitCond(t, 2*time.Second, "the test app in front", func() bool { return testAppActive(v) }) {
+			return
+		}
+	}
+	t.Fatal("the test app's window never saw the app in front")
 }

@@ -76,6 +76,19 @@ they keep compiling.
   (`ManualFrames`, `ShownFrame`); `panels_darwin_test.go` has `TestPanelsToggleOnMac` (each panel
   in a real window), which `./scripts/panel-evidence.sh` records at 60 fps, on a git ref with
   `--ref` for the before.
+- The macOS window's chrome: `folders.go` holds the Liquid Glass surface of the folder sidebar and
+  the Inspector (`panelGlass`, over `panelBehind`), the top bar (`topDragBar`, `topBarTint`) and the
+  one sidebar toggle sliding between the window controls and the open sidebar
+  (`sidebarToggleBar`); `app.go` lets AppKit draw them in their inactive look while the window is
+  in the back (`nsgo.WindowNativeInactiveAppearance`). A capture of the app's own window leaves out
+  what is behind it, which the glass shows: `./scripts/screen-shots.sh` runs an evidence test in a
+  real window and takes its shots off the screen with `screencapture` (`saveWindowShot` in
+  `top_toolbar_evidence_darwin_test.go`, with the app in front: `activateTestApp` in
+  `panels_darwin_test.go`, which the panel recording uses too), on a git ref with `--ref` for the
+  before.
+  `TestTopToolbarEvidenceOnMac` saves the top bar with each mix of panels, in the grid and over a
+  zoomed photo; `TestManualSidebarGridOnMac` saves the manual's sidebar picture from
+  `.nsgo/manual-photos`.
 - The Import window, a second window (`desktop.OpenWindow`, key `import`) opened from File › Import…
   or a card's row: `import.go` (its state: the source and its popup's folders, reading off the main
   thread with `importer.Scan`, what is listed (`pick.Filter` over the plan), the ticks
@@ -256,6 +269,7 @@ go tool nsgo test                                    # headless tests, every pac
 ./scripts/test-vm.sh                                 # run `-target macos` tests in a headless Tart VM (no host windows)
 ./scripts/test-vm.sh preview --open                  # capture preview pack inside the headless Tart VM, open on host
 ./scripts/pr-evidence.sh capture --ref origin/main --preview macos --out /tmp/ev/before   # capture UI evidence on base or head
+./scripts/screen-shots.sh --ref origin/main --test-file top_toolbar_evidence_darwin_test.go --test-file panels_darwin_test.go --run TestTopToolbarEvidenceOnMac .nsgo/shots-before   # shots off this Mac's screen, glass and all
 ./scripts/pr-evidence.sh upload --pair "Before vs After=/tmp/ev/before.png:/tmp/ev/after.png" --video "Interaction=/tmp/ev/demo.mp4"
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)

@@ -93,8 +93,12 @@ const manualPhotos = ".nsgo/manual-photos"
 // sidebar beside the grid (docs/manual/images/browsing-sidebar-grid.webp): the
 // photos in manualPhotos (or PICA_MANUAL_PHOTOS) in "Field Notes/Yellowstone",
 // among sibling folders, one of them pinned to Places, and a subfolder of its
-// own, the second photo highlighted. It runs when PICA_EVIDENCE_DIR is set
-// (./scripts/pr-evidence.sh capture --run) and the folder holds JPEGs.
+// own, the second photo highlighted, with the window in front. It runs when
+// PICA_EVIDENCE_DIR is set and the folder holds JPEGs:
+// `./scripts/screen-shots.sh --run TestManualSidebarGridOnMac .nsgo/<dir>`
+// takes it off the screen, so the sidebar's glass shows what is behind the
+// window, and ./scripts/pr-evidence.sh capture --run with the app's own
+// capture.
 func TestManualSidebarGridOnMac(t *testing.T) {
 	if nsgotest.Target() != "macos" {
 		t.Skip("records a real window: -target macos")
@@ -139,6 +143,15 @@ func TestManualSidebarGridOnMac(t *testing.T) {
 	}
 	launchPath = filepath.Join(album, photos[0])
 	t.Cleanup(func() { launchPath = "" })
+	var vRef *viewer
+	prev := onViewerCreated
+	onViewerCreated = func(v *viewer) {
+		vRef = v
+		if prev != nil {
+			prev(v)
+		}
+	}
+	t.Cleanup(func() { onViewerCreated = prev })
 
 	app := nsgotest.Start(t, Root, nsgotest.Size(784, 523), nsgotest.Storage(map[string]string{
 		"sidebar.shown":         persistedJSON(t, true),
@@ -152,10 +165,7 @@ func TestManualSidebarGridOnMac(t *testing.T) {
 	app.Key("right")
 	app.Hover("id:sidebar-navigation")
 	time.Sleep(3 * time.Second)
-	app.Settle()
-	if err := os.WriteFile(filepath.Join(out, "manual-sidebar-grid.png"), app.CapturePNG(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	saveWindowShot(t, app, vRef, filepath.Join(out, "manual-sidebar-grid.png"), func() { app.Hover("id:sidebar-navigation") })
 }
 
 // TestNavigationWhileReadingEvidenceOnMac saves the folder sidebar in a real

@@ -45,7 +45,7 @@ func TestRotateTurnsTheViewAndFitsItTurned(t *testing.T) {
 }
 
 func TestTrashShowsTheNextPhoto(t *testing.T) {
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10), image.Pt(10, 10))
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "b.png")))
 	shown(t, app, "b.png")
@@ -61,7 +61,7 @@ func TestTrashShowsTheNextPhoto(t *testing.T) {
 }
 
 func TestTrashThatFailsSaysSo(t *testing.T) {
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400), nsgotest.PendingAlerts())
+	app := nsgotest.Start(t, Root, stageSize400, nsgotest.PendingAlerts())
 	dir := photos(t, app, image.Pt(10, 10), image.Pt(10, 10))
 	app.TrashFile = func(string) (string, error) { return "", errors.New("read-only volume") }
 	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "a.png")))
@@ -78,7 +78,7 @@ func TestCopyPutsThePhotoOnTheClipboard(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("copies the file and its image on macOS")
 	}
-	app := nsgotest.Start(t, Root, nsgotest.Size(400, 400))
+	app := nsgotest.Start(t, Root, stageSize400)
 	dir := photos(t, app, image.Pt(10, 10))
 	path := filepath.Join(dir, "a.png")
 	app.DropFiles("id:stage", fileURL(path))

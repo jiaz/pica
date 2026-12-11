@@ -30,7 +30,9 @@ Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuri
 
 ## Folders Sidebar & Pinned Places
 
-Press `B` (or `⌘B`, or click the circular sidebar button next to the window controls) to toggle the left **Folders** sidebar in both Single Photo and Grid modes. It slides in from the window's left edge, and the photo eases to its new size beside it; the Inspector (`I`) and the Filmstrip (`T`) slide in from their own edges the same way. With **Reduce Motion** turned on in System Settings › Accessibility › Display, they appear and go at once.
+Press `B` (or `⌘B`, or click the circular sidebar button at the top left) to toggle the left **Folders** sidebar in both Single Photo and Grid modes. It slides in from the window's left edge, and the photo eases to its new size beside it; the sidebar button slides along with it, from beside the window controls to the sidebar's top-right corner, and back as it closes. The Inspector (`I`) and the Filmstrip (`T`) slide in from their own edges the same way. With **Reduce Motion** turned on in System Settings › Accessibility › Display, they appear and go at once.
+
+On macOS the sidebar and the Inspector are Liquid Glass, close in tone to the photo area, with a little of what is behind the window showing through. Across the top of the window runs a translucent bar holding the sidebar button, the navigation pill and the Inspector button: zoom into a photo and the part above the photo area shows blurred under it. When you switch to another app, the bar turns solid and the glass goes flat, as in Finder and Preview.
 
 The sidebar is split into up to three zones:
 
