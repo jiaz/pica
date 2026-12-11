@@ -58,6 +58,7 @@ replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0
 //   - A test's hover enters a view again after a pick left it (branch
 //     fix/macos-test-hover-reenter, https://github.com/nsgo-dev/nsgo/pull/4195).
 //   - Scroll edges show only over content scrolled under and fade it over a
-//     see-through background, as AppKit's do (branch fix/macos-edge-under): the
-//     Navigation list's rows soften under its header as in Finder's sidebar.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211195555-ac86ea8267b8
+//     see-through background, as AppKit's do (branch fix/macos-edge-under,
+//     https://github.com/nsgo-dev/nsgo/pull/4197): the Navigation list's rows
+//     soften under its header as in Finder's sidebar.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211205458-e90bed203ce1
