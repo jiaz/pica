@@ -680,9 +680,9 @@ func topBarToolbarApp(t *testing.T, w core.Points, place string) *nsgotest.App {
 	return app
 }
 
-// inTopBar reports whether the toolbar's pill sits within the top bar.
+// inTopBar reports whether the toolbar's controls sit within the top bar.
 func inTopBar(app *nsgotest.App) bool {
-	f := app.Find("id:toolbar-pill").WindowFrame()
+	f := app.Find("id:toolbar-controls").WindowFrame()
 	return f.Origin.Y >= 0 && f.Origin.Y+f.Size.Height <= titleBarHeight
 }
 
@@ -710,31 +710,43 @@ func TestToolbarMovesToTheTopBarFromSettings(t *testing.T) {
 
 	app.Hover("id:stage")
 	app.WaitUntil(time.Second, func() bool { return inTopBar(app) })
-	pill := app.Find("id:toolbar-pill").WindowFrame()
-	nav := app.Find("id:nav-pill").WindowFrame()
-	toggle := app.Find("id:right-sidebar-toggle").WindowFrame()
-	if pill.Origin.X <= nav.Origin.X+nav.Size.Width || pill.Origin.X+pill.Size.Width > toggle.Origin.X {
-		t.Fatalf("toolbar %v should sit between the navigation pill %v and the Inspector toggle %v", pill, nav, toggle)
+	if app.Exists("id:toolbar-pill") {
+		t.Fatal("the top bar shows the floating toolbar's one pill, want a pill for each group")
 	}
-	if pill.Size.Height != sidebarToggleSize || pill.Origin.Y != nav.Origin.Y {
-		t.Fatalf("toolbar %v should match the navigation pill's height and line %v", pill, nav)
+	// Its groups are pills of their own, left to right just after the
+	// navigation pill, at its height and on its line.
+	nav := app.Find("id:nav-pill").WindowFrame()
+	end := nav.Origin.X + nav.Size.Width
+	for _, id := range []string{"toolbar-group-step", "toolbar-group-zoom", "toolbar-group-rotate", "toolbar-group-more"} {
+		f := app.Find("id:" + id).WindowFrame()
+		if f.Origin.X != end+topBarPillGap {
+			t.Fatalf("%s %v should start %v after the pill before it, which ends at %v", id, f, topBarPillGap, end)
+		}
+		if f.Size.Height != sidebarToggleSize || f.Origin.Y != nav.Origin.Y {
+			t.Fatalf("%s %v should match the navigation pill's height and line %v", id, f, nav)
+		}
+		end = f.Origin.X + f.Size.Width
 	}
 	// Its buttons work there, and its menu opens below it.
 	app.Press("id:toolbar-next")
 	shown(t, app, "b.png")
+	more := app.Find("id:toolbar-group-more").WindowFrame()
 	app.Press("id:toolbar-more")
-	if item := app.Find("role:menuitem Keep Toolbar Visible").WindowFrame(); item.Origin.Y < pill.Origin.Y+pill.Size.Height {
-		t.Fatalf("the toolbar's menu item %v opens above the pill %v, want below", item, pill)
+	if item := app.Find("role:menuitem Keep Toolbar Visible").WindowFrame(); item.Origin.Y < more.Origin.Y+more.Size.Height {
+		t.Fatalf("the toolbar's menu item %v opens above its pill %v, want below", item, more)
 	}
 	app.Key("escape")
-	// It fades with the navigation pill.
+	// It fades with the navigation pill, in whose row it sits.
+	if !app.Exists("id:nav-bar >> id:toolbar") {
+		t.Fatal("the top bar's toolbar isn't in the navigation pill's row")
+	}
 	app.HoverOut()
 	app.Advance(toolbarIdleDelay + time.Second)
-	if app.Find("id:toolbar").Style.Opacity != 0 || app.Find("id:nav-bar").Style.Opacity != 0 {
+	if app.Find("id:nav-bar").Style.Opacity != 0 {
 		t.Fatal("the top bar's toolbar should fade with the navigation pill")
 	}
 	app.Hover("id:stage")
-	if app.Find("id:toolbar").Style.Opacity != 1 {
+	if app.Find("id:nav-bar").Style.Opacity != 1 {
 		t.Fatal("the top bar's toolbar should come back with the pointer")
 	}
 	// The grid shows neither.

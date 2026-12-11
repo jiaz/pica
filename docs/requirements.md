@@ -589,9 +589,10 @@ into two floating glass pills plus matching menus:
   windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
   the right Inspector sidebar rather than the floating bottom bar.
 - With **Toolbar** set to **Top Bar** in Settings, the photo toolbar sits in the macOS top bar
-  instead, right-aligned just before the Inspector toggle, at the navigation pill's height and
-  shape, its tooltips and menus opening below it, fading in and out with the navigation pill; the
-  photo is then free of controls. A clip's scrubber there fits the room the bar leaves it, from
+  instead, left-aligned in the navigation pill's row just after it, split into pills of the
+  navigation pill's height and shape `8 pt` apart: previous/next, zoom (or a clip's controls),
+  rotate, the RAW + JPEG switcher, and Filmstrip with `•••`. Their tooltips and menus open below
+  them, and they fade in and out with the navigation pill; the photo is then free of controls. A clip's scrubber there fits the room the bar leaves it, from
   `80 pt` to `200 pt`. Where the bar is too narrow for the navigation pill and the whole toolbar,
   rotate folds into `•••` and the folder's name leaves the navigation pill; where it is too narrow
   even for both compact, the toolbar floats over the stage as by default. Windows' and Linux's own

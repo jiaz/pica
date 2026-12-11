@@ -20,7 +20,7 @@ Controls what appears when you launch Pica directly from Spotlight, Launchpad, o
 
 ### Toolbar
 
-- **Photo toolbar**: **Floating** *(default)* shows the toolbar (previous/next, zoom, rotate, Filmstrip and `•••`) over the bottom of the photo as you move the pointer. **Top Bar** puts it in the bar across the top of the window, beside the Inspector button, so nothing covers the photo; it still fades with the navigation pill. In a narrow window rotate moves into `•••`, and in a very narrow one the toolbar floats over the photo again.
+- **Photo toolbar**: **Floating** *(default)* shows the toolbar (previous/next, zoom, rotate, Filmstrip and `•••`) over the bottom of the photo as you move the pointer. **Top Bar** puts it in the bar across the top of the window, as a row of small pills just after the navigation pill, so nothing covers the photo; it still fades with the navigation pill. In a narrow window rotate moves into `•••`, and in a very narrow one the toolbar floats over the photo again.
 
 ### Thumbnail Cache
 

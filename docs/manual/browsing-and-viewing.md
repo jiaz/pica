@@ -25,7 +25,7 @@ Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuri
 
 - **Stepping**: Press `→` / `←` (or `Space` / `⇧Space`) to move one photo at a time, and `Home` / `End` to jump to the first or last photo in the folder.
 - **Auto-hiding floating HUD**: Move the pointer over the stage to reveal two floating Liquid Glass pills—the top-left **Navigation & View pill** (`Folder · 1 / 8`) and the bottom **Photo Action toolbar**. Both fade away cleanly after **2 seconds** of stillness (leaving zero timers running while idle).
-- **Toolbar in the top bar**: Prefer the photo clear of controls? In **Settings → Toolbar**, choose **Top Bar** and the Photo Action toolbar moves into the bar across the top of the window, beside the Inspector button, its menus opening downward.
+- **Toolbar in the top bar**: Prefer the photo clear of controls? In **Settings → Toolbar**, choose **Top Bar** and the Photo Action toolbar moves into the bar across the top of the window, just after the navigation pill, as a row of small pills (previous/next, zoom, rotate, and Filmstrip with `•••`), its menus opening downward.
 - **Pinning the HUD**: If you prefer controls always visible, enable **View → Keep Toolbar Visible** (also inside the bottom `•••` menu). Your preference persists across restarts.
 - **Right-click Context Menu**: Right-clicking anywhere on the photo opens quick access to Copy, Copy File Path, Show in Finder, Group RAW + JPEG, Switch RAW/JPEG, Rotate, Settings, and Move to Trash.
 
