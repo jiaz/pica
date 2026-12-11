@@ -52,3 +52,12 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     https://github.com/evanoberholster/imagemeta/issues/86): the lens of every
 //     Sony ARW read as junk, and some ILCE-7M5 ARWs failed to decode.
 replace github.com/evanoberholster/imagemeta => github.com/jiaz/imagemeta v0.0.0-20261204203457-9fda8bac6203
+
+// Temporary soft fork on jiaz/nsgo (branch pica: upstream main plus pending
+// upstream fixes); drop once merged upstream and Pica upgrades:
+//   - A test's hover enters a view again after a pick left it (branch
+//     fix/macos-test-hover-reenter, https://github.com/nsgo-dev/nsgo/pull/4195).
+//   - Scroll edges show only over content scrolled under and fade it over a
+//     see-through background, as AppKit's do (branch fix/macos-edge-under): the
+//     Navigation list's rows soften under its header as in Finder's sidebar.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211195555-ac86ea8267b8
