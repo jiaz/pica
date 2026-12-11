@@ -85,6 +85,19 @@ func TestSidebarNavigatesSiblingsSubfoldersAndParent(t *testing.T) {
 	app.WaitFor("id:sidebar-dir:Kyoto", time.Second)
 	app.WaitFor("id:sidebar-dir:Osaka", time.Second)
 	app.WaitFor("id:sidebar-child:Day1", time.Second)
+	// The folder they are in heads the list beside its up button: its name
+	// opens nothing, and the folders below it are not indented under it.
+	if got := app.Find("id:sidebar-parent-name").Text; got != "2026" {
+		t.Fatalf("sidebar-parent-name = %q, want 2026", got)
+	}
+	upX := app.Find("id:sidebar-parent").WindowFrame().Origin.X
+	if rowX := app.Find("id:sidebar-dir:Hokkaido").WindowFrame().Origin.X; rowX > upX {
+		t.Fatalf("sibling row x=%v is indented past the up button x=%v", rowX, upX)
+	}
+	app.Press("id:sidebar-parent-name")
+	if got := app.Find("id:nav-folder").Text; got != "Kyoto" {
+		t.Fatalf("pressing the parent's name opened %q, want Kyoto still open", got)
+	}
 	// Places sits above Navigation in the sidebar; wait for loadStandardPlaces
 	// so nsgotest's lazy user directories are created before TempDir cleanup.
 	placesY := app.WaitFor("id:sidebar-places", time.Second).Frame.Origin.Y
@@ -574,13 +587,15 @@ func TestSidebarPinAndUnpinFoldersFromNavigationAndPlaces(t *testing.T) {
 	app.Press("id:sidebar-pin:Osaka")
 	app.WaitFor("id:sidebar-pinned:Osaka", time.Second)
 
-	// Pin a subfolder (Day1) and the parent folder (2026) via their pin buttons.
+	// Pin a subfolder (Day1) via its pin button, and the parent folder (2026)
+	// from its name's context menu.
 	app.Hover("id:sidebar-child:Day1")
 	app.Press("id:sidebar-pin-child:Day1")
 	app.WaitFor("id:sidebar-pinned:Day1", time.Second)
 
-	app.Hover("id:sidebar-parent")
-	app.Press("id:sidebar-pin-parent")
+	app.RightClick("id:sidebar-parent-name")
+	app.WaitFor("id:sidebar-ctx-pin-toggle", time.Second)
+	app.Press("id:sidebar-ctx-pin-toggle")
 	app.WaitFor("id:sidebar-pinned:2026", time.Second)
 
 	// Clicking a pinned folder in Places opens its photos directly.
