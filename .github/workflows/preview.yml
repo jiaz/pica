@@ -1,9 +1,10 @@
 name: Preview Release
 
-# Builds and publishes the rolling Pica Preview macOS release on every merge to main
-# (and on manual dispatch). Pica Preview installs side by side as Pica Preview.app
-# (com.flintwright.pica.preview) with its own Sparkle update feed under the rolling
-# `preview` prerelease tag so stable Pica users are never affected.
+# Builds and publishes the rolling Pica Preview release for macOS (Apple silicon) and
+# Windows (x64) on every merge to main (and on manual dispatch). Pica Preview installs side
+# by side as Pica Preview (com.flintwright.pica.preview) with its own Sparkle and WinSparkle
+# update feeds under the rolling `preview` prerelease tag so stable Pica users are never
+# affected. The Windows build is an untested preview and is not code-signed.
 #
 # Pull requests that touch this workflow, cmd/previewrelease, or the preview icons run
 # an unsigned dry-run build and keep the files as an artifact without publishing.
@@ -68,7 +69,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build (macOS Preview)
+    name: Build (macOS & Windows Preview)
     needs: check-ffi
     if: needs.check-ffi.outputs.skip != 'true'
     runs-on: macos-latest
@@ -170,7 +171,7 @@ jobs:
             -out "$RUNNER_TEMP/preview-notes.md"
           cat "$RUNNER_TEMP/preview-notes.md"
 
-      - name: Build macOS Preview package
+      - name: Build macOS & Windows Preview packages
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
           PREVIEW_VERSION: ${{ steps.meta.outputs.preview_version }}
@@ -181,7 +182,7 @@ jobs:
             exit 1
           fi
           args=(
-            -target macos_arm64
+            -target "macos_arm64,windows_x64"
             -name "$PREVIEW_APP_NAME"
             -id "$PREVIEW_BUNDLE_ID"
             -version "$PREVIEW_VERSION"
@@ -193,10 +194,16 @@ jobs:
           go tool nsgo build "${args[@]}"
 
           app_path="dist/${PREVIEW_APP_NAME}-${PREVIEW_VERSION}-macos_arm64/${PREVIEW_APP_NAME}.app"
-          if [ ! -f "$app_path/Contents/Frameworks/libpica_raw.dylib" ]; then
-            echo "::error::Missing bundled RAW library in $app_path"
-            exit 1
-          fi
+          win_dir="dist/${PREVIEW_APP_NAME}-${PREVIEW_VERSION}-windows_x64"
+          for file in \
+            "$app_path/Contents/Frameworks/libpica_raw.dylib" \
+            "$win_dir/${PREVIEW_APP_NAME}.exe" \
+            "$win_dir/pica_raw.dll"; do
+            if [ ! -f "$file" ]; then
+              echo "::error::Missing $file"
+              exit 1
+            fi
+          done
 
           # Verify Preview bundle identity and Sparkle feed configuration.
           plist="$app_path/Contents/Info.plist"
@@ -211,20 +218,24 @@ jobs:
             exit 1
           fi
 
-          # Retarget install.sh to the rolling preview release tag and drop Windows install.ps1.
+          # Retarget install.sh and install.ps1 to the rolling preview release tag. The winget
+          # manifest is not published.
           go run ./cmd/previewrelease patch-install -in dist/releases/install.sh -tag "$PREVIEW_TAG"
-          rm -f dist/releases/install.ps1
+          go run ./cmd/previewrelease patch-install -in dist/releases/install.ps1 -tag "$PREVIEW_TAG"
+          rm -rf dist/releases/winget
 
-          # Provide a stable-URL alias DMG for website direct download buttons alongside the
-          # versioned DMG that Sparkle and install.sh reference.
-          versioned_dmg="dist/releases/pica-preview-${PREVIEW_VERSION}-macos-arm64.dmg"
-          alias_dmg="dist/releases/pica-preview-macos-arm64.dmg"
-          cp "$versioned_dmg" "$alias_dmg"
-          (cd dist/releases && shasum -a 256 "$(basename "$alias_dmg")" > "$(basename "$alias_dmg").sha256")
+          # Provide stable-URL aliases of the DMG and the Windows setup for direct download links,
+          # alongside the versioned files that Sparkle, WinSparkle and the install scripts reference.
+          for pair in "macos-arm64.dmg" "windows-x64-setup.exe"; do
+            versioned="dist/releases/pica-preview-${PREVIEW_VERSION}-${pair}"
+            alias="dist/releases/pica-preview-${pair}"
+            cp "$versioned" "$alias"
+            (cd dist/releases && shasum -a 256 "$(basename "$alias")" > "$(basename "$alias").sha256")
+          done
 
           ls -l dist/releases
           if [ -n "$NSGO_UPDATES_KEY" ]; then
-            ls dist/releases/appcast-macos_arm64.xml
+            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml
           fi
 
       - name: Check the Mac's signature and notarization
@@ -312,27 +323,45 @@ jobs:
           \`\`\`
 
           Once installed, Pica Preview automatically downloads new builds in the background via Sparkle and updates on restart (or anytime from **Pica Preview → Check for Updates…**).
+
+          ### Install Pica Preview (Windows x64)
+
+          An untested preview: its features and performance have not been fully tested, and it is not code-signed, so SmartScreen asks before it runs (**More info → Run anyway**). Download [\`pica-preview-windows-x64-setup.exe\`](https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/pica-preview-windows-x64-setup.exe), or install in PowerShell:
+
+          \`\`\`powershell
+          irm https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/install.ps1 | iex
+          \`\`\`
+
+          It installs for your user beside a stable Pica and updates itself through WinSparkle.
           EOF
           } > notes.md
 
           title="Pica Preview ($PREVIEW_VERSION)"
           versioned_dmg="pica-preview-${PREVIEW_VERSION}-macos-arm64.dmg"
+          versioned_exe="pica-preview-${PREVIEW_VERSION}-windows-x64-setup.exe"
 
           if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # 1. Upload the new versioned DMG first so any reader fetching the new appcast
-            #    always finds its enclosure asset already live.
+            # 1. Upload the new versioned DMG and Windows setup first so any reader fetching the
+            #    new appcasts always finds their enclosure assets already live.
             gh release upload "$PREVIEW_TAG" \
               "releases/${versioned_dmg}" \
               "releases/${versioned_dmg}.sha256" \
+              "releases/${versioned_exe}" \
+              "releases/${versioned_exe}.sha256" \
               --repo "$GITHUB_REPOSITORY" --clobber
 
-            # 2. Atomically replace the appcast, installer script, and stable DMG alias.
+            # 2. Atomically replace the appcasts, installer scripts, and stable aliases.
             gh release upload "$PREVIEW_TAG" \
               releases/appcast-macos_arm64.xml \
               releases/appcast-macos_arm64.xml.sha256 \
+              releases/appcast-windows_x64.xml \
+              releases/appcast-windows_x64.xml.sha256 \
               releases/install.sh \
+              releases/install.ps1 \
               releases/pica-preview-macos-arm64.dmg \
               releases/pica-preview-macos-arm64.dmg.sha256 \
+              releases/pica-preview-windows-x64-setup.exe \
+              releases/pica-preview-windows-x64-setup.exe.sha256 \
               --repo "$GITHUB_REPOSITORY" --clobber
 
             # 3. Refresh the prerelease title and notes (never mark as latest).
@@ -343,7 +372,7 @@ jobs:
               --title "$title" \
               --notes-file notes.md
 
-            # 4. Delete superseded versioned preview DMGs once they are a day old. An installed
+            # 4. Delete superseded versioned preview DMGs and setups once they are a day old. An installed
             #    copy can still hold the previous appcast (read just before step 2, or served from
             #    GitHub's cached download redirect, or behind an update alert left open), and it
             #    downloads that appcast's DMG afterwards: deleting it at once fails that download
@@ -351,11 +380,11 @@ jobs:
             cutoff="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
             stale="$(gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
               --jq ".assets[] | select(.createdAt < \"$cutoff\") | .name" \
-              | grep -E '^pica-preview-.+-macos-arm64\.dmg(\.sha256)?$' || true)"
+              | grep -E '^pica-preview-.+-(macos-arm64\.dmg|windows-x64-setup\.exe)(\.sha256)?$' || true)"
             for asset in $stale; do
-              if [ "$asset" = "$versioned_dmg" ] || [ "$asset" = "${versioned_dmg}.sha256" ]; then
-                continue
-              fi
+              case "$asset" in
+                "$versioned_dmg" | "${versioned_dmg}.sha256" | "$versioned_exe" | "${versioned_exe}.sha256") continue ;;
+              esac
               gh release delete-asset "$PREVIEW_TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
             done
           else

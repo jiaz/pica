@@ -71,10 +71,13 @@ updates signed with it, so losing it strands them on their version.
 Every PR merged to `main` (excluding docs/site-only changes) automatically runs
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) (also triggerable via
 `workflow_dispatch`) to build, sign, notarize, and publish **Pica Preview** for macOS (Apple
-silicon) under the rolling GitHub prerelease tag `preview` (`--prerelease --latest=false`, so
-stable `releases/latest` is never affected).
+silicon) and Windows (x64) under the rolling GitHub prerelease tag `preview`
+(`--prerelease --latest=false`, so stable `releases/latest` is never affected). The macOS runner
+builds both; the Windows setup is an untested preview (features and performance not fully
+tested), not code-signed, so SmartScreen asks before it runs.
 
-- **Side-by-side app identity**: `Pica Preview.app` (`com.flintwright.pica.preview`), using the
+- **Side-by-side app identity**: `Pica Preview.app` and, on Windows, `Pica Preview.exe` installed
+  for the user (`com.flintwright.pica.preview`), using the
   mint-background preview icon ([`assets/AppIcon-preview.icns`](../assets/AppIcon-preview.icns) and
   [`assets/Icon-preview.png`](../assets/Icon-preview.png)). Preferences, Sparkle state, and window
   geometry (`window.json`) stay isolated from stable `Pica.app`.
@@ -84,14 +87,18 @@ stable `releases/latest` is never affected).
 - **Automatic background updates**: builds inject
   `updates.feed: https://github.com/jiaz/pica/releases/download/preview/` and
   `updates.automatic_downloads: true` into `nsgo.yaml` at build time via `cmd/previewrelease`, so
-  installed copies silently download new builds and update on restart (or immediately via
-  **Pica Preview → Check for Updates…**). Each build's versioned DMG stays on the release for a
-  day after a newer one replaces it, so a copy that read the previous appcast can still download
-  what it lists.
+  installed copies silently download new builds (Sparkle reads `appcast-macos_arm64.xml`,
+  WinSparkle `appcast-windows_x64.xml`) and update on restart (or immediately via
+  **Pica Preview → Check for Updates…**). Each build's versioned DMG and Windows setup stay on the
+  release for a day after a newer one replaces them, so a copy that read the previous appcast can
+  still download what it lists.
 - **One-line install**:
-  `curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh`
-- **Direct DMG**:
-  `https://github.com/jiaz/pica/releases/download/preview/pica-preview-macos-arm64.dmg`
+  `curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh` on macOS,
+  `irm https://github.com/jiaz/pica/releases/download/preview/install.ps1 | iex` in PowerShell on
+  Windows (`cmd/previewrelease patch-install` points both at the `preview` tag).
+- **Direct downloads**:
+  `https://github.com/jiaz/pica/releases/download/preview/pica-preview-macos-arm64.dmg` and
+  `https://github.com/jiaz/pica/releases/download/preview/pica-preview-windows-x64-setup.exe`
 - **Signing secrets**: reuses the repository's `release` environment (whose deployment rule admits
   `v*` tags and `main`, keeping secrets inaccessible to pull requests).
 
