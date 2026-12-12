@@ -59,4 +59,8 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     (branch perf/apple-decode-in-screen-space,
 //     https://github.com/nsgo-dev/nsgo/pull/4370): commits showing new
 //     thumbnails or photos no longer convert them on the main thread.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212171516-89b3d6c5aed4
+//   - Views answer isFlipped and other constant methods natively instead of
+//     through Go callbacks (branch perf/apple-native-constant-methods,
+//     https://github.com/nsgo-dev/nsgo/pull/4395): a window resize no
+//     longer spends half its main thread in purego answering AppKit.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212221812-ca0b06858051
