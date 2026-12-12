@@ -78,8 +78,8 @@ func TestCopyFilePathVisualOnMac(t *testing.T) {
 	app.Key("escape")
 	app.Settle()
 
-	// 2. Capture bottom toolbar overflow menu ("•••") showing Copy File Path + Inspector button.
-	app.Press("id:toolbar-more")
+	// 2. Capture the top bar's "•••" menu showing Copy File Path + Inspector button.
+	app.Press("id:nav-menu")
 	app.WaitFor("id:toolbar-copy-path", 2*time.Second)
 	app.Settle()
 	app.Screenshot("copy-path-toolbar-menu")

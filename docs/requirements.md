@@ -161,7 +161,8 @@ clip too.
   no photos) for the Window menu and Mission Control, and the window opens at its last size. On
   macOS the system title bar is hidden: the Folders sidebar runs full height under the window
   controls, and a `52 pt` top bar spans the stage and the Inspector, holding the sidebar toggle, the
-  navigation pill and the Inspector toggle, with the stage starting under it. The bar is
+  folder's title, the view switch, the `•••` menu and the Inspector toggle, with the stage starting
+  under it. The bar is
   translucent, a blur of what lies under it with the stage's color over it, so over the bare stage
   it is the stage and a photo zoomed past the stage's top shows blurred beneath it; while the window
   is in the back it is solid and a shade lighter, as AppKit's toolbars are. In full screen it floats
@@ -208,10 +209,10 @@ clip too.
   file alone), Copy File Path and the info panel work as on a photo; zoom, rotate, the histogram,
   clipping warnings and RAW profiles are hidden or off on a clip. No trimming, speed, looping or
   editing; Windows and Linux play no clips.
-- **Group RAW + JPEG** (optional, persisted; in the View menu, navigation menu, and context menu)
+- **Group RAW + JPEG** (optional, persisted; in the View menu, the top bar's `•••` menu, and context menu)
   collapses matching same-name RAW + JPEG/HEIF pairs into a single entry showing either the
   JPEG/HEIF (default) or the RAW file (configurable via **Default in Pair** in the View menu and
-  navigation menu once grouping is enabled, persisted) so cameras set to RAW+JPEG don't duplicate
+  `•••` menu once grouping is enabled, persisted) so cameras set to RAW+JPEG don't duplicate
   every frame while stepping, browsing the filmstrip, or viewing the grid. On any grouped pair, a
   floating pair switcher menu in the bottom photo toolbar (`JPEG` / `HEIC` / `RAW`), the Photo and
   context menus, and `R` toggle that photo in place between its RAW and JPEG/HEIF files. Trashing
@@ -351,7 +352,7 @@ holds clips (`4 photos, 8 videos`).
   folders can be reordered by dragging within **Places** and removed via their hover remove button
   or context menu. Right-clicking any folder row also offers **Copy Path** and **Show in Finder**.
 - Even with the sidebar closed, Command+↑ opens the parent folder, Command+Option+← / → switches to
-  the previous or next sibling folder (also in the Go menu), and the top-left navigation menu offers
+  the previous or next sibling folder (also in the Go menu), and the top bar's `•••` menu offers
   Parent Folder, Previous/Next Folder, and Sibling Folders / Subfolders submenus.
 - Navigating into a folder that contains no photos directly keeps the folder open in the sidebar and
   navigation bar and shows a quiet empty-state message with an icon on the stage.
@@ -559,54 +560,61 @@ holds clips (`4 photos, 8 videos`).
   install it once its signature matches the key in `nsgo.yaml` ([releasing.md](releasing.md)).
 - Pica > Check for Updates… checks at once. Development builds update nothing and leave the item out.
 - **Release Notes** (`Pica > Release Notes…` in the application menu and `Release Notes…` in the
-  navigation menu) opens a standalone Release Notes window (falling back to a modal dialog where
+  top bar's `•••` menu) opens a standalone Release Notes window (falling back to a modal dialog where
   secondary windows are unavailable) displaying the embedded `CHANGELOG.md` history with per-version
   filtering and a link to the web releases page (`pica.flintwright.com/releases`). It is menu-only and
   never pops up automatically on launch.
 
 ### Floating toolbar and menus
 
-So users never have to remember keyboard shortcuts, Pica splits view navigation and photo actions
-into two floating glass pills plus matching menus:
+So users never have to remember keyboard shortcuts, Pica puts the folder, the view switch and one
+menu in the top bar, and the photo's controls in a floating glass pill:
 
-- **Top-left sidebar toggle & navigation pill**: anchored along the top bar in the same vertical
+- **Top bar: sidebar toggle, title, view switch and `•••`**: anchored along the top bar in the same vertical
   alignment as the window controls. The circular glass Folders sidebar toggle (`B`) is one button,
   at the open sidebar's top-right and right beside the window controls while the sidebar is closed,
   sliding between the two at the same height as the sidebar opens and closes (staying visible in
   windowed mode, including on an empty window, and auto-hiding with the HUD in full screen while
-  the sidebar is closed). Beside it, the floating navigation & view pill stays in the exact
-  same position across single-photo and grid modes, holding a segmented Single Photo / All Photos
-  switcher (`G`) and a folder and position button (`Folder · 3 / 24` in photo view,
-  `Folder · 24 photos` in grid view) that opens a Navigation & View menu (Parent Folder,
-  Previous/Next Folder, Sibling Folders, Subfolders, Single Photo, All Photos, Folders Sidebar,
-  Inspector, Filmstrip, Full Screen, Keep Toolbar Visible, First/Last Photo, Open, Open Folder,
-  Settings).
+  the sidebar is closed). Beside it, in the exact same position across single-photo and grid
+  modes, the folder's name is the window's title, plain text as a document's title is in Preview
+  and not a control, with the position under it (`3 / 24` in photo view, `24 photos` in grid
+  view); the title keeps room for the widest of those, so switching views or stepping never moves
+  what follows it. After the title, a glass pill holds the segmented Single Photo / All Photos
+  switcher (`G`), and the row's last pill the window's one `•••` menu: the photo's Copy, Copy File
+  Path, Show in Finder and Move to Trash (in single-photo view), Parent Folder, Previous/Next
+  Folder, Sibling Folders, Subfolders, Folders Sidebar, Inspector, Filmstrip, Full Screen, Keep
+  Toolbar Visible, Group RAW + JPEG, Default in Pair, First/Last Photo, Open, Open Folder, Settings
+  and Release Notes.
 - **Bottom photo toolbar**: centered near the bottom of the photo stage (centered under the photo
   when either sidebar is open, and above the filmstrip when it is open). It holds previous/next
-  navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, a paired RAW ↔ JPEG/HEIF
-  switcher menu (`R`) when viewing a grouped pair, a quick toggle for the filmstrip, and a photo
-  actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible, and Move to Trash. Narrow
-  windows fold rotate into `•••` so the bar never overflows. Info and RAW profile controls live in
-  the right Inspector sidebar rather than the floating bottom bar.
+  navigation, zoom out / Fit↔100% toggle / zoom in, rotate left/right, and a paired RAW ↔ JPEG/HEIF
+  switcher menu (`R`) when viewing a grouped pair. The filmstrip (`T`) and the photo's actions are
+  in the top bar's `•••`; Windows' and Linux's title bars have no `•••`, so there the toolbar ends
+  in a photo actions menu (`•••`) with Copy, Copy File Path, Show in Finder, Keep Toolbar Visible,
+  and Move to Trash. Narrow windows fold rotate into `•••` and narrow the title so the bar never
+  overflows. Info and RAW profile controls live in the right Inspector sidebar rather than the
+  floating bottom bar.
 - With **Toolbar** set to **Top Bar** in Settings, the photo toolbar sits in the macOS top bar
-  instead, left-aligned in the navigation pill's row just after it, split into pills of the
-  navigation pill's height and shape `8 pt` apart: previous/next, zoom (or a clip's controls),
-  rotate, the RAW + JPEG switcher, and Filmstrip with `•••`. Their tooltips and menus open below
-  them, and they fade in and out with the navigation pill; the photo is then free of controls. A clip's scrubber there fits the room the bar leaves it, from
-  `80 pt` to `200 pt`. Where the bar is too narrow for the navigation pill and the whole toolbar,
-  rotate folds into `•••` and the folder's name leaves the navigation pill; where it is too narrow
-  even for both compact, the toolbar floats over the stage as by default. Windows' and Linux's own
+  instead, left-aligned in the top bar's row between the view switch and `•••`, split into pills of
+  the view switch's height and shape `8 pt` apart: previous/next, zoom (or a clip's controls),
+  rotate and the RAW + JPEG switcher. Their tooltips and menus open below them, and they fade in
+  and out with the title and the view switch; the photo is then free of controls. A clip's
+  scrubber there fits the room the bar leaves it, from `80 pt` to `200 pt`. Where the bar is too
+  narrow for the title, the view switch and the whole toolbar, rotate folds into `•••` and the
+  title narrows; where it is too narrow even for all compact, the toolbar floats over the stage as
+  by default. Windows' and Linux's own
   title bars keep it over the stage.
 - On a clip, the bottom toolbar holds previous/next, Play/Pause (`Space`), the elapsed time, a
   scrubber, the clip's length and Mute (`M`) in place of zoom and rotate, all off on a clip that
   can't play; the Photo and context menus hold Play/Pause and Mute in place of rotate. While a clip
   plays the toolbar fades as it does over a photo.
 - Tooltips on buttons and rows in the menus show their keyboard shortcuts.
-- In single-photo view, both floating pills fade in together on pointer movement over the stage and
-  fade out after 2 seconds of stillness (leaving zero timers running while idle), stay visible
-  while either pill is hovered, focused, or has a menu open, and can be pinned visible via Keep
-  Toolbar Visible (remembered between runs, also in the View menu). In grid view, the top-left
-  navigation pill stays visible and no bottom bar is shown.
+- In single-photo view, the top bar's title, view switch and `•••` and the bottom pill fade in
+  together on pointer movement over the stage and fade out after 2 seconds of stillness (leaving
+  zero timers running while idle), stay visible while any of their pills is hovered, focused, or has
+  a menu open, and can be pinned visible via Keep Toolbar Visible (remembered between runs, also in
+  the View menu). In grid view, the title, the view switch and `•••` stay visible and no bottom bar
+  is shown.
 - Right-clicking the stage opens a context menu for the photo's actions (or Open / Open Folder when
   empty).
 

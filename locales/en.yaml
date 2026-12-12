@@ -61,6 +61,7 @@ pairFormatHeif: HEIF
 gridLabel: Photos in this folder
 gridCount: "{count, plural, one {# photo} other {# photos}}"
 navLabel: Navigation and view
+navMore: More
 toolbarLabel: Photo controls
 toolbarMore: Photo Actions
 toolbarPair: Switch RAW / JPEG
@@ -207,9 +208,9 @@ settingsChooseFolder: Choose…
 settingsUsePictures: Pictures
 settingsDefaultFolderPickerTitle: Choose a default startup folder
 settingsToolbarSection: Toolbar
-settingsToolbarFooter: "Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits just after the navigation pill."
+settingsToolbarFooter: "Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits between the view switch and the ••• menu."
 settingsToolbarTitle: Photo toolbar
-settingsToolbarDetail: Zoom, rotate, filmstrip and more
+settingsToolbarDetail: Step, zoom and rotate
 settingsToolbarFloating: Floating
 settingsToolbarTopBar: Top Bar
 settingsCacheSection: Thumbnail cache

@@ -24,16 +24,17 @@ When you open a single photo, Pica automatically loads all supported photos in i
 Single Photo mode opens full-bleed on a neutral dark canvas with nothing obscuring the frame:
 
 - **Stepping**: Press `→` / `←` (or `Space` / `⇧Space`) to move one photo at a time, and `Home` / `End` to jump to the first or last photo in the folder.
-- **Auto-hiding floating HUD**: Move the pointer over the stage to reveal two floating Liquid Glass pills—the top-left **Navigation & View pill** (`Folder · 1 / 8`) and the bottom **Photo Action toolbar**. Both fade away cleanly after **2 seconds** of stillness (leaving zero timers running while idle).
-- **Toolbar in the top bar**: Prefer the photo clear of controls? In **Settings → Toolbar**, choose **Top Bar** and the Photo Action toolbar moves into the bar across the top of the window, just after the navigation pill, as a row of small pills (previous/next, zoom, rotate, and Filmstrip with `•••`), its menus opening downward.
-- **Pinning the HUD**: If you prefer controls always visible, enable **View → Keep Toolbar Visible** (also inside the bottom `•••` menu). Your preference persists across restarts.
+- **The top bar**: After the sidebar button, the folder's name is the window's title, as a document's is in Preview, with your place under it (`1 / 8`, or `8 photos` in the grid). Beside it are the Single Photo / All Photos switch and the **`•••` menu**, the one menu for the window: the photo's Copy, Copy File Path, Show in Finder and Move to Trash; Parent, Previous and Next Folder, Sibling Folders and Subfolders; the Folders sidebar, Inspector, Filmstrip, Full Screen, Keep Toolbar Visible and Group RAW + JPEG; First and Last Photo; Open, Open Folder, Settings and Release Notes.
+- **Auto-hiding floating HUD**: Move the pointer over the stage to reveal the top bar's controls and the bottom Liquid Glass **Photo Action toolbar** (previous/next, zoom, rotate, and the RAW/JPEG switch on a pair). Both fade away cleanly after **2 seconds** of stillness (leaving zero timers running while idle).
+- **Toolbar in the top bar**: Prefer the photo clear of controls? In **Settings → Toolbar**, choose **Top Bar** and the Photo Action toolbar moves into the bar across the top of the window, between the Single Photo / All Photos switch and `•••`, as a row of small pills (previous/next, zoom and rotate), its menus opening downward.
+- **Pinning the HUD**: If you prefer controls always visible, enable **View → Keep Toolbar Visible** (also in the top bar's `•••` menu). Your preference persists across restarts.
 - **Right-click Context Menu**: Right-clicking anywhere on the photo opens quick access to Copy, Copy File Path, Show in Finder, Group RAW + JPEG, Switch RAW/JPEG, Rotate, Settings, and Move to Trash.
 
 ## Folders Sidebar & Pinned Places
 
 Press `B` (or `⌘B`, or click the circular sidebar button at the top left) to toggle the left **Folders** sidebar in both Single Photo and Grid modes. It slides in from the window's left edge, and the photo eases to its new size beside it; the sidebar button slides along with it, from beside the window controls to the sidebar's top-right corner, and back as it closes. The Inspector (`I`) and the Filmstrip (`T`) slide in from their own edges the same way. With **Reduce Motion** turned on in System Settings › Accessibility › Display, they appear and go at once.
 
-On macOS the sidebar and the Inspector are Liquid Glass, close in tone to the photo area, with a little of what is behind the window showing through. Across the top of the window runs a translucent bar holding the sidebar button, the navigation pill and the Inspector button: zoom into a photo and the part above the photo area shows blurred under it. When you switch to another app, the bar turns solid and the glass goes flat, as in Finder and Preview.
+On macOS the sidebar and the Inspector are Liquid Glass, close in tone to the photo area, with a little of what is behind the window showing through. Across the top of the window runs a translucent bar holding the sidebar button, the folder's title, the view switch, `•••` and the Inspector button: zoom into a photo and the part above the photo area shows blurred under it. When you switch to another app, the bar turns solid and the glass goes flat, as in Finder and Preview.
 
 The sidebar is split into up to three zones:
 
@@ -43,7 +44,7 @@ The sidebar is split into up to three zones:
    - **Reorder or remove**: Drag pinned items within **Places** to reorder them; hover and click remove (or right-click → **Remove from Places**) to unpin.
 3. **Navigation** (independently scrollable): Lists the open folder and its sibling folders in natural Finder order, the open folder highlighted and its immediate subfolders indented beneath it. The section's header names the folder they are all in (the open folder's parent; with no folder open it reads **Navigation**), with an **up arrow** button beside the Open Folder button: click the arrow (or press `⌘↑`) to go up into that folder. A photo opened on its own, from Finder for example, opens its folder, so the header names that folder's parent at once. The list moves with it as soon as you click, even on a slow network drive, and never shows the previous folder's list in between. The header stays put as you scroll: on macOS the folders slide under it with a soft blur, and on Windows and Linux they fade out at the top edge. Right-clicking any folder, or the name in the header, also offers **Pin to Places**, **Copy Path** and **Show in Finder**.
 
-> **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top-left **Navigation menu**.
+> **Tip:** Even with the Folders sidebar closed, you can climb to the parent folder with `⌘↑` and step across sibling folders with `⌥⌘←` / `⌥⌘→`—or pick any sibling/subfolder from the top bar's **`•••` menu**.
 
 ![Pica All Photos contact grid with the left Folders sidebar: Places with a pinned folder, and Navigation headed by the parent folder Field Notes with its up arrow beside Open Folder, the open Yellowstone folder highlighted among its siblings](./images/browsing-sidebar-grid.webp)
 
@@ -62,7 +63,7 @@ Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a
 ## All Photos Grid & Filmstrip
 
 - **All Photos Grid (`G`)**: Displays the entire folder as a responsive contact sheet with lazy-loaded thumbnails. Move selection with arrow keys, press `Return` or double-click to open a photo, and press `G` or `Esc` to return. Pica preserves your exact Grid scroll position when jumping back and forth within the same folder.
-- **Bottom Filmstrip (`T`)**: Keeps a horizontal thumbnail strip along the bottom edge in Single Photo view with the current frame centered, making visual scrubbing across a shoot effortless.
+- **Bottom Filmstrip (`T`, or Filmstrip in the `•••` menu)**: Keeps a horizontal thumbnail strip along the bottom edge in Single Photo view with the current frame centered, making visual scrubbing across a shoot effortless.
 
 ![Single photo stage with the bottom Filmstrip and floating Liquid Glass toolbar](./images/browsing-filmstrip.webp)
 
@@ -84,7 +85,7 @@ Moving to the next or previous photo automatically resets zoom to Fit.
 
 ## Grouping RAW + JPEG Pairs
 
-If your camera writes both a RAW file and a companion JPEG or HEIF (`DSC01061.ARW` + `DSC01061.JPG`), enable **View → Group RAW + JPEG** (also in the top-left navigation menu and right-click context menu) so each shot appears once across Single Photo stepping, the Filmstrip, and the Grid.
+If your camera writes both a RAW file and a companion JPEG or HEIF (`DSC01061.ARW` + `DSC01061.JPG`), enable **View → Group RAW + JPEG** (also in the top bar's `•••` menu and right-click context menu) so each shot appears once across Single Photo stepping, the Filmstrip, and the Grid.
 
 - **Choose your default view**: Under **View → Default in Pair**, pick **JPEG** (default, fastest on cold folders) or **RAW** (opens straight into GPU RAW rendering).
 - **Switch in place (`R`)**: Press `R`—or click the floating **`RAW` / `JPEG` / `HEIC` pill** in the bottom toolbar—to toggle the current frame immediately between its RAW and JPEG/HEIF files without losing your place or zoom.

@@ -3,9 +3,9 @@
 # its shots off the screen with `screencapture`, so they look as the window
 # does on the desktop: its sidebar material blending with what is behind it,
 # which a capture of the app's own window leaves out. The test writes
-# shot.json ({"window_id", "name"}) into PICA_SCREEN_CAPTURE and waits for
-# <name>.png beside it (TestTopToolbarEvidenceOnMac); the shots land in
-# OUT_DIR. With --ref it runs that git ref instead, in a temporary worktree
+# shot.json ({"window_id", "name"}, and "region" for an area of the screen)
+# into PICA_SCREEN_CAPTURE and waits for <name>.png beside it
+# (TestTopToolbarEvidenceOnMac); the shots land in OUT_DIR. With --ref it runs that git ref instead, in a temporary worktree
 # with this checkout's copies of the --test-file files, for the "before" of a
 # pair.
 # The process running this script needs Screen Recording permission.
@@ -48,12 +48,18 @@ watch() {
   set +e
   while true; do
     if [[ -f "$hand/shot.json" ]]; then
-      local id name
+      local id name region
       id="$(/usr/bin/plutil -extract window_id raw -o - "$hand/shot.json")"
       name="$(/usr/bin/plutil -extract name raw -o - "$hand/shot.json")"
+      # "region" ("x,y,w,h" in points) asks for that area of the screen, the
+      # window with what shows over it, such as a menu's own window.
+      region="$(/usr/bin/plutil -extract region raw -o - "$hand/shot.json" 2>/dev/null || true)"
       rm -f "$hand/shot.json"
-      /usr/sbin/screencapture -x -o -l "$id" "$hand/partial-$name.png" &&
-        mv "$hand/partial-$name.png" "$hand/$name.png"
+      if [[ -n "$region" ]]; then
+        /usr/sbin/screencapture -x -R "$region" "$hand/partial-$name.png"
+      else
+        /usr/sbin/screencapture -x -o -l "$id" "$hand/partial-$name.png"
+      fi && mv "$hand/partial-$name.png" "$hand/$name.png"
     fi
     sleep 0.2
   done

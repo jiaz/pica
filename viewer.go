@@ -1096,8 +1096,8 @@ func (v *viewer) title() string {
 // view is the window's content: on Windows, a dedicated full-width title bar
 // sits above the sidebar and stage; on macOS, the sidebar runs full height
 // under the window controls, and a top bar spans the stage and the Inspector
-// beside it (the window drag strip, the navigation pill and the Inspector
-// toggle), a zoomed photo running under it and the Inspector below it; one
+// beside it (the window drag strip, the title, the view switch, "•••" and
+// the Inspector toggle), a zoomed photo running under it and the Inspector below it; one
 // sidebar toggle floats over the sidebar and the bar.
 func (v *viewer) view() core.Node {
 	v.cx.Effect(v.readDetails)

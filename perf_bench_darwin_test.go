@@ -1702,8 +1702,8 @@ func TestPerfBenchInputLatencyOnMac(t *testing.T) {
 	buttons = append(buttons, runSamples("inspector_toggle", "button", 6, func(int) {
 		app.Press("id:right-sidebar-toggle")
 	}))
-	buttons = append(buttons, runSamples("filmstrip_toggle", "button", 6, func(int) {
-		app.Press("id:toolbar-filmstrip")
+	buttons = append(buttons, runSamples("filmstrip_toggle", "key", 6, func(int) {
+		app.Key("t")
 	}))
 	buttons = append(buttons, runSamples("zoom_toggle", "button", 6, func(int) {
 		app.Press("id:toolbar-zoom")
