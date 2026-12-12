@@ -297,9 +297,23 @@ go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance ta
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 
-Prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and preview captures
-run inside a headless macOS VM without popping windows over the user's desktop; screenshots still
-write back to `.nsgo/test/screenshots/` via VirtioFS.
+`-target macos` tests and screen captures run on Forge (the Mac mini, `ssh forge.local`) when it
+answers, so their windows stay off the desktop of the Mac you work on. Copy the trees there rather
+than cloning, since git on Forge can stop on a keychain dialog:
+`git archive origin/main | ssh forge.local tar -x -C <dir>` for the before side,
+`rsync -a --exclude .git --exclude .nsgo ./ forge.local:<dir>` for the worktree.
+`-run 'OnMac' -- -short` runs fine straight over ssh, but a run that brings its window to the front
+or captures the screen (`./scripts/screen-shots.sh`, the evidence tests) fails there ("could not
+create image from window"). Write such a run into a `.command` file (`#!/bin/zsh -l`, ending by
+writing its exit status to a file), start it with `ssh forge.local open -a Terminal <dir>/run.command`
+(Terminal holds Forge's Screen Recording and System Events grants), wait on that file in one loop,
+and copy the results back with `rsync`. When
+`ssh forge.local 'lsappinfo info -only name $(lsappinfo front)'` names `loginwindow`, Forge's screen
+is locked and no test window can come to the front: the user has to unlock it.
+
+Without Forge, prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and
+preview captures run inside a headless macOS VM without popping windows over the user's desktop;
+screenshots still write back to `.nsgo/test/screenshots/` via VirtioFS.
 
 CI is split by who opened the PR. For `jiaz`'s own same-repo PRs (without the `gh-ci` label),
 `.gitlab-ci.yml` is the CI: on the private `macos` runners (`forge-macos`, `anvil-macos`) it builds
