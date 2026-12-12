@@ -130,6 +130,39 @@ base="${PICA_PREVIEW_DOWNLOAD_URL:-https://github.com/$repository/releases/downl
 	}
 }
 
+func TestPatchInstallPowerShell(t *testing.T) {
+	sample := `# Installs the app from a GitHub release; nsgo build wrote this script.
+#
+#   irm https://github.com/jiaz/pica/releases/latest/download/install.ps1 | iex
+$repository = 'jiaz/pica'
+$name = 'Pica Preview'
+$slug = 'pica-preview'
+$version = if ($env:PICA_PREVIEW_VERSION) { $env:PICA_PREVIEW_VERSION } else { '0.1.8-preview.999' }
+$version = $version -replace '^v', ''
+$base = if ($env:PICA_PREVIEW_DOWNLOAD_URL) { $env:PICA_PREVIEW_DOWNLOAD_URL } else { "https://github.com/$repository/releases/download/" + 'v' + $version }
+$asset = "$slug-$version-windows-$arch-setup.exe"
+`
+	got, err := patchInstallPowerShell(sample, "preview")
+	if err != nil {
+		t.Fatalf("patchInstallPowerShell: %v", err)
+	}
+	for _, want := range []string{
+		"irm https://github.com/jiaz/pica/releases/download/preview/install.ps1 | iex",
+		`else { "https://github.com/$repository/releases/download/" + 'preview' }`,
+		`$asset = "$slug-$version-windows-$arch-setup.exe"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("patched install.ps1 missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, `+ 'v' + $version`) || strings.Contains(got, "/releases/latest/") {
+		t.Errorf("patched install.ps1 still references a versioned or latest release:\n%s", got)
+	}
+	if _, err := patchInstallPowerShell("Write-Host hi", "preview"); err == nil {
+		t.Error("patchInstallPowerShell accepted a script without the versioned download base")
+	}
+}
+
 func TestSetLocaleAppName(t *testing.T) {
 	src := "appName: Pica\nopenTitle: Open a photo\n"
 	got, err := setLocaleAppName(src, "Pica Preview")

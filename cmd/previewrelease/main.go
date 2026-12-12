@@ -417,7 +417,7 @@ func renderPreviewNotes(in previewNotesInput) string {
 
 func runPatchInstall(args []string) error {
 	fs := flag.NewFlagSet("patch-install", flag.ContinueOnError)
-	in := fs.String("in", "", "path to NSGo-generated install.sh")
+	in := fs.String("in", "", "path to NSGo-generated install.sh or install.ps1")
 	out := fs.String("out", "", "output path (defaults to -in)")
 	tag := fs.String("tag", "preview", "rolling release tag name")
 	if err := fs.Parse(args); err != nil {
@@ -434,7 +434,11 @@ func runPatchInstall(args []string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", *in, err)
 	}
-	patched, err := patchInstallScript(string(src), *tag)
+	patch := patchInstallScript
+	if strings.HasSuffix(*in, ".ps1") {
+		patch = patchInstallPowerShell
+	}
+	patched, err := patch(string(src), *tag)
 	if err != nil {
 		return err
 	}
@@ -464,5 +468,24 @@ func patchInstallScript(src, tag string) (string, error) {
 	out := strings.ReplaceAll(src, "/releases/latest/download/install.sh", "/releases/download/"+tag+"/install.sh")
 	out = installTagRe.ReplaceAllString(out, "tag="+quoted)
 	out = installDownloadTagRe.ReplaceAllString(out, "download_tag="+quoted)
+	return out, nil
+}
+
+var installPowerShellBaseRe = regexp.MustCompile(`"https://github\.com/\$repository/releases/download/" \+ 'v' \+ \$version`)
+
+// patchInstallPowerShell retargets NSGo's generated install.ps1 so it
+// downloads the built preview installer from the fixed rolling GitHub release
+// tag instead of a versioned v<version> tag.
+func patchInstallPowerShell(src, tag string) (string, error) {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return "", errors.New("tag must not be empty")
+	}
+	if !installPowerShellBaseRe.MatchString(src) {
+		return "", errors.New("install.ps1 missing expected versioned download base")
+	}
+	quoted := "'" + strings.ReplaceAll(tag, "'", "''") + "'"
+	out := strings.ReplaceAll(src, "/releases/latest/download/install.ps1", "/releases/download/"+tag+"/install.ps1")
+	out = installPowerShellBaseRe.ReplaceAllLiteralString(out, `"https://github.com/$repository/releases/download/" + `+quoted)
 	return out, nil
 }
