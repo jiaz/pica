@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
-	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261210.0.20261211115845-d43bcf66037f
+	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261211.0.20261212143310-6ba14eec9724
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.51.0
 )
@@ -51,4 +51,4 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     https://github.com/nsgo-dev/nsgo/pull/4197): the Navigation list's rows
 //     soften under its header as in Finder's sidebar, and stay drawn while
 //     the list scrolls, as the fade follows the content's translation.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261208.0.20261211213724-ad22d48fe228
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212145830-44d5921e1c10
