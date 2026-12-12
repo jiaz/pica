@@ -89,6 +89,70 @@ func TestGridMovesByRowsAndOpensThePhoto(t *testing.T) {
 	shown(t, app, "i.png")
 }
 
+func TestGridStaysBuiltWhileHiddenUntilAnotherFolderOpens(t *testing.T) {
+	var v *viewer
+	onViewerCreated = func(nv *viewer) { v = nv }
+	t.Cleanup(func() { onViewerCreated = nil })
+	app := folderOf(t, 10, 760, 500)
+	gridCells := func() int {
+		v.src.mu.Lock()
+		defer v.src.mu.Unlock()
+		if !v.src.gridVisActive {
+			return -1
+		}
+		return len(v.src.gridVisible)
+	}
+
+	app.Key("g")
+	app.WaitFor("id:grid >> label:j.png", time.Second)
+	if n := gridCells(); n <= 0 {
+		t.Fatalf("the grid shows %d cells to the thumbnail workers, want them all", n)
+	}
+	app.Key("g")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "a.png")
+	if n := len(app.QueryMounted("id:grid")); n != 1 {
+		t.Fatalf("%d grids built once hidden, want 1 kept", n)
+	}
+	if n := gridCells(); n != 0 {
+		t.Fatalf("the hidden grid shows %d cells to the thumbnail workers, want none", n)
+	}
+
+	// Its keys rest while it is hidden: Return doesn't show it again, nor do
+	// Up and Down move by its rows.
+	app.Key("enter")
+	app.Key("down")
+	app.Settle()
+	if app.Exists("id:grid") {
+		t.Fatal("Return showed the hidden grid")
+	}
+	shown(t, app, "a.png")
+
+	// Shown again, it is the same grid, its cells shown to the workers again.
+	app.Key("g")
+	app.WaitFor("id:grid >> label:j.png", time.Second)
+	if n := gridCells(); n <= 0 {
+		t.Fatalf("the grid shown again shows %d cells to the thumbnail workers", n)
+	}
+	app.Key("down")
+	app.Key("enter")
+	app.WaitForGone("id:grid", time.Second)
+	shown(t, app, "e.png")
+
+	// Another folder takes it down.
+	other := photos(t, app, image.Pt(10, 10), image.Pt(10, 10))
+	app.DropFiles("id:stage", fileURL(filepath.Join(other, "b.png")))
+	shown(t, app, "b.png")
+	if n := len(app.QueryMounted("id:grid")); n != 0 {
+		t.Fatalf("%d grids built after another folder opened, want none", n)
+	}
+	app.Key("g")
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+	if app.Exists("id:grid >> label:j.png") {
+		t.Fatal("the grid shows the folder before")
+	}
+}
+
 func TestGridSwitchesFoldersCleanlyWithoutHiddenFilmstrip(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(960, 600), nsgotest.Idiom(core.IdiomDesktop))
 	_, hokkaido, kyoto, _, _ := albumTree(t, app)

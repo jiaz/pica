@@ -311,8 +311,11 @@ the selection and scroll the grid minimally only when the selection would leave 
 clicking a thumbnail selects it in place without scrolling, Return or a double-click opens one, and
 `G` or Escape returns to the photo. Returning to the grid in the same folder restores its previous
 scroll position (scrolling minimally only if the current photo moved out of view). Thumbnails load
-only as they scroll into view. The toolbar counts the folder, its photos and its clips apart when it
-holds clips (`4 photos, 8 videos`).
+only as they scroll into view. The folder's grid stays built while the photo shows, hidden, so `G`
+shows it again without the window server drawing every cell anew: its keys and its sharper
+thumbnails wait until it shows, its cells' first thumbnails still loading wait behind every other
+one, and opening another folder takes it down. The toolbar counts the folder, its photos and its
+clips apart when it holds clips (`4 photos, 8 videos`).
 
 ### Folder browsing
 

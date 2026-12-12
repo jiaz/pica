@@ -62,7 +62,7 @@ Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a
 
 ## All Photos Grid & Filmstrip
 
-- **All Photos Grid (`G`)**: Displays the entire folder as a responsive contact sheet with lazy-loaded thumbnails. Move selection with arrow keys, press `Return` or double-click to open a photo, and press `G` or `Esc` to return. Pica preserves your exact Grid scroll position when jumping back and forth within the same folder.
+- **All Photos Grid (`G`)**: Displays the entire folder as a responsive contact sheet with lazy-loaded thumbnails. Move selection with arrow keys, press `Return` or double-click to open a photo, and press `G` or `Esc` to return. Pica preserves your exact Grid scroll position when jumping back and forth within the same folder, and keeps the folder's Grid ready while you look at a photo, so `G` brings it back at once.
 - **Bottom Filmstrip (`T`, or Filmstrip in the `•••` menu)**: Keeps a horizontal thumbnail strip along the bottom edge in Single Photo view with the current frame centered, making visual scrubbing across a shoot effortless.
 
 ![Single photo stage with the bottom Filmstrip and floating Liquid Glass toolbar](./images/browsing-filmstrip.webp)

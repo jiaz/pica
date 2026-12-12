@@ -189,6 +189,7 @@ type viewer struct {
 	pairPrefer            *core.Persisted[string] // default file shown for grouped pairs ("jpeg" or "raw")
 	pairSwapped           map[string]bool         // stems flipped from pairPrefer in the open folder
 	gridShown             *core.Signal[bool]
+	gridKept              *core.Signal[string] // the folder whose grid stays built while hidden (gridMounted)
 	gridWidth             float64
 	gridHeight            float64
 	gridScroll            gridScrollState
@@ -329,6 +330,7 @@ func newViewer(cx *core.Scope) *viewer {
 		groupPairs:          core.NewPersisted(cx, "view.groupRawJpeg", false, core.PersistOptions{}),
 		pairPrefer:          core.NewPersisted(cx, "view.groupRawJpegPrefer", pairPreferJPEG, core.PersistOptions{}),
 		gridShown:           core.NewSignal(cx, false),
+		gridKept:            core.NewSignal(cx, ""),
 		sidebarPanel:        newPanel(cx),
 		infoPanel:           newPanel(cx),
 		stripPanel:          newPanel(cx),
@@ -1107,6 +1109,7 @@ func (v *viewer) view() core.Node {
 	v.cx.Effect(v.syncRawReady)
 	v.cx.Effect(v.syncProfileBrowser)
 	v.cx.Effect(v.syncHistogram)
+	v.cx.Effect(v.keepGrid)
 	v.cx.Effect(func() {
 		if v.importModal.Get() {
 			v.dismissCardPill()
@@ -1163,7 +1166,7 @@ func (v *viewer) view() core.Node {
 								},
 							},
 							v.stripPanel.slot("filmstrip-slot", panelBottom, stripHeight, v.strip),
-							core.Show{When: func() bool { return v.gridShown.Get() && v.folder.Get() != nil }, Then: v.grid},
+							core.Show{When: v.gridMounted, Then: v.grid},
 							core.Show{When: func() bool { return v.copyNoticeKind.Get() != copyNoticeNone }, Then: v.copyFeedback},
 							core.Show{When: func() bool { return v.cardPill.Get().shown() }, Then: v.cardPillView},
 						}},
