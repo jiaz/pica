@@ -651,6 +651,30 @@ func (v *viewer) toggleGrid() {
 	v.gridShown.Set(true)
 }
 
+// gridMounted says whether the grid is built: while it shows, and after that,
+// hidden, while the folder it showed stays open. Showing it again then shows
+// the views it has, which the window server draws far sooner than views made
+// anew. Opening another folder takes it down, so a hidden grid never builds a
+// folder's cells.
+func (v *viewer) gridMounted() bool {
+	f := v.folder.Get()
+	return f != nil && (v.gridShown.Get() || f.Dir == v.gridKept.Get())
+}
+
+// keepGrid keeps the folder the grid shows in gridKept, and forgets it once
+// another folder opens.
+func (v *viewer) keepGrid() {
+	f := v.folder.Get()
+	switch {
+	case f == nil:
+		v.gridKept.Set("")
+	case v.gridShown.Get():
+		v.gridKept.Set(f.Dir)
+	case f.Dir != v.gridKept.GetUntracked():
+		v.gridKept.Set("")
+	}
+}
+
 // gridListKey rebuilds the grid's List when column count, active directory,
 // or debug cache generation changes.
 type gridListKey struct {
@@ -782,7 +806,9 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			lastNav = time.Time{}
 			return
 		}
-		if skipReveal {
+		if skipReveal || !v.gridShown.GetUntracked() {
+			// While the grid is hidden it stays where it was; showing it
+			// again reveals the photo then (below).
 			skipReveal = false
 			lastIndex = idx
 			return
@@ -813,6 +839,45 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		animating = animated
 		list.ScrollTo(core.Point{Y: target}, animated)
 	})
+	// Hidden (VisibilityHidden), the grid keeps its cells, its list's scroll
+	// offset and the size it last showed at, so resizing the window or
+	// toggling a panel meanwhile lays none of it out, and showing it again
+	// draws what is there. Shown at another size, it takes that size and its
+	// column count at once, as a grid built anew would; shown, it scrolls
+	// back to where it was, revealing the photo if another one was chosen
+	// meanwhile.
+	shown := core.Untracked(cx, v.gridShown.Get)
+	hiddenIndex := 0
+	cx.Effect(func() {
+		now := v.gridShown.Get()
+		if now == shown {
+			return
+		}
+		shown = now
+		if !now {
+			hiddenIndex = v.index.GetUntracked()
+			animating = false
+			return
+		}
+		if w, h := v.gridAreaW, v.gridAreaH; w > 0 && h > 0 && (w != v.gridWidth || h != v.gridHeight) {
+			v.gridWidth, v.gridHeight = w, h
+			cancelResizeSettle()
+			if c := columns(w); c != activeCols.GetUntracked() {
+				activeCols.Set(c) // the list built for it scrolls where this one was
+				return
+			}
+		}
+		if listCols <= 0 {
+			return
+		}
+		m := metricsFor(listCols)
+		target := m.clamp(scrollY)
+		if idx := v.index.GetUntracked(); idx != hiddenIndex {
+			target, _ = m.revealOffset(target, idx)
+		}
+		scrollY = target
+		list.ScrollTo(core.Point{Y: target}, false)
+	})
 	moveRow := func(rowDelta int) func() {
 		return func() {
 			c := activeCols.GetUntracked()
@@ -824,19 +889,26 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			}
 		}
 	}
-	for key, fn := range map[string]func(){
-		"up":    moveRow(-1),
-		"down":  moveRow(1),
-		"enter": v.toggleGrid,
-		"escape": func() {
-			if v.closeMenus() {
-				return
-			}
-			v.toggleGrid()
-		},
-	} {
-		cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
-	}
+	// The grid's keys are bound while it shows and again each time it
+	// shows, after the stage's, so they win over the stage's as they did
+	// when each showing built the grid anew; hidden, it leaves them to the
+	// stage.
+	gridKeys := core.Show{When: v.gridShown.Get, Then: func(cx *core.Scope) core.Node {
+		for key, fn := range map[string]func(){
+			"up":    moveRow(-1),
+			"down":  moveRow(1),
+			"enter": v.toggleGrid,
+			"escape": func() {
+				if v.closeMenus() {
+					return
+				}
+				v.toggleGrid()
+			},
+		} {
+			cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
+		}
+		return nil
+	}}
 	return core.View{
 		TestID: "grid",
 		Label:  locales.GridLabel(cx),
@@ -881,10 +953,19 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			return core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
-				Background: ui.ColorsOf(cx).Background()}
+			st := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Background: ui.ColorsOf(cx).Background()}
+			if !v.gridShown.Get() {
+				st.Visibility = core.VisibilityHidden
+				if v.gridWidth > 0 && v.gridHeight > 0 {
+					st.Width, st.Height = core.Pt(core.Points(v.gridWidth)), core.Pt(core.Points(v.gridHeight))
+					return st
+				}
+			}
+			st.Right, st.Bottom = core.Pt(0), core.Pt(0)
+			return st
 		},
 		Children: []core.Node{
+			gridKeys,
 			// Rebuild the list when the settled column count or active folder
 			// changes so switching folders starts cleanly at scroll offset 0
 			// and runs cleanup on every cell of the previous folder. Wait until
@@ -942,12 +1023,18 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 					animating = false
 					pendingRevealOnLayout = needsRevealOnResize
 					visGen := v.src.beginGridVisible(gridVisiblePathsFor(v.folder.GetUntracked(), m, startY))
+					// A hidden grid shows no cells: its thumbnails wait behind
+					// every other one, and its sharper ones until it shows.
 					cx.Effect(func() {
 						f := v.folder.Get()
 						if f == nil || f.Dir != key.dir {
 							return
 						}
-						v.src.refreshGridVisible(visGen, gridVisiblePathsFor(f, metricsFor(key.cols), scrollY))
+						var paths []string
+						if v.gridShown.Get() {
+							paths = gridVisiblePathsFor(f, metricsFor(key.cols), scrollY)
+						}
+						v.src.refreshGridVisible(visGen, paths)
 					})
 					cx.Cleanup(func() {
 						v.src.clearGridVisible(visGen)
@@ -971,6 +1058,9 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 						ColumnGap:     gridGap,
 						ContentOffset: core.Point{Y: startY},
 						OnViewableItemsChange: func(vi core.ViewableItems) {
+							if !v.gridShown.GetUntracked() {
+								return
+							}
 							paths := make([]string, 0, len(vi.Viewable))
 							for _, tok := range vi.Viewable {
 								if p, ok := tok.Key.(string); ok && p != "" {
@@ -980,7 +1070,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 							v.src.setGridVisible(visGen, paths)
 						},
 						OnScroll: func(e core.ScrollEvent) {
-							if e.Stale {
+							if e.Stale || !v.gridShown.GetUntracked() {
 								return
 							}
 							prevY := scrollY
@@ -1007,7 +1097,7 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 						},
 						OnScrollEnd: func(e core.ScrollEvent) {
 							animating = false
-							if !e.Stale {
+							if !e.Stale && v.gridShown.GetUntracked() {
 								scrollY = e.Offset.Y
 							}
 						},
