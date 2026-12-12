@@ -1171,7 +1171,6 @@ func (v *viewer) view() core.Node {
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) }, Then: v.topDragBar},
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && (v.current() != "" || v.dir.Get() != "") }, Then: v.navBar},
 						core.Show{When: func() bool { return !v.usesWindowsTitleBar(v.cx) && v.current() != "" }, Then: v.inspectorToggleBar},
-						core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() && v.toolbarInTopBar() }, Then: v.topBarToolbar},
 					},
 				},
 				// One sidebar toggle over both, sliding with the sidebar.

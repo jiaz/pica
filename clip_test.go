@@ -596,12 +596,15 @@ func TestClipControlsInTheTopBar(t *testing.T) {
 	if !inTopBar(app) {
 		t.Fatal("a clip's controls should sit in the top bar with the toolbar")
 	}
-	pill := app.Find("id:toolbar-pill").WindowFrame()
+	pill := app.Find("id:toolbar-controls").WindowFrame()
 	nav := app.Find("id:nav-pill").WindowFrame()
 	if w := app.Find("id:toolbar-clip-track").Frame.Size.Width; w < 80 || w > clipScrubberMin {
 		t.Fatalf("scrubber in the top bar is %v wide, want 80 to %v", w, clipScrubberMin)
 	}
 	if pill.Origin.X <= nav.Origin.X+nav.Size.Width {
 		t.Fatalf("the clip's toolbar %v runs into the navigation pill %v", pill, nav)
+	}
+	if toggle := app.Find("id:right-sidebar-toggle").WindowFrame(); pill.Origin.X+pill.Size.Width > toggle.Origin.X {
+		t.Fatalf("the clip's toolbar %v runs into the Inspector toggle %v", pill, toggle)
 	}
 }

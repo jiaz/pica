@@ -207,7 +207,7 @@ settingsChooseFolder: Choose…
 settingsUsePictures: Pictures
 settingsDefaultFolderPickerTitle: Choose a default startup folder
 settingsToolbarSection: Toolbar
-settingsToolbarFooter: "Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits beside the Inspector button."
+settingsToolbarFooter: "Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits just after the navigation pill."
 settingsToolbarTitle: Photo toolbar
 settingsToolbarDetail: Zoom, rotate, filmstrip and more
 settingsToolbarFloating: Floating
