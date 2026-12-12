@@ -31,6 +31,12 @@ build:
 licenses:
   allow: [github.com/jiaz/pica]
 
+# The repository whose releases the install scripts and updates install from. Named here, a build
+# from a copy of the tree without .git (the perf runs on Forge) finds it too, not only through the
+# Git remote origin.
+release:
+  github: jiaz/pica
+
 # Pica updates itself from its GitHub releases: Sparkle on macOS and WinSparkle on Windows read the
 # latest release's appcast daily and install what this key's secret half signed. The release
 # workflow signs with it (NSGO_UPDATES_KEY, docs/releasing.md); a build without it writes no
