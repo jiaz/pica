@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
@@ -23,8 +24,10 @@ import (
 // A capture of the app's own window leaves out the desktop its sidebar
 // material blends with. With PICA_SCREEN_CAPTURE naming a folder, each shot
 // is instead taken off the screen by a process outside the app that may
-// record it: the test writes shot.json there ({"window_id", "name"}) and
-// waits for <name>.png to appear (./scripts/screen-shots.sh).
+// record it: the test writes shot.json there ({"window_id", "name"}, and
+// with the menu open "region", the window's frame on the screen, since the
+// menu shows in a window of its own) and waits for <name>.png to appear
+// (./scripts/screen-shots.sh).
 func TestTopToolbarEvidenceOnMac(t *testing.T) {
 	out := os.Getenv("PICA_EVIDENCE_DIR")
 	if nsgotest.Target() != "macos" || out == "" {
@@ -64,16 +67,21 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 		sidebar, inspect bool
 		grid, zoom       bool
 		topBar           bool // the photo toolbar in the top bar
+		menu             bool // the top bar's menu open
 	}{
-		{"top-both", true, true, false, false, false},
-		{"top-inspector", false, true, false, false, false},
-		{"top-sidebar", true, false, false, false, false},
-		{"top-none", false, false, false, false, false},
-		{"top-grid", true, false, true, false, false},
-		{"top-zoomed", true, false, false, true, false},
-		{"top-toolbar-none", false, false, false, false, true},
-		{"top-toolbar-both", true, true, false, false, true},
-		{"top-toolbar-zoomed", false, true, false, true, true},
+		{"top-both", true, true, false, false, false, false},
+		{"top-inspector", false, true, false, false, false, false},
+		{"top-sidebar", true, false, false, false, false, false},
+		{"top-none", false, false, false, false, false, false},
+		{"top-grid", true, false, true, false, false, false},
+		{"top-zoomed", true, false, false, true, false, false},
+		{"top-toolbar-none", false, false, false, false, true, false},
+		{"top-toolbar-both", true, true, false, false, true, false},
+		{"top-toolbar-zoomed", false, true, false, true, true, false},
+		{"top-toolbar-grid", true, false, true, false, true, false},
+		{"top-toolbar-menu", false, false, false, false, true, true},
+		{"top-menu", true, false, false, false, false, true},
+		{"top-grid-menu", true, false, true, false, false, true},
 	}
 	for _, s := range shots {
 		t.Run(s.name, func(t *testing.T) { // each window closes before the next opens
@@ -96,7 +104,16 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 					app.Key("=") // past the stage's edges
 				}
 			}
-			saveWindowShot(t, app, vRef, filepath.Join(out, s.name+".png"), func() { app.Hover("id:stage") })
+			wake := func() { app.Hover("id:stage") }
+			if s.menu {
+				wake = func() {
+					app.Hover("id:stage")
+					if !onEngine(vRef, func() bool { return vRef.navMenuOpen.GetUntracked() }) {
+						app.Press("id:nav-menu")
+					}
+				}
+			}
+			saveShot(t, app, vRef, filepath.Join(out, s.name+".png"), wake, s.menu)
 		})
 	}
 	t.Run("settings-toolbar", func(t *testing.T) {
@@ -123,6 +140,14 @@ func TestTopToolbarEvidenceOnMac(t *testing.T) {
 // taken again.
 func saveWindowShot(t *testing.T, app *nsgotest.App, v *viewer, path string, wake func()) {
 	t.Helper()
+	saveShot(t, app, v, path, wake, false)
+}
+
+// saveShot is saveWindowShot, and with overlays, taken off the screen, the
+// window's area with what shows over it: a menu, which shows in a window of
+// its own.
+func saveShot(t *testing.T, app *nsgotest.App, v *viewer, path string, wake func(), overlays bool) {
+	t.Helper()
 	screen := os.Getenv("PICA_SCREEN_CAPTURE")
 	name := strings.TrimSuffix(filepath.Base(path), ".png")
 	capture := func() []byte {
@@ -133,7 +158,12 @@ func saveWindowShot(t *testing.T, app *nsgotest.App, v *viewer, path string, wak
 			h, _ := desktop.NativeWindow(v.cx)
 			return h.Handle
 		})
-		req, _ := json.Marshal(map[string]any{"window_id": id, "name": name})
+		ask := map[string]any{"window_id": id, "name": name}
+		if overlays {
+			f := onEngine(v, func() desktop.WindowFrame { return desktop.Frame(v.cx) })
+			ask["region"] = fmt.Sprintf("%g,%g,%g,%g", f.X, f.Y, f.Width, f.Height)
+		}
+		req, _ := json.Marshal(ask)
 		if err := os.WriteFile(filepath.Join(screen, "shot.json"), req, 0o644); err != nil {
 			t.Fatal(err)
 		}
