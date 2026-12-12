@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "about": "Release targets scripts/perf-gate.py checks. 'metric' is an fnmatch pattern over the flat metric names perf-compare.py derives; every name it matches must meet 'max' (or 'min'). A pattern matching nothing fails the gate as not measured unless 'optional'. 'source' is where the target comes from: requirements (docs/requirements.md), performance (docs/performance.md) or proposed (set with this file, to be confirmed). 'regression' is how much worse than the baseline a metric must be to be listed. 'group_suites' names the perf-bench.sh suite measuring each group, so a run of some suites (--partial) leaves out the others' targets.",
+  "regression": {"pct": 15, "abs": 5},
+  "group_suites": {"Launch": "launch", "Thumbnails": "thumbs", "Photo load": "photo", "Input": "input", "Smoothness": "smoothness", "Fast scrolling": "fastscroll", "Browsing": "guardrails", "Inspector": "guardrails", "Resources": "guardrails"},
+  "targets": [
+    {"group": "Launch", "metric": "M1.launch.jpeg_nas_cold.first_photo_p50_ms", "max": 300, "what": "Launch on a JPEG never read, to the photo on screen", "source": "requirements"},
+    {"group": "Launch", "metric": "M1.launch.jpeg_cache_cold.first_photo_p50_ms", "max": 300, "what": "Launch on a JPEG, Pica's caches empty, to the photo on screen", "source": "requirements"},
+    {"group": "Launch", "metric": "M1.launch.jpeg_open_a.first_photo_p50_ms", "max": 350, "what": "Launch through open -a (LaunchServices) to the photo on screen", "source": "performance"},
+    {"group": "Launch", "metric": "M1.launch.raw_arw_*.first_photo_p50_ms", "max": 300, "what": "Launch on a RAW to its preview on screen", "source": "performance"},
+    {"group": "Launch", "metric": "M1.launch.raw_arw_nas_cold.first_raw_p50_ms", "max": 1500, "what": "Launch on a RAW never developed to the developed photo", "source": "requirements"},
+    {"group": "Launch", "metric": "M1.launch.raw_arw_disk_warm.first_raw_p50_ms", "max": 150, "what": "Launch on a RAW developed before to the developed photo", "source": "requirements"},
+    {"group": "Launch", "metric": "M1.launch.nas_folder_*.first_photo_p50_ms", "max": 450, "what": "Launch on a NAS folder of 300+ files to its first photo", "source": "performance"},
+
+    {"group": "Thumbnails", "metric": "M2.thumb.nas-cold.grid_open.*.preview_p95_ms", "max": 350, "what": "Grid opened on files never read: a visible cell to its first picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.nas-cold.*.preview_fill_100_ms", "max": 500, "what": "Files never read: every visible cell showing a picture", "source": "proposed"},
+    {"group": "Thumbnails", "metric": "M2.thumb.nas-cold.*.final_fill_100_ms", "max": 1000, "what": "Files never read: every visible cell sharp", "source": "proposed"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.*.preview_p95_ms", "max": 80, "what": "Grid opened, Pica's caches empty: a visible cell to its first picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.disk-warm.grid_open.*.preview_p95_ms", "max": 80, "what": "Grid opened, thumbnails cached: a visible cell to its first picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.*.preview_fill_100_ms", "max": 120, "what": "Grid opened, Pica's caches empty: every visible cell showing a picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.disk-warm.grid_open.*.preview_fill_100_ms", "max": 120, "what": "Grid opened, thumbnails cached: every visible cell showing a picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.jpeg.final_fill_100_ms", "max": 150, "what": "Grid of camera JPEGs, caches empty: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.arw.final_fill_100_ms", "max": 150, "what": "Grid of ARWs, caches empty: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.jpeg_plain.final_fill_100_ms", "max": 500, "what": "Grid of JPEGs without a preview, caches empty: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.grid_open.mixed_300.final_fill_100_ms", "max": 500, "what": "Grid of 300 mixed files, caches empty: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.disk-warm.grid_open.*.final_fill_100_ms", "max": 100, "what": "Grid opened, thumbnails cached: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.ram-hot.grid_reopen.*.final_fill_100_ms", "max": 50, "what": "Grid opened again in the same session: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.*.grid_scroll.*.preview_p95_ms", "max": 80, "what": "Grid scrolled: a cell landing in view to its first picture", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.cache-cold.strip_*.final_fill_100_ms", "max": 60, "what": "Filmstrip opened or jumped, caches empty: every visible cell sharp", "source": "performance"},
+    {"group": "Thumbnails", "metric": "M2.thumb.disk-warm.strip_*.final_fill_100_ms", "max": 60, "what": "Filmstrip opened or jumped, thumbnails cached: every visible cell sharp", "source": "performance"},
+
+    {"group": "Photo load", "metric": "M3_M4.photo.nas-cold.cold_jump.*.viewable_p50_ms", "max": 350, "what": "Jump to a photo never read: something of it on screen", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.nas-cold.cold_jump.jpeg.full_p50_ms", "max": 350, "what": "Jump to a JPEG never read: the photo sharp", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.nas-cold.cold_jump.*.full_p50_ms", "max": 1500, "what": "Jump to a RAW never read: the developed photo", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.cache-cold.jump.*.viewable_p50_ms", "max": 150, "what": "Jump to a photo not decoded ahead: something of it on screen", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.disk-warm.jump.*.viewable_p50_ms", "max": 150, "what": "Jump to a photo, caches warm: something of it on screen", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.cache-cold.jump.jpeg.full_p50_ms", "max": 150, "what": "Jump to a JPEG not decoded ahead: the photo sharp", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.cache-cold.jump.*.full_p50_ms", "max": 1500, "what": "Jump to a RAW never developed: the developed photo", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.disk-warm.jump.*.full_p50_ms", "max": 150, "what": "Jump to a RAW developed before: the developed photo", "source": "requirements"},
+    {"group": "Photo load", "metric": "M3_M4.photo.*.pair_switch_*.viewable_p50_ms", "max": 150, "what": "R between a RAW and its JPEG: the other one on screen", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.*.raw_profile_switch.*.full_p50_ms", "max": 150, "what": "A RAW's profile changed: the photo developed with it", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.*.raw_lens_toggle.*.full_p50_ms", "max": 150, "what": "Lens correction turned on or off: the photo developed with it", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.*.grid_to_single.*.viewable_p50_ms", "max": 50, "what": "Enter on a grid cell: the photo's stage on screen", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.*.grid_to_single.jpeg.full_p50_ms", "max": 150, "what": "Enter on a grid cell: the JPEG sharp", "source": "proposed"},
+    {"group": "Photo load", "metric": "M3_M4.photo.disk-warm.grid_to_single.arw.full_p50_ms", "max": 150, "what": "Enter on a cell of a RAW developed before: the developed photo", "source": "proposed"},
+
+    {"group": "Input", "metric": "M5.button.*.p50_ms", "max": 16.7, "what": "A click to the next frame showing it (median)", "source": "performance"},
+    {"group": "Input", "metric": "M5.button.*.p95_ms", "max": 33.3, "what": "A click to the next frame showing it (p95)", "source": "performance"},
+    {"group": "Input", "metric": "M6.key.*.p50_ms", "max": 16.7, "what": "A key to the next frame showing it (median)", "source": "performance"},
+    {"group": "Input", "metric": "M6.key.*.p95_ms", "max": 33.3, "what": "A key to the next frame showing it (p95)", "source": "performance"},
+
+    {"group": "Smoothness", "metric": "M7.*.fps", "min": 55, "what": "Window resized: frames per second", "source": "performance"},
+    {"group": "Smoothness", "metric": "M7.*.dropped_pct", "max": 5, "what": "Window resized: frames dropped", "source": "performance"},
+    {"group": "Smoothness", "metric": "M7.*.hitch_ms_per_s", "max": 10, "what": "Window resized: hitch time per second", "source": "performance"},
+    {"group": "Smoothness", "metric": "M8.anim_*.fps", "min": 55, "what": "Animations and scrolling: frames per second", "source": "performance"},
+    {"group": "Smoothness", "metric": "M8.anim_*.dropped_pct", "max": 5, "what": "Animations and scrolling: frames dropped", "source": "performance"},
+    {"group": "Smoothness", "metric": "M8.anim_*.hitch_ms_per_s", "max": 10, "what": "Animations and scrolling: hitch time per second", "source": "performance"},
+
+    {"group": "Fast scrolling", "metric": "M8.fastscroll.*.fps", "min": 55, "what": "Flinging through 200 files: frames per second", "source": "performance"},
+    {"group": "Fast scrolling", "metric": "M8.fastscroll.*.dropped_pct", "max": 5, "what": "Flinging through 200 files: frames dropped", "source": "performance"},
+    {"group": "Fast scrolling", "metric": "M8.fastscroll.*.thumb_1st_preview_p95_ms", "max": 80, "what": "Flinging through 200 files: a cell entering view to its first picture", "source": "performance"},
+    {"group": "Fast scrolling", "metric": "M8.fastscroll.*.landing_fill_all_ms", "max": 120, "what": "After a fling stops: every visible cell showing a picture", "source": "proposed"},
+
+    {"group": "Browsing", "metric": "M9.browse.blank_frame_pct", "max": 0, "what": "Steps that showed an empty stage", "source": "performance"},
+    {"group": "Browsing", "metric": "M9.browse.jpeg_dwell_p50_ms", "max": 16.7, "what": "Next photo after a moment on the current one", "source": "requirements"},
+    {"group": "Browsing", "metric": "M9.browse.jpeg_rapid_p50_ms", "max": 16.7, "what": "Next photo, tapping every 200 ms", "source": "requirements"},
+    {"group": "Browsing", "metric": "M9.browse.jpeg_scrub_recovery_ms", "max": 150, "what": "Holding the arrow key, then letting go: the last photo sharp", "source": "proposed"},
+
+    {"group": "Inspector", "metric": "M11.inspector.*", "max": 100, "what": "Inspector: EXIF and histogram of the current photo", "source": "proposed"},
+
+    {"group": "Resources", "metric": "M12.resource.idle_cpu_pct", "max": 0.5, "what": "CPU while idle, % of a core", "source": "performance"}
+  ]
+}
