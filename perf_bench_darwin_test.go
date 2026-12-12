@@ -1620,14 +1620,21 @@ func TestPerfBenchInputLatencyOnMac(t *testing.T) {
 				probeCommitAt = commitAt
 				ch := probeDone
 				probeMu.Unlock()
-				v.cx.RequestAnimationFrame(func(time.Time) {
-					frameAt := time.Now()
-					probeMu.Lock()
-					probeFrameAt = frameAt
-					probeMu.Unlock()
-					if ch != nil {
-						close(ch)
-					}
+				// The change is committed to AppKit at the end of this pass. A frame
+				// asked for here can come from a frame message already queued in it
+				// (a click's events queue several), before the change is even
+				// committed, so the frame is asked for from the next pass: the first
+				// display frame after the commit, for a click and a key alike.
+				v.cx.Post(func() {
+					v.cx.RequestAnimationFrame(func(time.Time) {
+						frameAt := time.Now()
+						probeMu.Lock()
+						probeFrameAt = frameAt
+						probeMu.Unlock()
+						if ch != nil {
+							close(ch)
+						}
+					})
 				})
 			}
 		})
