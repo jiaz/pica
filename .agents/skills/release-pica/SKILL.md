@@ -43,6 +43,24 @@ Use this skill whenever preparing, cutting, verifying, or rolling back a Pica re
 
 ---
 
+## Phase 1.5: Performance Gate
+
+Run on the exact `origin/main` commit to be tagged, before PR 1 (its numbers feed the docs):
+
+1. `./scripts/release-perf.sh --remote forge.local` (about 40 minutes; Forge's screen must be
+   unlocked and its NAS share mounted; see `docs/performance.md`, "Before a Release"). Without
+   Forge, run it on this Mac with nobody using it.
+2. Show the user the scorecard (`~/.pica-perf/releases/<id>/gate.md`): each target missed (most
+   over first), anything not measured, and what got worse than the last release.
+3. A miss or a regression is fixed (each in its own `perf(...)` PR) and the gate run again, or
+   the user accepts it for this release; record accepted misses in the release PR's description.
+   Targets marked `proposed` in `scripts/perf-targets.json` are changed only with the user.
+4. Once the user is satisfied: `./scripts/release-perf.sh accept v<ver>`, which the next
+   release is compared with. Refresh the measured numbers in `docs/performance.md` and
+   `docs/requirements.md` from this run in PR 1.
+
+---
+
 ## Phase 2: Visual Assets & Privacy Gate
 
 Only refresh visuals when user-visible UI, performance storytelling, or key features changed since the last release.

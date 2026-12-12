@@ -268,6 +268,11 @@ they keep compiling.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
   decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
   there.
+- `perf_bench_darwin_test.go` holds the NAS benchmark suites `./scripts/perf-bench.sh` runs on
+  the local corpus (`~/.pica-perf`); `./scripts/release-perf.sh`
+  runs them all and scores them against `scripts/perf-targets.json` and the last accepted release
+  ([docs/performance.md](docs/performance.md)). A new suite's metrics get names in
+  `scripts/perf-compare.py`'s `flatten_metrics` and targets in `perf-targets.json`.
 - `showcase_darwin_test.go` plays the showcase tour `./scripts/showcase.sh` records
   ([docs/showcase.md](docs/showcase.md)); it skips unless `PICA_SHOWCASE` names a manifest.
 
@@ -288,6 +293,7 @@ go tool nsgo test                                    # headless tests, every pac
 ./scripts/pr-evidence.sh upload --pair "Before vs After=/tmp/ev/before.png:/tmp/ev/after.png" --video "Interaction=/tmp/ev/demo.mp4"
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
+./scripts/release-perf.sh --remote forge.local       # before a release: every NAS benchmark on Forge, scored (docs/performance.md)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
 ./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse (only tests see it; `attach -f` shows it in Finder and a running Pica)
 ./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)

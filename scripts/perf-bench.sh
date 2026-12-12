@@ -14,6 +14,7 @@ SKIP_BUILD=0
 LAUNCH_ITERS=3
 EPOCH_OVERRIDE=""
 FAIL_ON_REGRESSION=0
+RUN_ID=""
 
 usage() {
   cat <<'EOF'
@@ -30,6 +31,7 @@ Options:
   --launch-iters <N>      Iterations per launch scenario (default: 3)
   --epoch <N>             Pin cold NAS epoch index instead of auto-rotating
   --skip-build            Reuse existing dist/Pica.app for M1 launch benchmark
+  --run-id <id>           Name the run directory ~/.pica-perf/runs/<id> (default: a UTC timestamp)
   --nas-root <path>       NAS photo root (or set $PICA_NAS_ROOT; reuses corpus.json nas_root when present)
   --perf-home <path>      Local perf workspace (default: ~/.pica-perf)
   -h, --help              Show this help
@@ -45,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --launch-iters) LAUNCH_ITERS="$2"; shift 2 ;;
     --epoch) EPOCH_OVERRIDE="$2"; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
+    --run-id) RUN_ID="$2"; shift 2 ;;
     --nas-root) NAS_ROOT="$2"; shift 2 ;;
     --perf-home) PERF_HOME="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -96,8 +99,12 @@ print(ep)
 PYEOF
 )"
 
-TS="$(date -u +%Y%m%d-%H%M%S)"
+TS="${RUN_ID:-$(date -u +%Y%m%d-%H%M%S)}"
 RUN_DIR="$PERF_HOME/runs/$TS"
+if [[ -e "$RUN_DIR" ]]; then
+  echo "error: $RUN_DIR already exists" >&2
+  exit 1
+fi
 mkdir -p "$RUN_DIR" "$PERF_HOME/baselines"
 
 # Isolated per-run persistent cache dirs for warm-tier tests (never touches ~/Library/Caches/com.flintwright.pica).
@@ -107,7 +114,7 @@ mkdir -p "$WARM_THUMB_DIR" "$WARM_RENDER_DIR"
 
 # Record host & git metadata
 python3 - "$ROOT" "$RUN_DIR/meta.json" "$TS" "$EPOCH" <<'PYEOF'
-import json, subprocess, sys
+import json, os, subprocess, sys
 root, out_path, ts, ep = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 def cmd(*args):
     try:
@@ -115,12 +122,14 @@ def cmd(*args):
     except Exception:
         return ""
 ram_bytes = int(cmd("sysctl", "-n", "hw.memsize") or "0")
+# A copy of the tree without .git (a run on another Mac) names its commit in the environment.
+env = os.environ
 meta = {
     "timestamp": ts,
     "cold_epoch": ep,
-    "git_branch": cmd("git", "rev-parse", "--abbrev-ref", "HEAD"),
-    "git_sha": cmd("git", "rev-parse", "--short=12", "HEAD"),
-    "git_dirty": bool(cmd("git", "status", "--porcelain")),
+    "git_branch": env.get("PICA_PERF_GIT_BRANCH") or cmd("git", "rev-parse", "--abbrev-ref", "HEAD"),
+    "git_sha": env.get("PICA_PERF_GIT_SHA") or cmd("git", "rev-parse", "--short=12", "HEAD"),
+    "git_dirty": env["PICA_PERF_GIT_DIRTY"] == "1" if "PICA_PERF_GIT_DIRTY" in env else bool(cmd("git", "status", "--porcelain")),
     "cpu": cmd("sysctl", "-n", "machdep.cpu.brand_string"),
     "ram_gb": round(ram_bytes / (1024**3), 1) if ram_bytes else 0,
     "macos": cmd("sw_vers", "-productVersion"),
