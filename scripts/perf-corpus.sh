@@ -603,6 +603,15 @@ manifest = {
     "nas_folders": nas_folders,
     "cold_epochs": cold_epochs,
 }
+# The stress section is perf-stress-corpus.py's: keep it across a rebuild.
+if os.path.exists(manifest_path):
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            old_stress = json.load(f).get("stress")
+        if old_stress:
+            manifest["stress"] = old_stress
+    except (OSError, ValueError):
+        pass
 
 with open(manifest_path, "w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2)

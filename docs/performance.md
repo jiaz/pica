@@ -194,14 +194,15 @@ Same per-frame `CADisplayLink` + NSGo `-fps` telemetry across all animated/conti
 These prevent optimization loops from trading latency for regressions elsewhere:
 
 ### M9. Rapid Browsing & Scrubbing (`browse.*`)
-- `browse.dwell_step_ms` (p50/p95): Stepping every 1500 ms (validates directional prefetch) — JPEG & RAW (`disk-warm` & `nas-cold`).
+On the canonical JPEG folder, which earlier suites leave in the system cache; the same on
+large folders never read is the stress suite's (below).
+- `browse.dwell_step_ms` (p50/p95): Stepping every 1500 ms (validates directional prefetch).
 - `browse.rapid_tap_ms` (p50/p95): Stepping every 200 ms.
 - `browse.scrub_recovery_ms`: Holding `→` at 80 ms/step across 10 photos, then landing on the final photo → time to viewable & full render.
 - `browse.blank_frame_pct`: Percentage of navigation steps that reveal an empty/blank stage (**target: 0%**).
 
 ### M10. NAS Folder Open & Sidebar Listing (`folder.*`)
 - `folder.read_nas_ms`: Direct `folder.Read` + natural sort + RAW+JPEG pairing on real NAS directories (medium ~180 files, paired ~346 files, large ~730–840 files).
-- `folder.switch_under_thumb_load_ms`: Switching NAS folders while grid thumbnails are actively loading (validates SMB pause via `setOpening`).
 - `folder.sidebar_neighbors_ms`: Opening Folders sidebar (`B`) on a NAS folder with 40+ sibling folders.
 
 ### M11. Inspector Metadata & Histogram (`inspector.*`)
@@ -214,6 +215,29 @@ These prevent optimization loops from trading latency for regressions elsewhere:
 - `resource.mem_browse_raw_peak_mb` / `settled_mb`: Footprint developing & browsing NAS RAWs.
 - `resource.mem_grid_peak_mb` / `settled_mb`: Footprint scrolling a 300+ photo NAS Grid.
 - `resource.idle_cpu_pct`: CPU % of one core while idle for 3 s (**target: < 0.5%**).
+
+### Stress: large folders never read, a hurried user (`S.*`, `--suite stress`)
+`TestPerfBenchStressOnMac` (`perf_stress_darwin_test.go`) does what someone in a hurry does on
+large NAS folders nothing has read yet: Pica's caches start empty, the files are not held in the
+system cache, and each run starts at another place in the folders (by its cold epoch), within
+their first 70% (the fling lands at a folder's end). Its folders are the manifest's `stress`
+section, which `scripts/perf-stress-corpus.py` writes: a 5,000-file folder of copies of camera
+photos (every sixth a RAW: ARW, CR3 or RAF; the rest JPEGs) beside the library on the same share,
+a real 700-file RAW folder (`raw`), and the folder whose dated subfolders the hops cross. Without
+it, the suite takes the largest real folders in `nas_folders`.
+
+| Scenario | What it does | Metrics |
+| --- | --- | --- |
+| `S.large_open.<large\|raw>` | Opens the folder in the grid | `listed_ms`, every visible cell showing (`preview_fill_100_ms`) and sharp (`final_fill_100_ms`) |
+| `S.fling.large` | Flings the grid from the top to the folder's end in 1.5 s, easing out | frame pacing, landing cells showing and sharp after it stops |
+| `S.hold_scrub.<large\|raw>` | Holds `→` (a step every 33 ms, macOS's fastest key repeat) for 60 photos, filmstrip shown | share of steps whose photo showed before the next one (`in_time_pct`), what the stage showed each frame (`stage_own/thumbnail/stale/blank_pct`), the last photo viewable and full after letting go, photos loaded after the user had passed them (`full_loads_behind`) |
+| `S.tap.<large\|raw>` | Taps `→` every 150 ms for 20 photos | the same |
+| `S.folder_hop.<grid\|single>` | Opens six sibling folders 150 ms apart, as clicks in the sidebar do | the last one listed, its visible cells (grid) or first photo (single); thumbnails and photos of folders already left landing after the last click (`stale_*_loads`) |
+| `S.view_toggle` | Switches grid, filmstrip and Inspector 16 times, 150 ms apart, while the folder loads | frame pacing, the longest frame, the photo after |
+| `S.priority.<case>.<large\|raw>` | `grid_enter_busy`: Enter on a cell 100 ms after scrolling the grid somewhere new; `strip_end_busy`: to the folder's end with the filmstrip just shown | the photo viewable and full while thumbnails compete with it |
+
+The `large` folder's landings are JPEGs (a RAW is skipped), so its targets hold whichever photo
+an epoch lands on.
 
 ---
 
@@ -235,7 +259,7 @@ or more. Exit status 0 means every target is met.
 
 # a part of it while optimizing, against the last release (the other suites' targets are
 # counted, not failed; a baseline can't be accepted from it)
-./scripts/release-perf.sh --remote forge.local --suite thumbs,photo --repeat 1
+./scripts/release-perf.sh --remote forge.local --suite stress,photo --repeat 1
 
 # once the scorecard is good: make it the next release's comparison
 ./scripts/release-perf.sh accept v0.2.0
@@ -277,6 +301,9 @@ so `nas-cold | grid_open | jpeg` times the same thumbnail path in every epoch. I
 
 # 4. Compare any two saved runs directly
 python3 ./scripts/perf-compare.py ~/.pica-perf/baselines/baseline.json ~/.pica-perf/runs/<latest>/report.json
+
+# 5. Build the stress suite's 5,000-file folder beside the library (about 68 GB; resumable)
+./scripts/perf-stress-corpus.py
 ```
 
 The canonical JPEGs come in two sets of 80, split by what grid thumbnails read

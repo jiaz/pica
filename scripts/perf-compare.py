@@ -222,6 +222,57 @@ def flatten_metrics(report):
     put("M12.resource.mem_grid_peak_mb", res.get("mem_grid_peak_mb"), unit="MB")
     put("M12.resource.mem_grid_settled_mb", res.get("mem_grid_settled_mb"), unit="MB")
 
+    # Stress: large cold folders and a hurried user
+    stress = (report.get("suites", {}).get("stress") or {}).get("results") or {}
+
+    def put_frame(prefix, fr):
+        fr = fr or {}
+        put(f"{prefix}.fps", fr.get("effective_fps"), unit="fps", direction="higher")
+        put(f"{prefix}.dropped_pct", fr.get("dropped_frame_pct"), unit="%")
+        put(f"{prefix}.interval_max_ms", fr.get("frame_interval_max_ms"))
+        put(f"{prefix}.hitch_ms_per_s", fr.get("hitch_ms_per_sec"), unit="ms/s")
+
+    for r in stress.get("large_open") or []:
+        prefix = f"S.large_open.{r['folder']}"
+        put(f"{prefix}.listed_ms", r.get("listed_ms"))
+        put(f"{prefix}.preview_fill_100_ms", r.get("preview_fill_100_ms"))
+        put(f"{prefix}.final_fill_100_ms", r.get("final_fill_100_ms"))
+    fl = stress.get("fling")
+    if fl:
+        prefix = f"S.fling.{fl['folder']}"
+        put_frame(prefix, fl.get("frame"))
+        put(f"{prefix}.landing_preview_fill_100_ms", fl.get("landing_preview_fill_100_ms"))
+        put(f"{prefix}.landing_final_fill_100_ms", fl.get("landing_final_fill_100_ms"))
+    for kind in ("hold_scrub", "tap"):
+        for r in stress.get(kind) or []:
+            prefix = f"S.{kind}.{r['folder']}"
+            put(f"{prefix}.in_time_pct", r.get("in_time_pct"), unit="%", direction="higher")
+            put(f"{prefix}.stage_blank_pct", r.get("stage_blank_pct"), unit="%")
+            put(f"{prefix}.stage_stale_pct", r.get("stage_stale_pct"), unit="%")
+            st = r.get("step_to_picture_ms") or {}
+            if st.get("count", 0) > 0:
+                put(f"{prefix}.step_to_picture_p95_ms", st.get("p95"))
+            put(f"{prefix}.landing_viewable_ms", r.get("landing_viewable_ms"))
+            put(f"{prefix}.landing_full_ms", r.get("landing_full_ms"))
+            put(f"{prefix}.full_loads_behind", r.get("full_loads_behind"), unit="loads")
+            put_frame(prefix, r.get("frame"))
+    for r in stress.get("folder_hop") or []:
+        prefix = f"S.folder_hop.{r['mode']}"
+        for k in ("listed_ms", "viewable_ms", "full_ms", "preview_fill_100_ms", "final_fill_100_ms"):
+            if k in r:
+                put(f"{prefix}.{k}", r.get(k))
+        put(f"{prefix}.stale_thumb_loads", r.get("stale_thumb_loads"), unit="loads")
+        put(f"{prefix}.stale_photo_loads", r.get("stale_photo_loads"), unit="loads")
+    vt = stress.get("view_toggle")
+    if vt:
+        put_frame("S.view_toggle", vt.get("frame"))
+        put("S.view_toggle.viewable_ms", vt.get("viewable_ms"))
+        put("S.view_toggle.full_ms", vt.get("full_ms"))
+    for r in stress.get("priority") or []:
+        prefix = f"S.priority.{r['case']}.{r['folder']}"
+        put(f"{prefix}.viewable_ms", r.get("viewable_ms"))
+        put(f"{prefix}.full_ms", r.get("full_ms"))
+
     return flat
 
 
@@ -394,6 +445,36 @@ def render_summary_md(report):
             lines.append(f"- **M12 Resources**: idle CPU=`{rs.get('idle_cpu_pct')}%`, idle mem=`{rs.get('mem_idle_mb')} MB`, JPEG browse peak/end=`{rs.get('mem_browse_jpeg_peak')}/{rs.get('mem_browse_jpeg_end')} MB` (Δ `{rs.get('mem_browse_jpeg_diff')} MB`), RAW peak/settled=`{rs.get('mem_raw_peak_mb')}/{rs.get('mem_raw_settled_mb')} MB`, Grid 300 peak/settled=`{rs.get('mem_grid_peak_mb')}/{rs.get('mem_grid_settled_mb')} MB`")
         lines.append("")
 
+    # Stress
+    st = (suites.get("stress") or {}).get("results")
+    if st:
+        lines += ["## Stress: large folders never read, a hurried user", ""]
+        for r in st.get("large_open") or []:
+            lines.append(f"- **Open `{r['folder']}` ({r['files']} files) in the grid**: listed `{r['listed_ms']:.0f} ms`, every visible cell showing `{r['preview_fill_100_ms']:.0f} ms`, sharp `{r['final_fill_100_ms']:.0f} ms` ({r['finals']}/{r['cells']})")
+        fl = st.get("fling")
+        if fl:
+            fr = fl.get("frame") or {}
+            lines.append(f"- **Fling `{fl['folder']}` to its end**: `{fr.get('effective_fps', 0):.1f} fps`, `{fr.get('dropped_frame_pct', 0):.1f}%` dropped; landing cells showing `{fl['landing_preview_fill_100_ms']:.0f} ms`, sharp `{fl['landing_final_fill_100_ms']:.0f} ms`")
+        for kind, title in (("hold_scrub", "Holding →"), ("tap", "Tapping →")):
+            for r in st.get(kind) or []:
+                lines.append(
+                    f"- **{title} through `{r['folder']}` every {r['interval_ms']:.0f} ms ({r['steps']} steps)**: "
+                    f"{r['in_time_pct']:.0f}% showed before the next step; stage own `{r['stage_own_pct']:.0f}%` thumbnail `{r['stage_thumbnail_pct']:.0f}%` "
+                    f"old photo `{r['stage_stale_pct']:.0f}%` blank `{r['stage_blank_pct']:.0f}%`; landing viewable `{r['landing_viewable_ms']:.0f} ms`, full `{r['landing_full_ms']:.0f} ms`; "
+                    f"{r['full_loads_behind']} photos loaded after being passed"
+                )
+        for r in st.get("folder_hop") or []:
+            what = (f"visible cells showing `{r.get('preview_fill_100_ms', 0):.0f} ms`, sharp `{r.get('final_fill_100_ms', 0):.0f} ms`"
+                    if r["mode"] == "grid" else f"first photo viewable `{r.get('viewable_ms', 0):.0f} ms`, full `{r.get('full_ms', 0):.0f} ms`")
+            lines.append(f"- **{r['hops']} folders, one every {r['interval_ms']:.0f} ms ({r['mode']})**: last listed `{r['listed_ms']:.0f} ms`, {what}; {r['stale_thumb_loads']} thumbnails and {r['stale_photo_loads']} photos of folders already left landed after")
+        vt = st.get("view_toggle")
+        if vt:
+            fr = vt.get("frame") or {}
+            lines.append(f"- **{vt['toggles']} view switches, one every {vt['interval_ms']:.0f} ms**: `{fr.get('effective_fps', 0):.1f} fps`, longest frame `{fr.get('frame_interval_max_ms', 0):.0f} ms`; the photo after: viewable `{vt['viewable_ms']:.0f} ms`, full `{vt['full_ms']:.0f} ms`")
+        for r in st.get("priority") or []:
+            lines.append(f"- **{r['case']} `{r['folder']}`**: viewable `{r['viewable_ms']:.0f} ms`, full `{r['full_ms']:.0f} ms`")
+        lines.append("")
+
     return "\n".join(lines) + "\n"
 
 
@@ -413,6 +494,7 @@ def aggregate_run(run_dir):
         "fastscroll_cache-cold",
         "fastscroll_disk-warm",
         "guardrails",
+        "stress",
     ):
         data = load_json_if_exists(os.path.join(run_dir, f"{name}.json"))
         if data is not None:

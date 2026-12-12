@@ -268,8 +268,8 @@ they keep compiling.
 - `target_test.go` and `perf_test.go` run only with `-target macos`, on the system's wallpapers:
   decoding HEIC and the performance targets of `docs/requirements.md`, whose results are written
   there.
-- `perf_bench_darwin_test.go` holds the NAS benchmark suites `./scripts/perf-bench.sh` runs on
-  the local corpus (`~/.pica-perf`); `./scripts/release-perf.sh`
+- `perf_bench_darwin_test.go` and `perf_stress_darwin_test.go` are the NAS benchmark suites
+  `./scripts/perf-bench.sh` runs on the local corpus (`~/.pica-perf`); `./scripts/release-perf.sh`
   runs them all and scores them against `scripts/perf-targets.json` and the last accepted release
   ([docs/performance.md](docs/performance.md)). A new suite's metrics get names in
   `scripts/perf-compare.py`'s `flatten_metrics` and targets in `perf-targets.json`.

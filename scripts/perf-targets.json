@@ -2,7 +2,7 @@
   "version": 1,
   "about": "Release targets scripts/perf-gate.py checks. 'metric' is an fnmatch pattern over the flat metric names perf-compare.py derives; every name it matches must meet 'max' (or 'min'). A pattern matching nothing fails the gate as not measured unless 'optional'. 'source' is where the target comes from: requirements (docs/requirements.md), performance (docs/performance.md) or proposed (set with this file, to be confirmed). 'regression' is how much worse than the baseline a metric must be to be listed. 'group_suites' names the perf-bench.sh suite measuring each group, so a run of some suites (--partial) leaves out the others' targets.",
   "regression": {"pct": 15, "abs": 5},
-  "group_suites": {"Launch": "launch", "Thumbnails": "thumbs", "Photo load": "photo", "Input": "input", "Smoothness": "smoothness", "Fast scrolling": "fastscroll", "Browsing": "guardrails", "Inspector": "guardrails", "Resources": "guardrails"},
+  "group_suites": {"Launch": "launch", "Thumbnails": "thumbs", "Photo load": "photo", "Input": "input", "Smoothness": "smoothness", "Fast scrolling": "fastscroll", "Browsing": "guardrails", "Inspector": "guardrails", "Resources": "guardrails", "Large folders, hurried user": "stress"},
   "targets": [
     {"group": "Launch", "metric": "M1.launch.jpeg_nas_cold.first_photo_p50_ms", "max": 300, "what": "Launch on a JPEG never read, to the photo on screen", "source": "requirements"},
     {"group": "Launch", "metric": "M1.launch.jpeg_cache_cold.first_photo_p50_ms", "max": 300, "what": "Launch on a JPEG, Pica's caches empty, to the photo on screen", "source": "requirements"},
@@ -68,6 +68,33 @@
 
     {"group": "Inspector", "metric": "M11.inspector.*", "max": 100, "what": "Inspector: EXIF and histogram of the current photo", "source": "proposed"},
 
-    {"group": "Resources", "metric": "M12.resource.idle_cpu_pct", "max": 0.5, "what": "CPU while idle, % of a core", "source": "performance"}
+    {"group": "Resources", "metric": "M12.resource.idle_cpu_pct", "max": 0.5, "what": "CPU while idle, % of a core", "source": "performance"},
+
+    {"group": "Large folders, hurried user", "metric": "S.large_open.*.listed_ms", "max": 500, "what": "Large NAS folder never read (5,000 files, and a real 700-file RAW one): listed", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.large_open.*.preview_fill_100_ms", "max": 1000, "what": "Large folder never read, opened in the grid: every visible cell showing a picture", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.large_open.*.final_fill_100_ms", "max": 1500, "what": "Large folder never read, opened in the grid: every visible cell sharp", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.fling.*.fps", "min": 55, "what": "Flinging a large grid never read to its end: frames per second", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.fling.*.dropped_pct", "max": 5, "what": "Flinging a large grid never read to its end: frames dropped", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.fling.*.landing_preview_fill_100_ms", "max": 500, "what": "After the fling: every visible cell showing a picture", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.fling.*.landing_final_fill_100_ms", "max": 1000, "what": "After the fling: every visible cell sharp", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.hold_scrub.*.stage_blank_pct", "max": 0, "what": "Holding → through photos never read: frames with an empty stage", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.hold_scrub.*.fps", "min": 55, "what": "Holding → through photos never read: frames per second", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.hold_scrub.*.landing_viewable_ms", "max": 350, "what": "Letting go of → : the last photo on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.hold_scrub.large.landing_full_ms", "max": 350, "what": "Letting go of → on a JPEG never read: the photo sharp", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.hold_scrub.*.landing_full_ms", "max": 1500, "what": "Letting go of → on a RAW never read: the developed photo", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.tap.*.in_time_pct", "min": 80, "what": "Tapping → every 150 ms through photos never read: steps showing their photo before the next tap", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.tap.*.stage_blank_pct", "max": 0, "what": "Tapping → through photos never read: frames with an empty stage", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.tap.*.landing_viewable_ms", "max": 350, "what": "The last tap: its photo on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.tap.large.landing_full_ms", "max": 350, "what": "The last tap on a JPEG never read: the photo sharp", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.tap.*.landing_full_ms", "max": 1500, "what": "The last tap on a RAW never read: the developed photo", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.folder_hop.*.listed_ms", "max": 500, "what": "Six folders opened 150 ms apart: the last one listed", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.folder_hop.grid.preview_fill_100_ms", "max": 1000, "what": "Six folders opened 150 ms apart in the grid: the last one's visible cells showing", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.folder_hop.single.viewable_ms", "max": 500, "what": "Six folders opened 150 ms apart: the last one's first photo on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.view_toggle.fps", "min": 55, "what": "Switching grid, filmstrip and Inspector every 150 ms while a folder loads: frames per second", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.view_toggle.interval_max_ms", "max": 50, "what": "Switching views every 150 ms: the longest frame", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.view_toggle.viewable_ms", "max": 350, "what": "After the switches: the photo on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.priority.*.viewable_ms", "max": 350, "what": "Opening a photo while thumbnails are still loading: something of it on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.priority.*.large.full_ms", "max": 350, "what": "Opening a JPEG while thumbnails are still loading: the photo sharp", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.priority.*.raw.full_ms", "max": 1500, "what": "Opening a RAW while thumbnails are still loading: the developed photo", "source": "proposed"}
   ]
 }

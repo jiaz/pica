@@ -34,6 +34,16 @@ type perfManifest struct {
 	Canonical   perfCanonical            `json:"canonical"`
 	NASFolders  map[string]perfNASFolder `json:"nas_folders"`
 	ColdEpochs  []perfColdEpoch          `json:"cold_epochs"`
+	Stress      perfStress               `json:"stress"`
+}
+
+// perfStress names TestPerfBenchStressOnMac's folders (scripts/perf-stress-corpus.py
+// writes it). Each is optional (see stressFolders).
+type perfStress struct {
+	LargeDir   string `json:"large_dir"`
+	LargeCount int    `json:"large_count"`
+	RawDir     string `json:"raw_dir"`
+	HopParent  string `json:"hop_parent"`
 }
 
 type perfCanonical struct {
