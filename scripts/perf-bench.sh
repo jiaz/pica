@@ -24,7 +24,7 @@ Runs Pica's macOS performance benchmark suite against the local NAS corpus and
 writes machine-readable report.json + summary.md under ~/.pica-perf/runs/<ts>/.
 
 Options:
-  --suite <list>          Comma-separated suites: launch,thumbs,photo,input,smoothness,fastscroll,guardrails,all (default: all)
+  --suite <list>          Comma-separated suites: launch,thumbs,photo,input,smoothness,fastscroll,guardrails,stress,all (default: all)
   --save-baseline <name>  Save report.json & summary.md under ~/.pica-perf/baselines/<name>.{json,md}
   --compare <file.json>   Compare this run against a saved baseline report.json
   --fail-on-regression    Exit non-zero if --compare detects regressions (for automation loops)
@@ -420,6 +420,14 @@ fi
 # ---------------------------------------------------------------------------
 if suite_enabled "guardrails"; then
   run_nsgo_suite "guardrails" "TestPerfBenchGuardrailsOnMac" "nofps"
+fi
+
+# ---------------------------------------------------------------------------
+# Stress: large NAS folders never read, holding and tapping arrow keys, folder hops,
+# view switches, opening a photo while thumbnails load, a fling to a folder's end
+# ---------------------------------------------------------------------------
+if suite_enabled "stress"; then
+  run_nsgo_suite "stress" "TestPerfBenchStressOnMac" "fps"
 fi
 
 # ---------------------------------------------------------------------------
