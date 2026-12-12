@@ -153,6 +153,55 @@ func TestGridStaysBuiltWhileHiddenUntilAnotherFolderOpens(t *testing.T) {
 	}
 }
 
+func TestHiddenGridKeepsItsSizeAndShowsAtTheWindowsNewOne(t *testing.T) {
+	var mountedCols []int
+	onGridListMount = func(cols int) { mountedCols = append(mountedCols, cols) }
+	t.Cleanup(func() { onGridListMount = nil })
+	gridWidth := func(app *nsgotest.App) core.Points {
+		t.Helper()
+		grids := app.QueryMounted("id:grid")
+		if len(grids) != 1 {
+			t.Fatalf("%d grids built, want 1", len(grids))
+		}
+		return grids[0].Frame.Size.Width
+	}
+
+	// 760×500 fits 4 columns, 1360×500 fits 7.
+	app := folderOf(t, 24, 760, 500)
+	app.Key("g")
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+	app.Key("g")
+	app.WaitForGone("id:grid", time.Second)
+
+	// Resized while hidden, the grid keeps its size and its columns, so none
+	// of it is laid out again.
+	for _, w := range []core.Points{940, 1120, 1360} {
+		app.Resize(w, 500)
+		app.Advance(30 * time.Millisecond)
+	}
+	app.Advance(time.Second)
+	if w := gridWidth(app); w != 760 {
+		t.Fatalf("the hidden grid is %vpt wide after the window grew, want the 760 it showed at", w)
+	}
+	if len(mountedCols) != 1 {
+		t.Fatalf("grid lists built = %v, want only the first [4]", mountedCols)
+	}
+
+	// Shown, it takes the window's width and its column count at once.
+	app.Key("g")
+	app.WaitFor("id:grid >> label:a.png", time.Second)
+	if w := gridWidth(app); w != 1360 {
+		t.Fatalf("the grid shown again is %vpt wide, want 1360", w)
+	}
+	if len(mountedCols) != 2 || mountedCols[1] != 7 {
+		t.Fatalf("grid lists built = %v, want [4 7]", mountedCols)
+	}
+	a := app.Find("id:grid >> label:a.png").Frame.Size
+	if absPoints(a.Width-a.Height) > 1 {
+		t.Fatalf("cell not square after showing at the new width: %+v", a)
+	}
+}
+
 func TestGridSwitchesFoldersCleanlyWithoutHiddenFilmstrip(t *testing.T) {
 	app := nsgotest.Start(t, Root, nsgotest.Size(960, 600), nsgotest.Idiom(core.IdiomDesktop))
 	_, hokkaido, kyoto, _, _ := albumTree(t, app)

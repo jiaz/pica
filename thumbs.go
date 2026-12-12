@@ -839,11 +839,13 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		animating = animated
 		list.ScrollTo(core.Point{Y: target}, animated)
 	})
-	// Hidden, the grid takes no layout, its keys rest (DisplayNone) and its
-	// list keeps no scroll offset. Shown again, it takes its next layout as
-	// its first, so a width changed meanwhile sets the column count at once,
-	// and scrolls back to where it was, revealing the photo if another one
-	// was chosen meanwhile, as a grid built anew would.
+	// Hidden (VisibilityHidden), the grid keeps its cells, its list's scroll
+	// offset and the size it last showed at, so resizing the window or
+	// toggling a panel meanwhile lays none of it out, and showing it again
+	// draws what is there. Shown at another size, it takes that size and its
+	// column count at once, as a grid built anew would; shown, it scrolls
+	// back to where it was, revealing the photo if another one was chosen
+	// meanwhile.
 	shown := core.Untracked(cx, v.gridShown.Get)
 	hiddenIndex := 0
 	cx.Effect(func() {
@@ -854,10 +856,16 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 		shown = now
 		if !now {
 			hiddenIndex = v.index.GetUntracked()
-			hasLaidOut = false
 			animating = false
-			cancelResizeSettle()
 			return
+		}
+		if w, h := v.gridAreaW, v.gridAreaH; w > 0 && h > 0 && (w != v.gridWidth || h != v.gridHeight) {
+			v.gridWidth, v.gridHeight = w, h
+			cancelResizeSettle()
+			if c := columns(w); c != activeCols.GetUntracked() {
+				activeCols.Set(c) // the list built for it scrolls where this one was
+				return
+			}
 		}
 		if listCols <= 0 {
 			return
@@ -881,19 +889,26 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			}
 		}
 	}
-	for key, fn := range map[string]func(){
-		"up":    moveRow(-1),
-		"down":  moveRow(1),
-		"enter": v.toggleGrid,
-		"escape": func() {
-			if v.closeMenus() {
-				return
-			}
-			v.toggleGrid()
-		},
-	} {
-		cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
-	}
+	// The grid's keys are bound while it shows and again each time it
+	// shows, after the stage's, so they win over the stage's as they did
+	// when each showing built the grid anew; hidden, it leaves them to the
+	// stage.
+	gridKeys := core.Show{When: v.gridShown.Get, Then: func(cx *core.Scope) core.Node {
+		for key, fn := range map[string]func(){
+			"up":    moveRow(-1),
+			"down":  moveRow(1),
+			"enter": v.toggleGrid,
+			"escape": func() {
+				if v.closeMenus() {
+					return
+				}
+				v.toggleGrid()
+			},
+		} {
+			cx.OnKeyWith(key, core.KeyOptions{Repeat: true}, fn)
+		}
+		return nil
+	}}
 	return core.View{
 		TestID: "grid",
 		Label:  locales.GridLabel(cx),
@@ -938,14 +953,19 @@ func (v *viewer) grid(cx *core.Scope) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			st := core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0),
-				Background: ui.ColorsOf(cx).Background()}
+			st := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Background: ui.ColorsOf(cx).Background()}
 			if !v.gridShown.Get() {
-				st.Display = core.DisplayNone
+				st.Visibility = core.VisibilityHidden
+				if v.gridWidth > 0 && v.gridHeight > 0 {
+					st.Width, st.Height = core.Pt(core.Points(v.gridWidth)), core.Pt(core.Points(v.gridHeight))
+					return st
+				}
 			}
+			st.Right, st.Bottom = core.Pt(0), core.Pt(0)
 			return st
 		},
 		Children: []core.Node{
+			gridKeys,
 			// Rebuild the list when the settled column count or active folder
 			// changes so switching folders starts cleanly at scroll offset 0
 			// and runs cleanup on every cell of the previous folder. Wait until

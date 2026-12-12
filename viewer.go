@@ -192,6 +192,7 @@ type viewer struct {
 	gridKept              *core.Signal[string] // the folder whose grid stays built while hidden (gridMounted)
 	gridWidth             float64
 	gridHeight            float64
+	gridAreaW, gridAreaH  float64 // the room the grid takes when it shows: its last layout's, or the window's since it hid
 	gridScroll            gridScrollState
 	details               map[string]details
 	detailsRead           *core.Signal[uint64]
@@ -1140,7 +1141,9 @@ func (v *viewer) view() core.Node {
 					TestID: "main-area",
 					Style:  core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row},
 					Children: []core.Node{
-						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, OnLayout: func(b core.Bounds) {
+							v.gridAreaW, v.gridAreaH = float64(b.Size.Width), float64(b.Size.Height)
+						}, Children: []core.Node{
 							// The stage sits below the top bar, and what a
 							// zoomed photo has past its top edge shows under
 							// the bar, clipped at the window's top.
