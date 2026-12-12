@@ -31,6 +31,7 @@ Measured on Apple silicon Macs with 24 MP JPEGs and 33 MP Sony α7 V RAWs (`ARW`
 | **Cold jump to small-preview RAW** (Fujifilm RAF) | **30–45 ms** (~10× faster than ImageIO decode, filling window cleanly) |
 | **Revisit developed RAW** (4096 px disk master hit) | **~41–44 ms** median (~10× faster than re-developing) |
 | **200-photo rapid Grid scroll** (mixed JPEG/ARW/CR3/RAF) | **60.0 fps**, **19.5 ms** p50 cold-cache / **21.8 ms** warm 512 px thumbs |
+| **Zooming and panning a 33 MP JPEG** (Fit to 3.5×) | **0–1%** frames dropped, under **0.5 GB** memory |
 | **Live 300-photo Grid window resize** | **60.0 / 60 Hz** (`19.8 ms/s` hitch, stable columns) |
 | **Idle CPU** (no active animation) | **0.02–0.04%** of one core (zero timers) |
 | **Installer size** (macOS Apple silicon `.dmg`) | **~14 MB** (includes bundled GPU RAW engine) |

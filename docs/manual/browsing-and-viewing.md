@@ -71,7 +71,7 @@ Insert an SD or CFexpress card (or connect a camera that mounts as a disk) and a
 
 ## Precision Zoom & Pan
 
-Pica keeps zoomed pixels tack-sharp by automatically re-decoding the photograph at the exact displayed resolution (and upgrading camera RAWs to full-resolution sensor demosaicing past 1.25×):
+Pica keeps zoomed pixels tack-sharp by automatically re-decoding the photograph at the exact displayed resolution (and upgrading camera RAWs to full-resolution sensor demosaicing past 1.25×). While you zoom, it decodes one size at a time and prepares each decode for your display's colors in the background, so even a 33-megapixel photo zooms and pans smoothly and sharpens as each decode lands:
 
 | Action | Control |
 | --- | --- |
