@@ -237,7 +237,8 @@ it, the suite takes the largest real folders in `nas_folders`.
 | `S.priority.<case>.<large\|raw>` | `grid_enter_busy`: Enter on a cell 100 ms after scrolling the grid somewhere new; `strip_end_busy`: to the folder's end with the filmstrip just shown | the photo viewable and full while thumbnails compete with it |
 
 The `large` folder's landings are JPEGs (a RAW is skipped), so its targets hold whichever photo
-an epoch lands on.
+an epoch lands on. Beside each `listed_ms`, `read_ms` (reported, not scored) is how much of it
+reading the folder's listing took, so a slow listing shows whether the NAS or Pica held it.
 
 ---
 
