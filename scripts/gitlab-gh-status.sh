@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Posts a GitHub Commit Status from a GitLab CI job so jiaz/pica PRs reflect
-# forge-macos test results under context `gitlab-ci/macos`.
+# self-hosted macOS runner test results under context `gitlab-ci/macos`.
 #
 # Usage: scripts/gitlab-gh-status.sh <pending|success|failure|error> <description>
 #
