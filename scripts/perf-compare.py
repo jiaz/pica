@@ -447,10 +447,14 @@ def render_summary_md(report):
 
     # Stress
     st = (suites.get("stress") or {}).get("results")
+
+    def read_of(r):
+        return f" (reading it `{r['read_ms']:.0f} ms`)" if r.get("read_ms") else ""
+
     if st:
         lines += ["## Stress: large folders never read, a hurried user", ""]
         for r in st.get("large_open") or []:
-            lines.append(f"- **Open `{r['folder']}` ({r['files']} files) in the grid**: listed `{r['listed_ms']:.0f} ms`, every visible cell showing `{r['preview_fill_100_ms']:.0f} ms`, sharp `{r['final_fill_100_ms']:.0f} ms` ({r['finals']}/{r['cells']})")
+            lines.append(f"- **Open `{r['folder']}` ({r['files']} files) in the grid**: listed `{r['listed_ms']:.0f} ms`{read_of(r)}, every visible cell showing `{r['preview_fill_100_ms']:.0f} ms`, sharp `{r['final_fill_100_ms']:.0f} ms` ({r['finals']}/{r['cells']})")
         fl = st.get("fling")
         if fl:
             fr = fl.get("frame") or {}
@@ -466,7 +470,7 @@ def render_summary_md(report):
         for r in st.get("folder_hop") or []:
             what = (f"visible cells showing `{r.get('preview_fill_100_ms', 0):.0f} ms`, sharp `{r.get('final_fill_100_ms', 0):.0f} ms`"
                     if r["mode"] == "grid" else f"first photo viewable `{r.get('viewable_ms', 0):.0f} ms`, full `{r.get('full_ms', 0):.0f} ms`")
-            lines.append(f"- **{r['hops']} folders, one every {r['interval_ms']:.0f} ms ({r['mode']})**: last listed `{r['listed_ms']:.0f} ms`, {what}; {r['stale_thumb_loads']} thumbnails and {r['stale_photo_loads']} photos of folders already left landed after")
+            lines.append(f"- **{r['hops']} folders, one every {r['interval_ms']:.0f} ms ({r['mode']})**: last listed `{r['listed_ms']:.0f} ms`{read_of(r)}, {what}; {r['stale_thumb_loads']} thumbnails and {r['stale_photo_loads']} photos of folders already left landed after")
         vt = st.get("view_toggle")
         if vt:
             fr = vt.get("frame") or {}

@@ -129,7 +129,7 @@ func TestPerfBenchStressOnMac(t *testing.T) {
 		vis := gridVisiblePaths(vRef, 0)
 		cells, previews, finals, prevFill, finalFill := gridFill(vis, tracker.startTime(), 30*time.Second)
 		tracker.stop()
-		r := stressOpen{Folder: stressLabel(dir, rawDir), Files: vRef.folder.GetUntracked().Len(), ListedMs: listed,
+		r := stressOpen{Folder: stressLabel(dir, rawDir), Files: vRef.folder.GetUntracked().Len(), ListedMs: listed, ReadMs: ev.readTime(dir),
 			Cells: cells, Previews: previews, Finals: finals, PreviewFillMs: prevFill, FinalFillMs: finalFill}
 		res.LargeOpen = append(res.LargeOpen, r)
 		if dir == rawDir {
@@ -137,8 +137,8 @@ func TestPerfBenchStressOnMac(t *testing.T) {
 		} else {
 			largeN = r.Files
 		}
-		t.Logf("[stress open %s, %d files] listed=%.0fms grid preview fill=%.0fms sharp=%.0fms (%d/%d/%d)",
-			r.Folder, r.Files, r.ListedMs, r.PreviewFillMs, r.FinalFillMs, cells, previews, finals)
+		t.Logf("[stress open %s, %d files] listed=%.0fms (read %.0fms) grid preview fill=%.0fms sharp=%.0fms (%d/%d/%d)",
+			r.Folder, r.Files, r.ListedMs, r.ReadMs, r.PreviewFillMs, r.FinalFillMs, cells, previews, finals)
 	}
 
 	// ---- Flinging the grid of a large folder to its end ----
@@ -333,6 +333,7 @@ func TestPerfBenchStressOnMac(t *testing.T) {
 			waitFolder(final, grid)
 			r := stressHop{Mode: map[bool]string{true: "grid", false: "single"}[grid], Hops: len(hops), IntervalMs: 150}
 			r.ListedMs = ev.listedAfter(final, tLast)
+			r.ReadMs = ev.readTime(final)
 			if grid {
 				vis := gridVisiblePaths(vRef, 0)
 				r.Cells, r.Previews, r.Finals, r.PreviewFillMs, r.FinalFillMs = gridFill(vis, tLast, 30*time.Second)
@@ -344,8 +345,8 @@ func TestPerfBenchStressOnMac(t *testing.T) {
 			time.Sleep(300 * time.Millisecond)
 			r.StaleThumbLoads, r.StalePhotoLoads = ev.staleAfter(final, tLast)
 			res.FolderHop = append(res.FolderHop, r)
-			t.Logf("[stress hop %s x%d] listed=%.0fms viewable=%.0fms full=%.0fms fill=%.0f/%.0fms stale thumbs=%d photos=%d",
-				r.Mode, r.Hops, r.ListedMs, r.ViewableMs, r.FullMs, r.PreviewFillMs, r.FinalFillMs, r.StaleThumbLoads, r.StalePhotoLoads)
+			t.Logf("[stress hop %s x%d] listed=%.0fms (read %.0fms) viewable=%.0fms full=%.0fms fill=%.0f/%.0fms stale thumbs=%d photos=%d",
+				r.Mode, r.Hops, r.ListedMs, r.ReadMs, r.ViewableMs, r.FullMs, r.PreviewFillMs, r.FinalFillMs, r.StaleThumbLoads, r.StalePhotoLoads)
 		}
 	} else {
 		t.Logf("[stress hop] skipped: fewer than 3 sibling folders with photos under %s", hopParent)
@@ -595,6 +596,7 @@ type stressEvents struct {
 	placeAt  map[string]time.Time
 	rawAt    map[string]time.Time
 	listedAt map[string]time.Time
+	readMs   map[string]float64
 	thumbs   []stressThumb
 	photos   []stressThumb
 }
@@ -617,6 +619,7 @@ func (e *stressEvents) reset() {
 	e.placeAt = map[string]time.Time{}
 	e.rawAt = map[string]time.Time{}
 	e.listedAt = map[string]time.Time{}
+	e.readMs = map[string]float64{}
 	e.thumbs = nil
 	e.photos = nil
 }
@@ -643,9 +646,10 @@ func (e *stressEvents) install() {
 		first(e.rawAt, p)
 		e.mu.Unlock()
 	}
-	onFolderRead = func(dir string, _ int, _ time.Duration) {
+	onFolderRead = func(dir string, _ int, d time.Duration) {
 		e.mu.Lock()
 		e.listedAt[filepath.Clean(dir)] = time.Now()
+		e.readMs[filepath.Clean(dir)] = round2(durMs(d))
 		e.mu.Unlock()
 	}
 	prev := onThumbLoad
@@ -675,6 +679,13 @@ func (e *stressEvents) pictureTimes(path string, raw bool) (viewable, full time.
 		full = e.photoAt[path]
 	}
 	return viewable, full, !full.IsZero()
+}
+
+// readTime is how long reading dir's listing took, of the time until it was listed.
+func (e *stressEvents) readTime(dir string) float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.readMs[filepath.Clean(dir)]
 }
 
 func (e *stressEvents) listedAfter(dir string, t0 time.Time) float64 {
@@ -758,6 +769,7 @@ type stressOpen struct {
 	Folder        string  `json:"folder"`
 	Files         int     `json:"files"`
 	ListedMs      float64 `json:"listed_ms"`
+	ReadMs        float64 `json:"read_ms"`
 	Cells         int     `json:"cells"`
 	Previews      int     `json:"previews"`
 	Finals        int     `json:"finals"`
@@ -788,6 +800,7 @@ type stressHop struct {
 	Hops            int     `json:"hops"`
 	IntervalMs      float64 `json:"interval_ms"`
 	ListedMs        float64 `json:"listed_ms"`
+	ReadMs          float64 `json:"read_ms"`
 	ViewableMs      float64 `json:"viewable_ms,omitempty"`
 	FullMs          float64 `json:"full_ms,omitempty"`
 	Cells           int     `json:"cells,omitempty"`
