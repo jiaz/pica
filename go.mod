@@ -51,4 +51,12 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     https://github.com/nsgo-dev/nsgo/pull/4197): the Navigation list's rows
 //     soften under its header as in Finder's sidebar, and stay drawn while
 //     the list scrolls, as the fade follows the content's translation.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212145830-44d5921e1c10
+//   - An image view decodes again one size at a time while it resizes
+//     (branch fix/apple-one-redecode-in-flight,
+//     https://github.com/nsgo-dev/nsgo/pull/4369): zooming a large photo runs
+//     one decode at a time instead of one per frame.
+//   - Decodes are converted to the screen's color space off the main thread
+//     (branch perf/apple-decode-in-screen-space,
+//     https://github.com/nsgo-dev/nsgo/pull/4370): commits showing new
+//     thumbnails or photos no longer convert them on the main thread.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212171516-89b3d6c5aed4
