@@ -250,16 +250,16 @@ changed its names fails the check too), and metrics worse than the baseline by 1
 or more. Exit status 0 means every target is met.
 
 ```sh
-# Forge (the Mac mini), from any Mac: copies the tree there, runs it from Forge's Terminal
+# the test Mac (an ssh alias), from any Mac: copies the tree there, runs it from its Terminal
 # (which holds the screen grants), copies the runs back and scores them here
-./scripts/release-perf.sh --remote forge.local
+./scripts/release-perf.sh --remote test-mac
 
 # on this Mac: leave the keyboard and mouse alone for the ~40 minutes it takes
 ./scripts/release-perf.sh
 
 # a part of it while optimizing, against the last release (the other suites' targets are
 # counted, not failed; a baseline can't be accepted from it)
-./scripts/release-perf.sh --remote forge.local --suite stress,photo --repeat 1
+./scripts/release-perf.sh --remote test-mac --suite stress,photo --repeat 1
 
 # once the scorecard is good: make it the next release's comparison
 ./scripts/release-perf.sh accept v0.2.0
@@ -267,7 +267,7 @@ or more. Exit status 0 means every target is met.
 
 Before it starts it checks that the screen is unlocked, no other Pica runs, Low Power Mode is
 off and the NAS is mounted, and waits up to 10 minutes for the load average to drop below 30%
-of the cores and for a CI job on the Mac to end (Forge is also a CI runner); the scorecard notes
+of the cores and for a CI job on the Mac to end (the test Mac can be a CI runner too); the scorecard notes
 any CI job that ran during the runs. `caffeinate` keeps the display awake meanwhile.
 Scorecards are under `~/.pica-perf/releases/<id>/gate.md`, accepted baselines under
 `~/.pica-perf/baselines/release-<version>.json`; a baseline from another kind of Mac is shown but
@@ -275,7 +275,7 @@ not counted as regressions. The targets' `source` says where each comes from:
 `docs/requirements.md`, this document, or `proposed` (set with the check, to be confirmed).
 
 `./scripts/perf-gate.py --out <dir> <report.json>...` scores runs without running anything.
-Forge needs, once: the NAS share mounted with its password in Forge's keychain, and
+The remote Mac needs, once: the NAS share mounted with its password in its keychain, and
 `~/.pica-perf/corpus.json` and `sets/` (copied there by `--remote` each time).
 
 ---

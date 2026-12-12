@@ -293,7 +293,7 @@ go tool nsgo test                                    # headless tests, every pac
 ./scripts/pr-evidence.sh upload --pair "Before vs After=/tmp/ev/before.png:/tmp/ev/after.png" --video "Interaction=/tmp/ev/demo.mp4"
 go tool nsgo test -target macos                      # the same tests directly on host macOS
 go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance targets (~30 s)
-./scripts/release-perf.sh --remote forge.local       # before a release: every NAS benchmark on Forge, scored (docs/performance.md)
+./scripts/release-perf.sh --remote test-mac          # before a release: every NAS benchmark on the test Mac, scored (docs/performance.md)
 ./scripts/showcase.sh                                # play and record the showcase video (docs/showcase.md)
 ./scripts/fake-card.sh create -c 3 card.dmg && ./scripts/fake-card.sh attach card.dmg   # a fake camera card (exFAT, DCIM/100MSDCF), mounted -nobrowse (only tests see it; `attach -f` shows it in Finder and a running Pica)
 ./scripts/fake-card.sh create -c 24 -d 3 -r 2 -v card.dmg   # photos over 3 days, 2 RAW+JPEG pairs, a clip (see -h)
@@ -303,32 +303,33 @@ go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance ta
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
 ```
 
-`-target macos` tests and screen captures run on Forge (the Mac mini, `ssh forge.local`) when it
-answers, so their windows stay off the desktop of the Mac you work on. Copy the trees there rather
-than cloning, since git on Forge can stop on a keychain dialog:
-`git archive origin/main | ssh forge.local tar -x -C <dir>` for the before side,
-`rsync -a --exclude .git --exclude .nsgo ./ forge.local:<dir>` for the worktree.
+`-target macos` tests and screen captures run on the test Mac, `ssh test-mac` (an alias in your
+`~/.ssh/config` for the Mac kept free for window tests), when it answers, so their windows stay off
+the desktop of the Mac you work on. Copy the trees there rather than cloning, since git there can
+stop on a keychain dialog:
+`git archive origin/main | ssh test-mac tar -x -C <dir>` for the before side,
+`rsync -a --exclude .git --exclude .nsgo ./ test-mac:<dir>` for the worktree.
 `-run 'OnMac' -- -short` runs fine straight over ssh, but a run that brings its window to the front
 or captures the screen (`./scripts/screen-shots.sh`, the evidence tests) fails there ("could not
 create image from window"). Write such a run into a `.command` file (`#!/bin/zsh -l`, ending by
-writing its exit status to a file), start it with `ssh forge.local open -a Terminal <dir>/run.command`
-(Terminal holds Forge's Screen Recording and System Events grants), wait on that file in one loop,
-and copy the results back with `rsync`. When
-`ssh forge.local 'lsappinfo info -only name $(lsappinfo front)'` names `loginwindow`, Forge's screen
+writing its exit status to a file), start it with `ssh test-mac open -a Terminal <dir>/run.command`
+(Terminal holds the test Mac's Screen Recording and System Events grants), wait on that file in one
+loop, and copy the results back with `rsync`. When
+`ssh test-mac 'lsappinfo info -only name $(lsappinfo front)'` names `loginwindow`, its screen
 is locked and no test window can come to the front: the user has to unlock it.
 
-Without Forge, prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and
+Without the test Mac, prefer `./scripts/test-vm.sh` when `tart` is installed so `-target macos` tests and
 preview captures run inside a headless macOS VM without popping windows over the user's desktop;
 screenshots still write back to `.nsgo/test/screenshots/` via VirtioFS.
 
 CI is split by who opened the PR. For `jiaz`'s own same-repo PRs (without the `gh-ci` label),
-`.gitlab-ci.yml` is the CI: on the private `macos` runners (`forge-macos`, `anvil-macos`) it builds
+`.gitlab-ci.yml` is the CI: on the self-hosted runners tagged `macos` it builds
 `libpica_raw` and runs its Rust unit tests when `native/pica-raw-ffi` changed (staged for the Go
 tests with `./scripts/raw-ffi.sh stage-local-macos`), then runs `gofmt`, `nsgo check` and headless
 `go tool nsgo test`, and posts commit status `gitlab-ci/macos` back to GitHub
 (`GITHUB_STATUS_TOKEN`); `.github/workflows/ci.yml` skips `Build RAW FFI` and `Check & Test (macOS)`
 for them. `OnMac` GUI tests run locally via `./scripts/test-vm.sh -run 'OnMac' -- -short`, since
-`forge`'s `ci` user can't run Tart VMs (`jiajizhou/homelab-infra#23`). External PRs, `gh-ci`-labeled
+the runners' user can't run Tart VMs. External PRs, `gh-ci`-labeled
 PRs and manual `workflow_dispatch` runs take the GitHub route: the RAW FFI build for every target
 and hosted `macos-latest` running `go tool nsgo test -target macos -run 'OnMac' -- -short` directly
 without Tart (skipping `TestPerformanceOnMac`). A push to `main` runs no hosted tests: it builds
@@ -337,6 +338,13 @@ FFI & Pin Manifest"); Preview Release and `v*` releases run on GitHub Actions.
 
 ## Git workflow
 
+- **This repository is public.** Nothing committed to it, written in its PRs and issues, or shown in
+  its evidence images names the home infrastructure it is built and tested on: no host names, machine names,
+  ssh aliases beyond `test-mac`, NAS shares, mount points or library paths, internal domains or
+  URLs, runner names, accounts, IP addresses or private repositories. Say what a thing is (the
+  test Mac, the NAS, the self-hosted GitLab, its `macos` runners) and keep the specifics in local,
+  untracked config: `~/.ssh/config`, git remotes, `~/.pica-perf/`. A Mac's chip in a benchmark
+  result ("an Apple M5 Pro") is fine. Check a diff and a PR's text for them before pushing.
 - Work on a branch, never on `main`: `<kind>-<slug>` with kind `feat`, `fix`, `perf`, `refactor`,
   `chore`, `docs` or `ci`. Stage explicit paths, never `git add -A` or `git add .`.
 - One concern per PR, small enough to read in one sitting. Title `<kind>(<area>): <what it does>`

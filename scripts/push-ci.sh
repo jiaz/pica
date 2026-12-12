@@ -15,7 +15,7 @@ Usage:
   ./scripts/push-ci.sh --sync-main [--dry-run]
 
 Pushes the current feature branch to both `origin` (GitHub) and `gitlab`
-(homelab GitLab) so `forge-macos` runs gofmt, `nsgo check`, and headless tests
+(the self-hosted GitLab) so a `macos` runner runs gofmt, `nsgo check`, and headless tests
 and reports `gitlab-ci/macos` back to the GitHub PR.
 
 Options:
@@ -52,7 +52,7 @@ if ! git remote get-url origin >/dev/null 2>&1; then
   exit 1
 fi
 if ! git remote get-url gitlab >/dev/null 2>&1; then
-  echo "error: missing 'gitlab' git remote (add with: git remote add gitlab https://gitlab.jiajizhou.com/jiajizhou/pica.git)" >&2
+  echo "error: missing 'gitlab' git remote (add the self-hosted GitLab's copy of pica: git remote add gitlab <its URL>)" >&2
   exit 1
 fi
 

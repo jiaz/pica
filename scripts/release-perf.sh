@@ -22,7 +22,7 @@ Run options:
   --suite <list>       Suites to run (default: all; see perf-bench.sh --help)
   --baseline <x>       Baseline to compare with: a name under ~/.pica-perf/baselines or a file
                        (default: the newest release-*.json there, else baseline.json)
-  --remote <host>      Run on another Mac over ssh (e.g. forge.local), score here
+  --remote <host>      Run on another Mac over ssh (e.g. test-mac), score here
   --skip-build         Reuse the existing dist/Pica.app for the launch suite
   --no-wait            Don't wait for the machine to go quiet before starting
   -h, --help           Show this help

@@ -126,7 +126,7 @@ def discover_candidates(root):
                 "jpg": exts.get(".jpg", 0) + exts.get(".jpeg", 0),
             })
         if depth < 4:
-            # Prefer newest years/folders first (e.g., Lightroom/Photos/2026, 2025, 2024)
+            # Prefer newest years/folders first (e.g., 2026, 2025, 2024)
             # while bounding SMB scandir count so corpus discovery finishes in a few seconds.
             subdirs.sort(key=lambda p: natural_key(os.path.basename(p)), reverse=True)
             limit = 16 if depth == 3 else (4 if depth == 2 else 12)
