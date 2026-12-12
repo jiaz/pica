@@ -26,20 +26,24 @@ const (
 	toolbarCompactWidth = 440
 	// toolbarButtonSize is the circular hit target of each toolbar icon.
 	toolbarButtonSize core.Points = 28
-	// navPillWide is the navigation pill's width with its folder's name at
-	// its longest, and navPillNarrow without the name, as it is compact;
-	// topBarPillGap is the room between it and the toolbar's pills in the
-	// top bar, and between those pills.
-	navPillWide   core.Points = 320
-	navPillNarrow core.Points = 170
+	// navTitleWide is the most room the top bar's title takes, its padding
+	// included, and navTitleNarrow the most while it is compact.
+	navTitleWide   core.Points = 180
+	navTitleNarrow core.Points = 90
+	// navPillWide is the room the title and the view switch's pill take in
+	// the top bar at the title's widest, and navPillNarrow while it is
+	// compact; topBarPillGap is the room between the title and the pills
+	// after it, and between those pills.
+	navPillWide   core.Points = 262
+	navPillNarrow core.Points = 172
 	topBarPillGap core.Points = 8
 	// topBarToolbarWide is the photo toolbar's width in the top bar with
-	// rotate and the RAW + JPEG switcher showing, and topBarToolbarNarrow
-	// with rotate folded into its menu; topBarClipRest is what it takes on
-	// a clip beside the scrubber.
-	topBarToolbarWide   core.Points = 440
-	topBarToolbarNarrow core.Points = 370
-	topBarClipRest      core.Points = 300
+	// rotate and the RAW + JPEG switcher showing, the "•••" pill after it
+	// included, and topBarToolbarNarrow with rotate folded into the menu;
+	// topBarClipRest is what it takes on a clip beside the scrubber.
+	topBarToolbarWide   core.Points = 420
+	topBarToolbarNarrow core.Points = 350
+	topBarClipRest      core.Points = 270
 )
 
 var toolbarFade = core.Transition{
@@ -47,8 +51,9 @@ var toolbarFade = core.Transition{
 	Easing:   core.EaseOut,
 }
 
-// hudVisible reports whether the photo-mode floating HUD (top-left
-// navigation pill and bottom photo toolbar) is currently shown: also while
+// hudVisible reports whether the photo-mode floating HUD (the top bar's
+// title, view switch and "•••", and the bottom photo toolbar) is currently
+// shown: also while
 // a clip is paused, so its controls show how to play it.
 func (v *viewer) hudVisible() bool {
 	return v.toolbarPinned.Get() ||
@@ -191,7 +196,8 @@ func (v *viewer) clipHoldsHUD() bool {
 
 // toolbarCompact reports whether the stage is narrow enough that secondary
 // controls should fold into menus; with the toolbar in the top bar, whether
-// the bar is too narrow for the navigation pill and the toolbar side by side.
+// the bar is too narrow for the title, the view switch and the toolbar side
+// by side.
 func (v *viewer) toolbarCompact() bool {
 	w := v.stage.Get().W
 	if w <= 0 {
@@ -205,8 +211,8 @@ func (v *viewer) toolbarCompact() bool {
 
 // toolbarInTopBar reports whether the photo toolbar sits in the macOS top
 // bar, as Settings can put it, rather than floating over the stage: not
-// where the bar is too narrow for it beside the navigation pill, even with
-// both compact, nor in Windows' and Linux's own title bars.
+// where the bar is too narrow for it beside the title and the view switch,
+// even with all compact, nor in Windows' and Linux's own title bars.
 func (v *viewer) toolbarInTopBar() bool {
 	return v.toolbarPlace.Get() == toolbarTopBar && !v.usesWindowsTitleBar(v.cx) &&
 		(v.stage.Get().W <= 0 || v.topBarToolbarRoom() >= navPillNarrow+topBarToolbarNarrow)
@@ -222,8 +228,8 @@ func (v *viewer) setToolbarPlacement(place string) {
 	_ = v.toolbarPlace.Set(place)
 }
 
-// topBarToolbarRoom is the room the top bar leaves the navigation pill and
-// the photo toolbar: the bar's width (the stage's and the open Inspector's)
+// topBarToolbarRoom is the room the top bar leaves the title, the view
+// switch, the photo toolbar and the "•••" pill: the bar's width (the stage's and the open Inspector's)
 // less the sidebar toggle beside the window controls while the sidebar is
 // closed, the Inspector toggle and the gaps between them.
 func (v *viewer) topBarToolbarRoom() core.Points {
@@ -240,8 +246,8 @@ func (v *viewer) topBarToolbarRoom() core.Points {
 }
 
 // topBarScrubberWidth is a clip's scrubber's length in the top bar: what the
-// bar leaves it beside the navigation pill and the rest of the clip's
-// toolbar, up to clipScrubberMin, and never under 80 pt.
+// bar leaves it beside the title, the view switch and the rest of the
+// clip's toolbar, up to clipScrubberMin, and never under 80 pt.
 func (v *viewer) topBarScrubberWidth() core.Points {
 	nav := navPillWide
 	if v.toolbarCompact() {
@@ -455,23 +461,59 @@ func (v *viewer) navPositionText(cx *core.Scope) string {
 		return ""
 	}
 	if v.gridShown.Get() {
-		clips := 0
-		for i := range f.Len() {
-			if isClip(f.Path(i)) {
-				clips++
-			}
-		}
-		if clips == 0 {
-			return locales.GridCount(cx, f.Len())
-		}
-		return cardCountsText(cx, f.Len()-clips, clips)
+		return v.navCountText(cx, f)
 	}
 	return locales.ToolbarPosition(cx, strconv.Itoa(v.index.Get()+1), strconv.Itoa(f.Len()))
 }
 
-// navBar is the top-left floating navigation & view pill, anchored in the
-// exact same spot across both single-photo and grid modes so switching
-// views never jumps spatially.
+// navCountText is the folder's count: "24 photos", or "20 photos, 4
+// videos" with clips.
+func (v *viewer) navCountText(cx *core.Scope, f *folder.Folder) string {
+	clips := 0
+	for i := range f.Len() {
+		if isClip(f.Path(i)) {
+			clips++
+		}
+	}
+	if clips == 0 {
+		return locales.GridCount(cx, f.Len())
+	}
+	return cardCountsText(cx, f.Len()-clips, clips)
+}
+
+// navSubtitleWidest is what the title's second line says at its widest in
+// either view, the count and the last photo's position, which the title
+// keeps room for, so switching views or stepping never moves what follows
+// it.
+func (v *viewer) navSubtitleWidest(cx *core.Scope) (count, position string) {
+	f := v.folder.Get()
+	if f == nil || f.Len() == 0 {
+		return "", ""
+	}
+	n := strconv.Itoa(f.Len())
+	return v.navCountText(cx, f), locales.ToolbarPosition(cx, n, n)
+}
+
+// navReserve is an unseen line of the title's second line's type, of no
+// height, holding the title as wide as text says.
+func navReserve(text func() string) core.Node {
+	return core.Text{
+		ContentFunc: text,
+		MaxLines:    1,
+		Style: core.Style{
+			Height:      core.Pt(0),
+			FontSize:    11,
+			FontVariant: core.FontTabularNums,
+			Visibility:  core.VisibilityHidden,
+		},
+	}
+}
+
+// navBar is the top bar's row after the sidebar toggle, anchored in the same
+// spot across single-photo and grid modes so switching views never jumps:
+// the folder's name over the position, plain text as a document's title is
+// in Preview; the Single Photo / All Photos switch; the photo toolbar where
+// Settings puts it in the top bar; and the "•••" menu last.
 func (v *viewer) navBar(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	inPhoto := func() bool { return !v.gridShown.Get() }
@@ -499,117 +541,117 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 		},
 	}
 
-	navMenu := ui.Menu{
-		TestID:       "nav-menu",
-		Open:         v.navMenuOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { v.setNavMenuOpen(open) },
-		Placement:    core.PlaceBottom,
-		Align:        core.AlignStart,
-		LabelFunc:    func() string { return locales.NavLabel(cx) },
-		Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
-		Face: core.View{
-			Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
-			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				Gap:            6,
-				Height:         core.Pt(toolbarButtonSize),
-				Padding:        core.Symmetric(0, 8),
-				CornerRadius:   toolbarButtonSize / 2,
-				JustifyContent: core.JustifyCenter,
-			},
-			StyleFunc: func() core.Style {
-				if v.navMenuOpen.Get() {
-					return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
-				}
-				return core.Style{
-					GroupStyle: &core.GroupStyle{
-						Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
-						Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-					},
-				}
-			},
-			Children: []core.Node{
-				core.Show{
-					When: func() bool { return !v.toolbarCompact() },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Text{
-							TestID:        "nav-folder",
-							ContentFunc:   v.navFolderName,
-							MaxLines:      1,
-							EllipsizeMode: core.EllipsizeTail,
-							StyleFunc: func() core.Style {
-								return core.Style{
-									MaxWidth:   core.Pt(140),
-									FontSize:   12.5,
-									FontWeight: core.FontWeightMedium,
-									Color:      colors.Text(),
-								}
-							},
-						}
-					},
-				},
-				core.Show{
-					When: func() bool { return !v.toolbarCompact() },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Text{
-							Content: "·",
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: colors.Muted()}
-							},
-						}
-					},
-				},
-				core.Text{
-					TestID:      "nav-position",
-					ContentFunc: func() string { return v.navPositionText(cx) },
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:    12,
-							FontVariant: core.FontTabularNums,
-							Color:       colors.Muted(),
-						}
-					},
-				},
-				ui.Icon(icons.ChevronDown, 12, colors.Muted),
-			},
-		},
-		Children: v.navMenuItems(cx),
-	}
-
-	pill := core.View{
-		TestID:       "nav-pill",
-		OnMouseEnter: func(core.MouseEvent) { v.setNavHover(true) },
-		OnMouseLeave: func(core.MouseEvent) { v.setNavHover(false) },
-		OnFocusIn:    func() { v.setNavFocused(true) },
-		OnFocusOut:   func() { v.setNavFocused(false) },
-		Desktop:      core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+	// The title: text in the bar, not a control, so the bar under it still
+	// drags and zooms the window.
+	title := core.View{
+		TestID: "nav-title",
 		StyleFunc: func() core.Style {
-			s := glassPillStyle(cx)
-			s.Height = core.Pt(sidebarToggleSize)
-			s.Padding = core.Symmetric(0, 5)
-			s.CornerRadius = sidebarToggleSize / 2
-			if v.navVisible() {
-				s.PointerEvents = core.PointerEventsOn
-			} else {
-				s.PointerEvents = core.PointerEventsNone
+			w := navTitleWide
+			if v.toolbarCompact() {
+				w = navTitleNarrow
 			}
-			return s
+			return core.Style{
+				Direction:      core.Column,
+				JustifyContent: core.JustifyCenter,
+				MaxWidth:       core.Pt(w),
+				Padding:        core.Edges{Left: 4, Right: 4},
+				PointerEvents:  core.PointerEventsNone,
+			}
 		},
 		Children: []core.Node{
-			base.Toolbar{
-				Axis:   base.Horizontal,
-				Label:  locales.NavLabel(cx),
-				TestID: "nav-controls",
-				Style:  core.Style{AlignItems: core.AlignCenter, Gap: 2},
-				Children: []core.Node{
-					modeSwitch,
-					toolbarDivider(cx),
-					navMenu,
+			core.Text{
+				TestID:        "nav-folder",
+				ContentFunc:   v.navFolderName,
+				MaxLines:      1,
+				EllipsizeMode: core.EllipsizeTail,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   13,
+						FontWeight: core.FontWeightSemibold,
+						Color:      colors.Text(),
+					}
 				},
 			},
+			core.Text{
+				TestID:        "nav-position",
+				ContentFunc:   func() string { return v.navPositionText(cx) },
+				MaxLines:      1,
+				EllipsizeMode: core.EllipsizeTail,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:    11,
+						FontVariant: core.FontTabularNums,
+						Color:       colors.Muted(),
+					}
+				},
+			},
+			// Room for the second line at its widest, unseen.
+			navReserve(func() string { c, _ := v.navSubtitleWidest(cx); return c }),
+			navReserve(func() string { _, p := v.navSubtitleWidest(cx); return p }),
 		},
+	}
+
+	moreMenu := ui.Tooltip{
+		Placement: core.PlaceBottom,
+		TextFunc:  func() string { return locales.NavMore(cx) },
+		Trigger: ui.Menu{
+			TestID:       "nav-menu",
+			Open:         v.navMenuOpen.Get,
+			OnOpenChange: func(open bool, _ base.Reason) { v.setNavMenuOpen(open) },
+			Placement:    core.PlaceBottom,
+			Align:        core.AlignStart,
+			LabelFunc:    func() string { return locales.NavMore(cx) },
+			Trigger:      ui.Button{Style: core.Style{CornerRadius: toolbarButtonSize / 2}},
+			Face: core.View{
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+				Style: core.Style{
+					Width:          core.Pt(toolbarButtonSize),
+					Height:         core.Pt(toolbarButtonSize),
+					CornerRadius:   toolbarButtonSize / 2,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				},
+				StyleFunc: func() core.Style {
+					if v.navMenuOpen.Get() {
+						return core.Style{Background: ui.Alpha(colors.Text(), 0.16)}
+					}
+					return core.Style{
+						GroupStyle: &core.GroupStyle{
+							Hover:  &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
+							Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
+						},
+					}
+				},
+				Children: []core.Node{ui.Icon(icons.Ellipsis, 16, colors.Text)},
+			},
+			Children: v.moreMenuItems(cx),
+		},
+	}
+
+	// navPill is a glass pill of the bar's controls holding the HUD while
+	// the pointer or the focus is in it.
+	navPill := func(testID string, child core.Node) core.Node {
+		return core.View{
+			TestID:       testID,
+			OnMouseEnter: func(core.MouseEvent) { v.setNavHover(true) },
+			OnMouseLeave: func(core.MouseEvent) { v.setNavHover(false) },
+			OnFocusIn:    func() { v.setNavFocused(true) },
+			OnFocusOut:   func() { v.setNavFocused(false) },
+			Desktop:      core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+			StyleFunc: func() core.Style {
+				s := glassPillStyle(cx)
+				s.Height = core.Pt(sidebarToggleSize)
+				s.Padding = core.Symmetric(0, (sidebarToggleSize-toolbarButtonSize)/2)
+				s.CornerRadius = sidebarToggleSize / 2
+				if v.navVisible() {
+					s.PointerEvents = core.PointerEventsOn
+				} else {
+					s.PointerEvents = core.PointerEventsNone
+				}
+				return s
+			},
+			Children: []core.Node{child},
+		}
 	}
 
 	return core.View{
@@ -624,6 +666,7 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 				Position:   core.Absolute,
 				Top:        core.Pt((titleBarTop(cx) - sidebarToggleSize) / 2),
 				Left:       core.Pt(left),
+				Height:     core.Pt(sidebarToggleSize),
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
 				Gap:        topBarPillGap,
@@ -641,18 +684,67 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 			return s
 		},
 		Children: []core.Node{
-			pill,
+			title,
+			navPill("nav-pill", base.Toolbar{
+				Axis:     base.Horizontal,
+				Label:    locales.NavLabel(cx),
+				TestID:   "nav-controls",
+				Style:    core.Style{AlignItems: core.AlignCenter},
+				Children: []core.Node{modeSwitch},
+			}),
 			// The photo toolbar, where Settings puts it in the top bar.
 			core.Show{When: func() bool { return v.current() != "" && !v.gridShown.Get() && v.toolbarInTopBar() }, Then: v.topBarToolbar},
+			navPill("nav-more", moreMenu),
 		},
 	}
 }
 
 // navMenuItems are the view and folder-navigation actions inside the
-// top-left navigation menu.
+// navigation menu of Windows' and Linux's title bar.
 func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
-	noFolder := func() bool { return v.folder.Get() == nil }
+	items := v.folderMenuItems(cx)
+	items = append(items, ui.MenuSeparator{})
+	items = append(items, v.modeMenuItems(cx)...)
+	items = append(items, ui.MenuSeparator{})
+	return append(items, v.windowMenuItems(cx)...)
+}
+
+// moreMenuItems are the top bar's "•••" menu on macOS: the photo's actions
+// while one shows, then the folder-navigation, view and app actions.
+func (v *viewer) moreMenuItems(cx *core.Scope) []core.Node {
 	noPhoto := func() bool { return v.current() == "" }
+	items := []core.Node{
+		core.Show{
+			When: func() bool { return v.current() != "" && !v.gridShown.Get() },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					core.Show{
+						When: func() bool { return v.toolbarCompact() && !v.onClip() },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Group{
+								ui.MenuItem{TextFunc: func() string { return locales.MenuRotateLeft(cx) }, Icon: icons.RotateCcw, Shortcut: "[", Disabled: noPhoto, OnSelect: func() { v.rotate(-1) }},
+								ui.MenuItem{TextFunc: func() string { return locales.MenuRotateRight(cx) }, Icon: icons.RotateCw, Shortcut: "]", Disabled: noPhoto, OnSelect: func() { v.rotate(1) }},
+								ui.MenuSeparator{},
+							}
+						},
+					},
+					ui.MenuItem{TestID: "more-copy", TextFunc: func() string { return locales.MenuCopy(cx) }, Icon: icons.Copy, Shortcut: "mod+c", Disabled: noPhoto, OnSelect: v.copyPhoto},
+					ui.MenuItem{TestID: "toolbar-copy-path", TextFunc: func() string { return locales.MenuCopyPath(cx) }, Icon: icons.Copy, Shortcut: "mod+alt+c", Disabled: noPhoto, OnSelect: v.copyPath},
+					ui.MenuItem{TestID: "more-reveal", TextFunc: func() string { return v.revealLabel(locales.For(cx)) }, Icon: icons.ExternalLink, Disabled: noPhoto, OnSelect: v.reveal},
+					ui.MenuItem{TestID: "more-trash", TextFunc: func() string { return locales.MenuTrash(cx) }, Icon: icons.Trash, Shortcut: "mod+backspace", Variant: ui.MenuItemDanger, Disabled: noPhoto, OnSelect: v.trash},
+					ui.MenuSeparator{},
+				}
+			},
+		},
+	}
+	items = append(items, v.folderMenuItems(cx)...)
+	items = append(items, ui.MenuSeparator{})
+	return append(items, v.windowMenuItems(cx)...)
+}
+
+// folderMenuItems are the folder-navigation actions of the "•••" and
+// navigation menus.
+func (v *viewer) folderMenuItems(cx *core.Scope) []core.Node {
 	noParent := func() bool { return v.parentDir() == "" }
 	noPrevSibling := func() bool {
 		_, ok := v.siblingTarget(-1)
@@ -742,7 +834,14 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 				}
 			},
 		},
-		ui.MenuSeparator{},
+	}
+}
+
+// modeMenuItems are Single Photo and All Photos, in the navigation menu of
+// Windows' and Linux's title bar.
+func (v *viewer) modeMenuItems(cx *core.Scope) []core.Node {
+	noFolder := func() bool { return v.folder.Get() == nil }
+	return []core.Node{
 		ui.MenuItem{
 			TextFunc: func() string { return locales.MenuSinglePhoto(cx) },
 			Shortcut: "g",
@@ -760,7 +859,15 @@ func (v *viewer) navMenuItems(cx *core.Scope) []core.Node {
 				}
 			},
 		},
-		ui.MenuSeparator{},
+	}
+}
+
+// windowMenuItems are the panels', grouping, first and last, opening and
+// app actions of the "•••" and navigation menus.
+func (v *viewer) windowMenuItems(cx *core.Scope) []core.Node {
+	noFolder := func() bool { return v.folder.Get() == nil }
+	noPhoto := func() bool { return v.current() == "" }
+	return []core.Node{
 		ui.MenuItem{TextFunc: func() string { return locales.MenuFoldersSidebar(cx) }, Shortcut: "b", Checked: v.sidebarShown.Get, OnSelect: v.toggleSidebar},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuInspector(cx) }, Shortcut: "i", Checked: v.infoShown.Get, Disabled: noPhoto, OnSelect: v.toggleInspector},
 		ui.MenuItem{TextFunc: func() string { return locales.MenuFilmstrip(cx) }, Shortcut: "t", Checked: v.stripShown.Get, Disabled: noFolder, OnSelect: v.toggleStrip},
@@ -851,7 +958,8 @@ func (v *viewer) toolbar(cx *core.Scope) core.Node {
 }
 
 // topBarToolbar is the same toolbar in the macOS top bar, as Settings can
-// put it: in the navigation pill's row, just after it, fading with it.
+// put it: in the top bar's row between the view switch and "•••", fading
+// with them.
 func (v *viewer) topBarToolbar(cx *core.Scope) core.Node {
 	return core.View{
 		TestID:   "toolbar",
@@ -874,7 +982,6 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 		f := v.folder.Get()
 		return f == nil || v.index.Get() >= f.Len()-1
 	}
-	noFolder := func() bool { return v.folder.Get() == nil }
 	noPhoto := func() bool { return v.current() == "" }
 
 	// Zoom readout button: displays "Fit" or "100%", toggling Fit ↔ 100%.
@@ -1166,16 +1273,9 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 			}
 		},
 	}
-	filmstrip := base.ToolbarGroup{
-		Style: core.Style{AlignItems: core.AlignCenter, Gap: 2},
-		Children: []core.Node{
-			toolbarToggle(cx, tip, "toolbar-filmstrip", icons.GalleryThumbnails, nil, func() string { return locales.MenuFilmstrip(cx) }, "t", v.stripShown.Get, noFolder, v.toggleStrip),
-		},
-	}
-
 	if top {
-		// In the top bar, each run is a pill of its own, the filmstrip and
-		// the photo actions menu sharing the last.
+		// In the top bar, each run is a pill of its own, the bar's "•••"
+		// after them.
 		return base.Toolbar{
 			Axis:   base.Horizontal,
 			Label:  locales.ToolbarLabel(cx),
@@ -1186,7 +1286,6 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 				v.topBarSegment(cx, "toolbar-group-zoom", zoomOrClip),
 				rotateGroup,
 				pairGroup,
-				v.topBarSegment(cx, "toolbar-group-more", core.Group{filmstrip, moreMenu}),
 			},
 		}
 	}
@@ -1221,11 +1320,11 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 					rotateGroup,
 					// RAW + JPEG pair switcher (shown only on grouped pairs)
 					pairGroup,
-					toolbarDivider(cx),
-					filmstrip,
-					toolbarDivider(cx),
-					// Photo actions menu
-					moreMenu,
+					// Photo actions menu, where no top bar's "•••" holds them
+					core.Show{
+						When: func() bool { return v.usesWindowsTitleBar(cx) },
+						Then: func(cx *core.Scope) core.Node { return core.Group{toolbarDivider(cx), moreMenu} },
+					},
 				},
 			},
 		},
@@ -1233,7 +1332,7 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 }
 
 // topBarSegment is one run of the photo toolbar in the top bar: a glass
-// pill of the navigation pill's height and shape, holding the HUD while the
+// pill of the view switch's height and shape, holding the HUD while the
 // pointer or the focus is in it.
 func (v *viewer) topBarSegment(cx *core.Scope, testID string, run core.Node) core.Node {
 	return core.View{

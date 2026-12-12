@@ -168,8 +168,9 @@ func TestNavBarSwitchesViewsInPlaceAndControlsPhotoNavigation(t *testing.T) {
 		t.Fatalf("nav-position = %q, want 1 / 3", got)
 	}
 	photoPos := app.Find("id:nav-pill").Frame.Origin
+	photoMore := app.Find("id:nav-more").Frame.Origin
 
-	// Jump to last photo through the top-left Navigation & View menu.
+	// Jump to last photo through the top bar's "•••" menu.
 	app.Press("id:nav-menu")
 	app.Advance(toolbarIdleDelay + time.Second)
 	if app.Find("id:nav-bar").Style.Opacity != 1 {
@@ -192,6 +193,9 @@ func TestNavBarSwitchesViewsInPlaceAndControlsPhotoNavigation(t *testing.T) {
 	gridPos := app.Find("id:nav-pill").Frame.Origin
 	if gridPos != photoPos {
 		t.Fatalf("nav-pill moved on mode switch: photo %+v, grid %+v", photoPos, gridPos)
+	}
+	if gridMore := app.Find("id:nav-more").Frame.Origin; gridMore != photoMore {
+		t.Fatalf("nav-more moved on mode switch: photo %+v, grid %+v", photoMore, gridMore)
 	}
 	if got := app.Find("id:nav-position").Text; got != "3 photos" {
 		t.Fatalf("nav-position in grid = %q, want 3 photos", got)
@@ -268,8 +272,13 @@ func TestToolbarNavigationZoomRotateAndPanels(t *testing.T) {
 		t.Fatal("toolbar-info and toolbar-profile should be removed from floating toolbar")
 	}
 
-	// Filmstrip & Right sidebar toggles, checking the pill never overlaps either.
-	app.Press("id:toolbar-filmstrip")
+	// The filmstrip has no button of its own: its key, its item in the
+	// "•••" menu, and the Right sidebar toggle, the pill never overlapping
+	// either.
+	if app.Exists("id:toolbar-filmstrip") {
+		t.Fatal("the toolbar should have no Filmstrip button")
+	}
+	app.Key("t")
 	strip := app.WaitFor("id:filmstrip", time.Second).WindowFrame()
 	pill := app.Find("id:toolbar-pill").WindowFrame()
 	if pill.Origin.Y+pill.Size.Height > strip.Origin.Y {
@@ -284,7 +293,8 @@ func TestToolbarNavigationZoomRotateAndPanels(t *testing.T) {
 	}
 	app.Press("id:right-sidebar-toggle")
 	app.WaitForGone("id:right-sidebar", time.Second)
-	app.Press("id:toolbar-filmstrip")
+	app.Press("id:nav-menu")
+	app.Press("role:menuitem Filmstrip")
 	app.WaitForGone("id:filmstrip", time.Second)
 }
 
@@ -294,7 +304,10 @@ func TestToolbarOverflowMenuAndPinning(t *testing.T) {
 	}
 	app, dir := toolbarApp(t, 900, 600, 3)
 	app.Hover("id:stage")
-	app.Press("id:toolbar-more")
+	if app.Exists("id:toolbar-more") {
+		t.Fatal("the floating toolbar should leave its actions to the top bar's \"•••\"")
+	}
+	app.Press("id:nav-menu")
 
 	// Open menu holds both HUD pills visible past the idle timeout.
 	app.Advance(toolbarIdleDelay + time.Second)
@@ -302,7 +315,7 @@ func TestToolbarOverflowMenuAndPinning(t *testing.T) {
 		t.Fatal("HUD hid while overflow menu was open")
 	}
 
-	// Pin both floating pills visible via the overflow menu.
+	// Pin both floating pills visible via the "•••" menu.
 	app.Press("role:menuitem Keep Toolbar Visible")
 	app.HoverOut()
 	app.Advance(toolbarIdleDelay + time.Second)
@@ -310,8 +323,8 @@ func TestToolbarOverflowMenuAndPinning(t *testing.T) {
 		t.Fatal("pinned HUD faded out")
 	}
 
-	// Move to Trash via the overflow menu.
-	app.Press("id:toolbar-more")
+	// Move to Trash via the "•••" menu.
+	app.Press("id:nav-menu")
 	app.Press("role:menuitem Move to Trash")
 	shown(t, app, "b.png")
 	if want := []string{filepath.Join(dir, "a.png")}; !slices.Equal(app.TrashedFiles, want) {
@@ -322,10 +335,13 @@ func TestToolbarOverflowMenuAndPinning(t *testing.T) {
 func TestToolbarCompactFoldsSecondaryControlsIntoMenu(t *testing.T) {
 	app, _ := toolbarApp(t, 400, 400, 2)
 	app.Hover("id:stage")
-	if app.Exists("id:nav-folder") || app.Exists("id:toolbar-rotate-left") {
-		t.Fatal("compact HUD should hide folder name and fold rotate into overflow menu")
+	if app.Exists("id:toolbar-rotate-left") {
+		t.Fatal("compact HUD should fold rotate into the \"•••\" menu")
 	}
-	app.Press("id:toolbar-more")
+	if w := app.Find("id:nav-title").Frame.Size.Width; w > navTitleNarrow {
+		t.Fatalf("compact title is %v wide, want at most %v", w, navTitleNarrow)
+	}
+	app.Press("id:nav-menu")
 	app.Press("role:menuitem Rotate Right")
 	if r := app.Find("id:photo:a.png").Style.Transform.Rotate; r != 90 {
 		t.Fatalf("rotation via compact overflow menu = %v, want 90", r)
@@ -360,9 +376,9 @@ func TestCopyPathFromOverflowAndContextMenus(t *testing.T) {
 	aPath := filepath.Join(dir, "a.png")
 	bPath := filepath.Join(dir, "b.png")
 
-	// Copy File Path from the floating bottom toolbar's overflow ("•••") menu.
+	// Copy File Path from the top bar's "•••" menu.
 	app.Hover("id:stage")
-	app.Press("id:toolbar-more")
+	app.Press("id:nav-menu")
 	app.Press("id:toolbar-copy-path")
 	if app.Clipboard != aPath {
 		t.Fatalf("overflow menu copied %q, want %q", app.Clipboard, aPath)
@@ -714,36 +730,41 @@ func TestToolbarMovesToTheTopBarFromSettings(t *testing.T) {
 		t.Fatal("the top bar shows the floating toolbar's one pill, want a pill for each group")
 	}
 	// Its groups are pills of their own, left to right just after the
-	// navigation pill, at its height and on its line.
+	// title and the view switch's pill, at its height and on its line, the
+	// "•••" pill last.
+	title := app.Find("id:nav-title").WindowFrame()
 	nav := app.Find("id:nav-pill").WindowFrame()
+	if nav.Origin.X != title.Origin.X+title.Size.Width+topBarPillGap {
+		t.Fatalf("the view switch %v should start %v after the title %v", nav, topBarPillGap, title)
+	}
 	end := nav.Origin.X + nav.Size.Width
-	for _, id := range []string{"toolbar-group-step", "toolbar-group-zoom", "toolbar-group-rotate", "toolbar-group-more"} {
+	for _, id := range []string{"toolbar-group-step", "toolbar-group-zoom", "toolbar-group-rotate", "nav-more"} {
 		f := app.Find("id:" + id).WindowFrame()
 		if f.Origin.X != end+topBarPillGap {
 			t.Fatalf("%s %v should start %v after the pill before it, which ends at %v", id, f, topBarPillGap, end)
 		}
 		if f.Size.Height != sidebarToggleSize || f.Origin.Y != nav.Origin.Y {
-			t.Fatalf("%s %v should match the navigation pill's height and line %v", id, f, nav)
+			t.Fatalf("%s %v should match the view switch's height and line %v", id, f, nav)
 		}
 		end = f.Origin.X + f.Size.Width
 	}
 	// Its buttons work there, and its menu opens below it.
 	app.Press("id:toolbar-next")
 	shown(t, app, "b.png")
-	more := app.Find("id:toolbar-group-more").WindowFrame()
-	app.Press("id:toolbar-more")
+	more := app.Find("id:nav-more").WindowFrame()
+	app.Press("id:nav-menu")
 	if item := app.Find("role:menuitem Keep Toolbar Visible").WindowFrame(); item.Origin.Y < more.Origin.Y+more.Size.Height {
-		t.Fatalf("the toolbar's menu item %v opens above its pill %v, want below", item, more)
+		t.Fatalf("the \"•••\" menu's item %v opens above its pill %v, want below", item, more)
 	}
 	app.Key("escape")
-	// It fades with the navigation pill, in whose row it sits.
+	// It fades with the title and the view switch, in whose row it sits.
 	if !app.Exists("id:nav-bar >> id:toolbar") {
-		t.Fatal("the top bar's toolbar isn't in the navigation pill's row")
+		t.Fatal("the top bar's toolbar isn't in the title's row")
 	}
 	app.HoverOut()
 	app.Advance(toolbarIdleDelay + time.Second)
 	if app.Find("id:nav-bar").Style.Opacity != 0 {
-		t.Fatal("the top bar's toolbar should fade with the navigation pill")
+		t.Fatal("the top bar's toolbar should fade with the title")
 	}
 	app.Hover("id:stage")
 	if app.Find("id:nav-bar").Style.Opacity != 1 {
@@ -759,13 +780,16 @@ func TestToolbarMovesToTheTopBarFromSettings(t *testing.T) {
 
 func TestToolbarInTheTopBarFoldsThenFloatsWhenNarrow(t *testing.T) {
 	app := topBarToolbarApp(t, 1200, toolbarTopBar)
-	if !inTopBar(app) || !app.Exists("id:toolbar-rotate-left") || !app.Exists("id:nav-folder") {
+	if !inTopBar(app) || !app.Exists("id:toolbar-rotate-left") {
 		t.Fatal("a wide window should show the whole toolbar in the top bar")
 	}
-	// Narrower, rotate folds into the menu and the folder's name goes.
+	// Narrower, rotate folds into the menu and the title narrows.
 	app = topBarToolbarApp(t, 800, toolbarTopBar)
-	if !inTopBar(app) || app.Exists("id:toolbar-rotate-left") || app.Exists("id:nav-folder") {
+	if !inTopBar(app) || app.Exists("id:toolbar-rotate-left") {
 		t.Fatal("a narrower window should keep the toolbar in the top bar, compact")
+	}
+	if w := app.Find("id:nav-title").Frame.Size.Width; w > navTitleNarrow {
+		t.Fatalf("the compact title is %v wide, want at most %v", w, navTitleNarrow)
 	}
 	// Too narrow for both, the toolbar floats over the stage.
 	app = topBarToolbarApp(t, 600, toolbarTopBar)

@@ -8,7 +8,7 @@ order: 5
 
 ## Settings Window (`⌘,`)
 
-Press `⌘,` (or choose **Pica → Settings…**, or open **Settings…** from the navigation or context menu) to configure Pica's core behavior. View toggles (`Folders Sidebar`, `Inspector`, `All Photos`, `Filmstrip`, `Show Clipping`, `Keep Toolbar Visible`, `Group RAW + JPEG`, and `Default in Pair`) live in the **View** menu bar so Settings stays clean and focused.
+Press `⌘,` (or choose **Pica → Settings…**, or open **Settings…** from the top bar's `•••` menu or the context menu) to configure Pica's core behavior. View toggles (`Folders Sidebar`, `Inspector`, `All Photos`, `Filmstrip`, `Show Clipping`, `Keep Toolbar Visible`, `Group RAW + JPEG`, and `Default in Pair`) live in the **View** menu bar so Settings stays clean and focused.
 
 ### When Pica Opens
 
@@ -20,7 +20,7 @@ Controls what appears when you launch Pica directly from Spotlight, Launchpad, o
 
 ### Toolbar
 
-- **Photo toolbar**: **Floating** *(default)* shows the toolbar (previous/next, zoom, rotate, Filmstrip and `•••`) over the bottom of the photo as you move the pointer. **Top Bar** puts it in the bar across the top of the window, as a row of small pills just after the navigation pill, so nothing covers the photo; it still fades with the navigation pill. In a narrow window rotate moves into `•••`, and in a very narrow one the toolbar floats over the photo again.
+- **Photo toolbar**: **Floating** *(default)* shows the toolbar (previous/next, zoom and rotate) over the bottom of the photo as you move the pointer. **Top Bar** puts it in the bar across the top of the window, as a row of small pills between the Single Photo / All Photos switch and `•••`, so nothing covers the photo; it still fades with the rest of the top bar. In a narrow window rotate moves into `•••`, and in a very narrow one the toolbar floats over the photo again.
 
 ### Thumbnail Cache
 
@@ -36,7 +36,7 @@ Controls what appears when you launch Pica directly from Spotlight, Launchpad, o
 ## Updates, Release Notes & Pica Preview
 
 - **Automatic Signed Updates**: Installed copies check daily for signed updates via **Sparkle** (macOS) or **WinSparkle** (Windows), showing curated release notes before installing. Choose **Pica → Check for Updates…** to check immediately.
-- **In-App Release Notes**: Choose **Pica → Release Notes…** (or **Release Notes…** in the top-left navigation menu) to browse every version's changelog with version filtering and direct links to [pica.flintwright.com/releases](https://pica.flintwright.com/releases/).
+- **In-App Release Notes**: Choose **Pica → Release Notes…** (or **Release Notes…** in the top bar's `•••` menu) to browse every version's changelog with version filtering and direct links to [pica.flintwright.com/releases](https://pica.flintwright.com/releases/).
 - **Pica Preview (macOS rolling builds)**: Want to test new features as soon as they merge to `main`? Install **Pica Preview** side-by-side (`Pica Preview.app`, mint icon, isolated preferences and silent background Sparkle updates) without touching your stable `Pica.app`:
   ```sh
   curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh
