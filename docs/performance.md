@@ -127,7 +127,12 @@ Scenarios measured jointly for **M3 (Viewable)** and **M4 (Full Render)**:
 ### M5. Button Click Visual Feedback Latency (`input.button.*`)
 Time from injecting a native macOS pointer press on a visible button (`t0`) until the
 first `CADisplayLink` display frame *after* the reactive commit has been applied to
-AppKit / Core Animation (`t_frame - t0`), with zero `settle()` padding.
+AppKit / Core Animation (`t_frame - t0`), with zero `settle()` padding. The probe asks
+for that frame from the pass after the one that changes the state: a frame asked for
+in that pass can come from a frame message already queued in it, before the change is
+committed, as a click's several events often queue one. Results before this was so
+(the reference baseline below among them) read buttons up to a frame too fast, some
+at under a millisecond from the change to the frame.
 
 Buttons benchmarked (with per-button breakdown + aggregate p50 / p95 / max):
 - `sidebar_toggle` (left Folders sidebar toggle)
