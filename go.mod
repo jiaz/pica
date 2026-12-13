@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
-	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261211.0.20261212143310-6ba14eec9724
+	github.com/nsgo-dev/nsgo v0.6.1-nightly.20261212.0.20261213114055-80d9bb7240ac
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.51.0
 )
@@ -44,13 +44,6 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 
 // Temporary soft fork on jiaz/nsgo (branch pica: upstream main plus pending
 // upstream fixes); drop once merged upstream and Pica upgrades:
-//   - A test's hover enters a view again after a pick left it (branch
-//     fix/macos-test-hover-reenter, https://github.com/nsgo-dev/nsgo/pull/4195).
-//   - Scroll edges show only over content scrolled under and fade it over a
-//     see-through background, as AppKit's do (branch fix/macos-edge-under,
-//     https://github.com/nsgo-dev/nsgo/pull/4197): the Navigation list's rows
-//     soften under its header as in Finder's sidebar, and stay drawn while
-//     the list scrolls, as the fade follows the content's translation.
 //   - An image view decodes again one size at a time while it resizes
 //     (branch fix/apple-one-redecode-in-flight,
 //     https://github.com/nsgo-dev/nsgo/pull/4369): zooming a large photo runs
@@ -59,16 +52,8 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     (branch perf/apple-decode-in-screen-space,
 //     https://github.com/nsgo-dev/nsgo/pull/4370): commits showing new
 //     thumbnails or photos no longer convert them on the main thread.
-//   - Views answer isFlipped and other constant methods natively instead of
-//     through Go callbacks (branch perf/apple-native-constant-methods,
-//     https://github.com/nsgo-dev/nsgo/pull/4395): a window resize no
-//     longer spends half its main thread in purego answering AppKit.
 //   - An application menu set again unchanged is left out of the commit
 //     (branch perf/core-keep-unchanged-menu,
 //     https://github.com/nsgo-dev/nsgo/pull/4401): stepping to the next photo
 //     no longer has macOS rebuild the menu bar.
-//   - The app's bundle name is read once per language (branch
-//     perf/apple-cache-bundle-name, https://github.com/nsgo-dev/nsgo/pull/4400):
-//     a menu bar rebuilt as a panel toggles no longer reads it from disk for
-//     each title.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261213013133-f7c09201be39
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261213.0.20261213120123-122203de5b71
