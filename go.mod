@@ -63,4 +63,12 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     through Go callbacks (branch perf/apple-native-constant-methods,
 //     https://github.com/nsgo-dev/nsgo/pull/4395): a window resize no
 //     longer spends half its main thread in purego answering AppKit.
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261212221812-ca0b06858051
+//   - An application menu set again unchanged is left out of the commit
+//     (branch perf/core-keep-unchanged-menu,
+//     https://github.com/nsgo-dev/nsgo/pull/4401): stepping to the next photo
+//     no longer has macOS rebuild the menu bar.
+//   - The app's bundle name is read once per language (branch
+//     perf/apple-cache-bundle-name, https://github.com/nsgo-dev/nsgo/pull/4400):
+//     a menu bar rebuilt as a panel toggles no longer reads it from disk for
+//     each title.
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261212.0.20261213013133-f7c09201be39
