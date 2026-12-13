@@ -94,7 +94,7 @@ func TestClipsAreListedInOrderAndOpenPausedOnTheirFirstFrame(t *testing.T) {
 	if c.Frame.Size.Width != 900 {
 		t.Fatalf("b.mp4's frame = %+v, want the stage's", c.Frame)
 	}
-	app.Surface("title:b.mp4")
+	titled(t, app, "b.mp4")
 	// No photo view decodes a clip.
 	if app.Exists("id:photo:b.mp4") || app.Exists("id:photo:c.MOV") {
 		t.Fatal("a clip mounted an image view")
@@ -132,7 +132,7 @@ func TestSpacePlaysAndPausesAClipAndStepsOnAPhoto(t *testing.T) {
 	if !paused(t, app, "b.mp4") {
 		t.Fatal("a held Space didn't pause the clip once")
 	}
-	app.Surface("title:b.mp4")
+	titled(t, app, "b.mp4")
 	// A click on the picture plays it, and again pauses it.
 	app.Press("id:clip:b.mp4")
 	if paused(t, app, "b.mp4") {

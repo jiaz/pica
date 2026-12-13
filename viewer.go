@@ -1107,6 +1107,37 @@ func (v *viewer) title() string {
 	return locales.AppName(v.cx)
 }
 
+// followTitle titles the window after the current photo or folder. A
+// change after the first comes a frame after the commit that made it, so a
+// step's commit carries the photo and not the window's title: on macOS,
+// setting it lays the title bar out again, a millisecond or two of the main
+// thread, for a title the window's own bar hides and only the Window menu,
+// Mission Control and VoiceOver show. Steps faster than frames set it once.
+func (v *viewer) followTitle(cx *core.Scope) {
+	started, armed := false, false
+	var latest string
+	cx.Effect(func() {
+		latest = v.title()
+		if !started {
+			started = true
+			cx.SetTitle(latest)
+			return
+		}
+		if armed {
+			return
+		}
+		armed = true
+		// Armed from a post, under cx, rather than under this effect, whose
+		// next run would dispose of the frame callback.
+		cx.Post(func() {
+			cx.RequestAnimationFrame(func(time.Time) {
+				armed = false
+				cx.SetTitle(latest)
+			})
+		})
+	})
+}
+
 // view is the window's content: on Windows, a dedicated full-width title bar
 // sits above the sidebar and stage; on macOS, the sidebar runs full height
 // under the window controls, and a top bar spans the stage and the Inspector

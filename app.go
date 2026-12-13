@@ -63,7 +63,7 @@ func Root(cx *core.Scope) core.Node {
 	v.bindZoomKeys()
 	v.bindActionKeys()
 	cx.Effect(func() { desktop.SetApplicationMenu(cx, v.menu(locales.For(cx))) })
-	cx.Effect(func() { cx.SetTitle(v.title()) })
+	v.followTitle(cx)
 	return v.view()
 }
 
