@@ -136,7 +136,7 @@ func (v *viewer) profileBrowserPane(cx *core.Scope) core.Node {
 	)
 
 	body := core.Show{
-		When: func() bool { return len(v.rawProfiles(v.current())) > 0 },
+		When: func() bool { return len(v.rawProfiles(v.inspected())) > 0 },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Scroll{
 				TestID:   "profile-browser-list",
@@ -160,7 +160,7 @@ func (v *viewer) profileBrowserPane(cx *core.Scope) core.Node {
 			return core.Text{
 				TestID: "profile-browser-message",
 				ContentFunc: func() string {
-					p := v.current()
+					p := v.inspected()
 					v.rawSync.Get()
 					if rawengine.IsRAW(p) && v.raw != nil && v.raw.Available() && !v.rawFailed[p] && !v.hasRawFrame(p) {
 						return locales.InspectorRawLoading(cx)
@@ -219,7 +219,7 @@ func (v *viewer) profileRow(cx *core.Scope, l *profileList, name string) core.No
 			delete(l.tops, name)
 		}
 	})
-	chosen := func() bool { return strings.EqualFold(v.rawProfileName(v.current()), name) }
+	chosen := func() bool { return strings.EqualFold(v.rawProfileName(v.inspected()), name) }
 	lit := func() (bool, bool) {
 		hl := v.highlightedProfile()
 		on := strings.EqualFold(hl.name, name)

@@ -838,6 +838,17 @@ func (v *viewer) current() string {
 	return f.Path(v.index.Get())
 }
 
+// inspected is the photo the Inspector shows: the current one, or, while
+// it is closed and hidden, the one it showed as it hid, so a closed
+// Inspector follows no step and catches up as it opens.
+func (v *viewer) inspected() string {
+	if v.infoPanel.hidden.Get() {
+		p, _ := v.infoPanel.marked.(string)
+		return p
+	}
+	return v.current()
+}
+
 // currentUntracked returns the current photo's path without subscribing.
 func (v *viewer) currentUntracked() string {
 	f := v.folder.GetUntracked()
@@ -1149,6 +1160,16 @@ func (v *viewer) view() core.Node {
 	})
 	v.sidebarPanel.follow(v.cx, v.sidebarShown.Get, v.sidebarShown.Get)
 	v.infoPanel.follow(v.cx, func() bool { return v.infoShown.Get() && v.current() != "" }, v.infoShown.Get)
+	// The filmstrip's cells load the thumbnails of the folder they show, so a
+	// closed filmstrip stays built for its folder only, as the grid does.
+	v.stripPanel.keep = func() any {
+		if f := v.folder.Get(); f != nil {
+			return f.Dir
+		}
+		return ""
+	}
+	v.stripPanel.mark = func() any { return v.index.Get() }
+	v.infoPanel.mark = func() any { return v.current() }
 	v.stripPanel.follow(v.cx, func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, v.stripShown.Get)
 	return core.View{
 		StyleFunc: func() core.Style {

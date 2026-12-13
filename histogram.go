@@ -492,7 +492,7 @@ func formatClipPercent(pct float64) string {
 // exposureSummary returns Lightroom's compact camera exposure summary line
 // below the histogram (e.g. "ISO 100   50 mm   ƒ/2.8   1/250 s").
 func (v *viewer) exposureSummary(cx *core.Scope) string {
-	p := v.current()
+	p := v.inspected()
 	if p == "" {
 		return ""
 	}
@@ -530,7 +530,7 @@ func (v *viewer) histogramSectionBody(cx *core.Scope) core.Node {
 		},
 		Draw: func(d *core.Drawing, size core.Size) {
 			v.histSync.Get()
-			p := v.current()
+			p := v.inspected()
 			_, entry := v.lookupHist(p)
 			hoverZone := v.histHoverZone.Get()
 			hoverBin := v.histHoverBin.Get()
@@ -550,7 +550,7 @@ func (v *viewer) histogramSectionBody(cx *core.Scope) core.Node {
 		}
 		clipInfo := func() histogram.ClipInfo {
 			v.histSync.Get()
-			_, entry := v.lookupHist(v.current())
+			_, entry := v.lookupHist(v.inspected())
 			if entry == nil || !entry.data.Valid {
 				return histogram.ClipInfo{}
 			}
