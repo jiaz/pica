@@ -48,7 +48,7 @@ func TestStartupLastFolderOpensRememberedDirectory(t *testing.T) {
 		fileURL(filepath.Join(dir, "a.png")): {Width: 400, Height: 300},
 	}
 	shown(t, app, "a.png")
-	app.Surface("title:a.png")
+	titled(t, app, "a.png")
 }
 
 func TestStartupMissingLastFolderFallsBackToEmpty(t *testing.T) {

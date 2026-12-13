@@ -85,6 +85,13 @@ func shown(t *testing.T, app *nsgotest.App, name string) {
 
 // load reports photo name's picture loaded, as the platform does once it
 // decodes it; headless nothing decodes.
+// titled waits for the main window's title to be title, which follows the
+// current photo a frame after it changes (followTitle).
+func titled(t *testing.T, app *nsgotest.App, title string) {
+	t.Helper()
+	app.WaitUntil(2*time.Second, func() bool { return app.Title == title })
+}
+
 func load(app *nsgotest.App, name string) {
 	size := core.Size{Width: 10, Height: 10}
 	for uri, s := range app.ImageSizes {
@@ -142,11 +149,11 @@ func TestDroppedPhotoShowsFittedAndArrowsMoveThroughFolder(t *testing.T) {
 		t.Fatalf("a.png's opacity = %v, want 0", v.Style.Opacity)
 	}
 
-	app.Surface("title:b.png") // the window's title is the photo's name
+	titled(t, app, "b.png") // the window's title is the photo's name
 
 	app.Key("right")
 	shown(t, app, "c.png")
-	app.Surface("title:c.png")
+	titled(t, app, "c.png")
 	app.Key("end")
 	shown(t, app, "d.png")
 	app.Key("right") // the last photo stays
@@ -320,7 +327,7 @@ func TestJumpKeepsTheLastPhotoUntilTheNextDecodes(t *testing.T) {
 	if v := app.Find("id:photo:a.png"); v.Style.Opacity != 1 {
 		t.Fatalf("a.png left the screen before j.png could show (opacity %v)", v.Style.Opacity)
 	}
-	app.Surface("title:j.png")
+	titled(t, app, "j.png")
 	load(app, "j.png")
 	shown(t, app, "j.png")
 	app.WaitForGone("id:photo:a.png", time.Second)
