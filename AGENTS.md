@@ -72,7 +72,12 @@ they keep compiling.
 - `panels.go`: the folder sidebar, the inspector and the filmstrip sliding in and out as they are
   toggled: each mounts in a slot of no size that clips it, which opens at the next frame and closes
   under `AnimateLayout`, the content pinned to the slot's inner edge; anything other than a toggle
-  shows or hides them at once. `panels_test.go` follows the slides headless frame by frame
+  shows or hides them at once. Closed, a panel's content stays built, hidden (`VisibilityHidden`),
+  so opening it again shows the views it has: the filmstrip only for the folder it showed (`keep`),
+  and the inspector holding the photo it showed (`mark`, `viewer.inspected`), so neither follows a
+  step unseen; shown again unchanged, it slides in the same commit, and otherwise catches up in the
+  slot of no size first. What a panel loads (EXIF, histograms, folder listings) waits on its
+  shown flag (`infoShown`, `sidebarShown`), not on its views being built. `panels_test.go` follows the slides headless frame by frame
   (`ManualFrames`, `ShownFrame`); `panels_darwin_test.go` has `TestPanelsToggleOnMac` (each panel
   in a real window), which `./scripts/panel-evidence.sh` records at 60 fps, on a git ref with
   `--ref` for the before.

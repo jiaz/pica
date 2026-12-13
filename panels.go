@@ -30,23 +30,69 @@ const (
 )
 
 // panel is a sidebar's or the filmstrip's state on screen: mounted holds its
-// content, and open gives its slot the panel's full size.
+// content, open gives its slot the panel's full size, and hidden hides the
+// content of a closed panel kept built.
 //
 // Opening mounts the content in a slot of no size, then opens the slot in
 // the next commit, animated, so the content slides in from the window's
-// edge; closing shrinks the slot, animated, and unmounts the content once it
-// has slid out. Only the user's toggle slides it: anything else that shows
-// or hides it (the grid taking the stage, the last photo going) does so at
-// once.
+// edge; closing shrinks the slot, animated, and hides the content once it
+// has slid out. The content stays built, hidden, so opening the panel again
+// shows the views it has rather than building them anew, which takes the
+// main thread several times as long; a panel whose keep says so is taken
+// down instead (keep). Shown again with what it showed as it hid (mark),
+// the content slides in at once; otherwise it catches up in the slot of no
+// size first, as it mounts. Only the user's toggle slides it: anything else
+// that shows or hides it (the grid taking the stage, the last photo going)
+// does so at once.
 type panel struct {
 	mounted *core.Signal[bool]
 	open    *core.Signal[bool]
+	hidden  *core.Signal[bool]
 	target  bool // where the panel is headed
 	gen     int  // the latest change, so a superseded step does nothing
+
+	// keep, when set, says what a closed panel's content shows that it
+	// can't follow unseen (the folder the filmstrip's cells load
+	// thumbnails for): the content stays built while keep returns what it
+	// returned as the panel hid, keptAs.
+	keep   func() any
+	keptAs any
+
+	// mark, when set, says what the content shows that it holds unseen
+	// while hidden (the Inspector's photo, the filmstrip's scroll): marked
+	// is what it returned as the panel hid.
+	mark   func() any
+	marked any
 }
 
 func newPanel(cx *core.Scope) *panel {
-	return &panel{mounted: core.NewSignal(cx, false), open: core.NewSignal(cx, false)}
+	return &panel{mounted: core.NewSignal(cx, false), open: core.NewSignal(cx, false), hidden: core.NewSignal(cx, false)}
+}
+
+// built says whether p's content is built: mounted, and not hidden for
+// something keep no longer returns.
+func (p *panel) built() bool {
+	if !p.mounted.Get() {
+		return false
+	}
+	return !p.hidden.Get() || p.keep == nil || p.keep() == p.keptAs
+}
+
+// hide hides p's content, kept built while keep returns what it does now.
+func (p *panel) hide() {
+	if p.keep != nil {
+		p.keptAs = p.keep()
+	}
+	if p.mark != nil {
+		p.marked = p.mark()
+	}
+	p.hidden.Set(true)
+}
+
+// kept says whether p's content is built, hidden, showing what mark
+// returns now.
+func (p *panel) kept() bool {
+	return p.hidden.Get() && p.built() && (p.mark == nil || p.mark() == p.marked)
 }
 
 // follow keeps p showing while want says so, sliding when toggled changes.
@@ -72,13 +118,25 @@ func (p *panel) set(cx *core.Scope, want, animate bool) {
 	// would dispose of it.
 	switch {
 	case !animate:
-		p.mounted.Set(want)
 		p.open.Set(want)
-	case want && !p.mounted.GetUntracked():
-		// The content mounts in a slot of no size first, and the slot opens
-		// at the next frame, once the platform has it, so the content slides
-		// in rather than fading in where it ends.
+		if want {
+			p.mounted.Set(true)
+			p.hidden.Set(false)
+		} else if p.mounted.GetUntracked() {
+			// What keep reads is not what the effect calling set follows.
+			cx.Untrack(p.hide)
+		}
+	case want && core.Untracked(cx, p.kept):
+		// Kept as it was: it shows and slides in the same commit.
+		p.hidden.Set(false)
+		cx.AnimateLayout(panelSlide)
+		p.open.Set(true)
+	case want && (!p.mounted.GetUntracked() || p.hidden.GetUntracked()):
+		// The content mounts, or shows again, in a slot of no size first,
+		// and the slot opens at the next frame, once the platform has it,
+		// so the content slides in rather than fading in where it ends.
 		p.mounted.Set(true)
+		p.hidden.Set(false)
 		cx.Post(func() {
 			cx.RequestAnimationFrame(func(time.Time) {
 				if p.gen == gen {
@@ -97,7 +155,7 @@ func (p *panel) set(cx *core.Scope, want, animate bool) {
 		cx.Post(func() {
 			cx.AfterFunc(panelSlideDuration, func() {
 				if p.gen == gen {
-					p.mounted.Set(false)
+					p.hide()
 				}
 			})
 		})
@@ -117,7 +175,7 @@ func (p *panel) slot(testID string, edge panelEdge, size core.Points, content fu
 	case panelBottom:
 		inner.Left, inner.Right, inner.Top, inner.Height = core.Pt(0), core.Pt(0), core.Pt(0), core.Pt(size)
 	}
-	return core.Show{When: p.mounted.Get, Then: func(cx *core.Scope) core.Node {
+	return core.Show{When: p.built, Then: func(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: testID,
 			StyleFunc: func() core.Style {
@@ -133,7 +191,18 @@ func (p *panel) slot(testID string, edge panelEdge, size core.Points, content fu
 				}
 				return s
 			},
-			Children: []core.Node{core.View{Style: inner, Children: []core.Node{content(cx)}}},
+			Children: []core.Node{core.View{
+				StyleFunc: func() core.Style {
+					s := inner
+					if p.hidden.Get() {
+						// Hidden, it draws nothing and takes no clicks,
+						// focus or VoiceOver.
+						s.Visibility = core.VisibilityHidden
+					}
+					return s
+				},
+				Children: []core.Node{content(cx)},
+			}},
 		}
 	}}
 }

@@ -87,7 +87,7 @@ func (v *viewer) readDetails() {
 // infoRows are the current photo's lines of the panel, in the language
 // the app shows.
 func (v *viewer) infoRows(cx *core.Scope) []infoRow {
-	p := v.current()
+	p := v.inspected()
 	if p == "" {
 		return nil
 	}

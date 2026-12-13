@@ -577,6 +577,12 @@ func (v *viewer) strip(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		i := v.index.Get()
 		f := v.folder.Get()
+		if v.stripPanel.hidden.Get() {
+			// Closed, it scrolls nothing, which would build cells and load
+			// their thumbnails for no one; it jumps to the photo as it shows.
+			lastScroll = time.Time{}
+			return
+		}
 		now := time.Now()
 		animated := false
 		if !lastScroll.IsZero() {
