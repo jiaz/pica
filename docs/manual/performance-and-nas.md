@@ -27,7 +27,7 @@ Measured on Apple silicon Macs with 24 MP JPEGs and 33 MP Sony α7 V RAWs (`ARW`
 | --- | --- |
 | **Cold launch** (double-click JPEG to photo on screen) | **280 ms** median (`~220 ms` direct binary) |
 | **Next / previous photo** (lookahead prefetched) | **Instant** (< 16 ms, `0%` blank frames) |
-| **Stepping photos with the Filmstrip open** (it scrolls to each) | **0–0.7%** frames dropped, **5–7 ms** of hitches a second |
+| **Stepping photos with the Filmstrip open** (it scrolls to each) | **0%** frames dropped, **5–7 ms** of hitches a second |
 | **Uncached jump across folder** (24 MP JPEG) | **51–64 ms** |
 | **Cold jump to small-preview RAW** (Fujifilm RAF) | **30–45 ms** (~10× faster than ImageIO decode, filling window cleanly) |
 | **Revisit developed RAW** (4096 px disk master hit) | **~41–44 ms** median (~10× faster than re-developing) |
