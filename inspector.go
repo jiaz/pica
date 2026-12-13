@@ -236,7 +236,7 @@ func (v *viewer) inspectorSections() []inspectorSection {
 			title:           locales.InspectorLensCorrection,
 			icon:            icons.Aperture,
 			defaultExpanded: true,
-			visible:         func() bool { return rawengine.IsRAW(v.current()) },
+			visible:         func() bool { return rawengine.IsRAW(v.inspected()) },
 			body:            v.lensCorrectionSectionBody,
 		},
 		{
@@ -488,7 +488,7 @@ type rawProfileRow struct {
 }
 
 func (v *viewer) rawProfileRows() []rawProfileRow {
-	opts := v.rawProfiles(v.current())
+	opts := v.rawProfiles(v.inspected())
 	if len(opts) == 0 {
 		return nil
 	}
@@ -563,7 +563,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 
 	profileControl := core.Show{
-		When: func() bool { return len(v.rawProfiles(v.current())) > 0 },
+		When: func() bool { return len(v.rawProfiles(v.inspected())) > 0 },
 		Then: func(cx *core.Scope) core.Node {
 			field := base.Button{
 				TestID:    "basic-profile-field",
@@ -594,7 +594,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						TestID:        "basic-profile-value",
-						ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.current())) },
+						ContentFunc:   func() string { return validUTF8(v.rawProfileName(v.inspected())) },
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
@@ -623,7 +623,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 			return core.Text{
 				TestID: "basic-profile-status",
 				ContentFunc: func() string {
-					p := v.current()
+					p := v.inspected()
 					v.rawSync.Get()
 					if v.raw != nil && v.raw.Available() && !v.rawFailed[p] {
 						return locales.InspectorRawLoading(cx)
@@ -642,7 +642,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 		Style:  core.Style{Padding: core.Edges{Top: 4, Right: 14, Bottom: 12, Left: 14}, Gap: 8},
 		Children: []core.Node{
 			core.Show{
-				When: func() bool { return rawengine.IsRAW(v.current()) },
+				When: func() bool { return rawengine.IsRAW(v.inspected()) },
 				Then: func(cx *core.Scope) core.Node {
 					return adjustmentFieldRow(cx, "basic-profile-row", func() string { return locales.InspectorProfile(cx) }, profileControl)
 				},
@@ -718,13 +718,13 @@ func (v *viewer) lensCorrectionSectionBody(cx *core.Scope) core.Node {
 			},
 			core.Show{
 				When: func() bool {
-					_, _, _, loaded := v.rawLensInfo(v.current())
+					_, _, _, loaded := v.rawLensInfo(v.inspected())
 					return loaded
 				},
 				Then: func(cx *core.Scope) core.Node {
 					return core.Show{
 						When: func() bool {
-							_, src, _, _ := v.rawLensInfo(v.current())
+							_, src, _, _ := v.rawLensInfo(v.inspected())
 							return src != rawengine.LensSourceNone
 						},
 						Then: func(cx *core.Scope) core.Node {
@@ -745,7 +745,7 @@ func (v *viewer) lensCorrectionSectionBody(cx *core.Scope) core.Node {
 									core.Text{
 										TestID: "lens-correction-profile",
 										ContentFunc: func() string {
-											name, _, _, _ := v.rawLensInfo(v.current())
+											name, _, _, _ := v.rawLensInfo(v.inspected())
 											return validUTF8(name)
 										},
 										MaxLines:      2,
@@ -765,7 +765,7 @@ func (v *viewer) lensCorrectionSectionBody(cx *core.Scope) core.Node {
 									core.Text{
 										TestID: "lens-correction-source",
 										ContentFunc: func() string {
-											_, src, _, _ := v.rawLensInfo(v.current())
+											_, src, _, _ := v.rawLensInfo(v.inspected())
 											if !v.rawLensCorrectionEnabled() {
 												return locales.InspectorLensDisabledHint(cx)
 											}
@@ -882,7 +882,7 @@ func (v *viewer) lensCorrectionSectionBody(cx *core.Scope) core.Node {
 					return core.Text{
 						TestID: "lens-correction-status",
 						ContentFunc: func() string {
-							p := v.current()
+							p := v.inspected()
 							v.rawSync.Get()
 							if v.raw != nil && v.raw.Available() && !v.rawFailed[p] {
 								return locales.InspectorLensLoading(cx)
