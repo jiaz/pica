@@ -923,9 +923,15 @@ func (v *viewer) photoWindow() []string {
 		}
 		return paths
 	}
+	// Neighbors not decoded yet wait while a filmstrip cell waits for its
+	// thumbnail: both read from the same disk or server, and a photo's full
+	// file would hold up the strip's small reads.
+	hold := v.stripShown.Get() && v.src.stripWaiting()
 	paths := make([]string, 0, hi-lo+1)
 	for j := lo; j <= hi; j++ {
-		paths = append(paths, f.Path(j))
+		if q := f.Path(j); !hold || j == i || v.isLoaded(q) {
+			paths = append(paths, q)
+		}
 	}
 	return paths
 }

@@ -192,7 +192,8 @@ clip too.
 - The photo fits the window on a dark background, never upscaled past 100% when fitting.
 - ← / → (and Space / Shift+Space) go to the next and previous photo; Home / End to the first and last.
 - The two photos on each side of the current one are decoded ahead, so moving to them shows no blank
-  frame.
+  frame. With the filmstrip open they wait until its cells in view have their thumbnails: both read
+  from the same disk or server, and a photo's whole file would hold up the strip's small reads.
 - Animated pictures play.
 - **Clips** (see [Clips](#clips)) are stepped to like photos, in their name's place in the folder.
   Arriving at a clip shows its first frame, paused, the photo before it showing until the frame

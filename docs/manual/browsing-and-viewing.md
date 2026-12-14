@@ -17,7 +17,7 @@ Open images in whichever way fits your workflow:
 - **File Menu & Shortcuts**: Press `⌘O` (**File → Open…**, or **Open…** in an empty window) to pick a photo, or on a Mac a video clip, or `⇧⌘O` (**File → Open Folder…**) to open a directory.
 - **Command Line**: Run `open -a Pica /path/to/photo.arw` or `open -a Pica /path/to/folder`.
 
-When you open a single photo, Pica automatically loads all supported photos in its folder in **Finder's natural sort order** (`IMG_2` comes before `IMG_10`, case-insensitive). Two neighboring photos on each side are decoded ahead of time so stepping with arrow keys never flashes a blank frame.
+When you open a single photo, Pica automatically loads all supported photos in its folder in **Finder's natural sort order** (`IMG_2` comes before `IMG_10`, case-insensitive). Two neighboring photos on each side are decoded ahead of time so stepping with arrow keys never flashes a blank frame. With the filmstrip open, they wait until its thumbnails have loaded, so on a NAS the strip fills first.
 
 ## Single Photo Stage & Floating HUD
 

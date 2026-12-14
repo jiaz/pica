@@ -414,6 +414,45 @@ func TestWindowKeepsDecodedNeighborsWhileJumping(t *testing.T) {
 	app.WaitFor("id:photo:h.png", time.Second)
 }
 
+// TestNeighborsWaitForTheFilmstrip keeps photos not decoded yet off the stage
+// while filmstrip cells wait for their thumbnails, so the strip's small reads
+// go first, and decodes them once the cells have them.
+func TestNeighborsWaitForTheFilmstrip(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("holds a cell's thumbnail back, as only a headless test can")
+	}
+	var v *viewer
+	onViewerCreated = func(nv *viewer) { v = nv }
+	t.Cleanup(func() { onViewerCreated = nil })
+	app := nsgotest.Start(t, Root, stageSize400)
+	sizes := make([]image.Point, 6)
+	for i := range sizes {
+		sizes[i] = image.Pt(10, 10)
+	}
+	dir := photos(t, app, sizes...) // a.png .. f.png
+
+	app.DropFiles("id:stage", fileURL(filepath.Join(dir, "c.png")))
+	shown(t, app, "c.png")
+	load(app, "b.png")
+	app.WaitFor("id:photo:e.png", time.Second)
+
+	// The filmstrip opens with its thumbnail workers held, so its cells wait.
+	app.Post(func() { v.src.setOpening(true) })
+	app.Key("t")
+	app.WaitFor("id:filmstrip >> label:f.png", time.Second)
+	app.WaitForGone("id:photo:e.png", time.Second)
+	if app.Exists("id:photo:d.png") || app.Exists("id:photo:a.png") {
+		t.Fatal("neighbors not decoded yet stayed on the stage while filmstrip cells waited")
+	}
+	if !app.Exists("id:photo:c.png") || !app.Exists("id:photo:b.png") {
+		t.Fatal("the current photo and a decoded neighbor should stay on the stage")
+	}
+
+	app.Post(func() { v.src.setOpening(false) })
+	app.WaitFor("id:photo:e.png", time.Second)
+	app.WaitFor("id:photo:a.png", time.Second)
+}
+
 func TestRapidKeySweepDefersIntermediateFullResStageLoads(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("checks debounced stage mounting before settle timer fires")
