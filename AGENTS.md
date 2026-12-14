@@ -306,6 +306,7 @@ go tool nsgo test -target macos -run TestPerformanceOnMac   # the performance ta
 ./scripts/push-ci.sh                                 # dual-push current branch to origin + gitlab (triggers gitlab-ci/macos)
 ./scripts/push-ci.sh --sync-main                     # fast-forward gitlab/main from origin/main (ci.skip)
 go tool nsgo build                                   # dist/: the .app, installers in dist/releases
+swift scripts/open-with.swift clip.mp4 photo.jpg     # the apps LaunchServices offers for each file, its default marked (in a test VM: installing a build registers the stable app's id)
 ```
 
 `-target macos` tests and screen captures run on the test Mac, `ssh test-mac` (an alias in your

@@ -44,9 +44,14 @@ release:
 updates:
   key: u6aUOuNrItio/UqWrB9/ymM0FKU0MageAT8wK40sslg=
 
-# The pictures Pica opens from the Finder, the Dock and Open With. Each imports the system's own
-# type, so Pica adds itself as a viewer without claiming the type. Windows and Linux decode only
-# JPEG, PNG, GIF, WebP and SVG for now; the others are registered for macOS.
+# The pictures and clips Pica opens from the Finder, the Dock and Open With. Each imports the
+# system's own type, so Pica adds itself as a viewer, offered in Open With, without claiming the
+# type or becoming its default app. Windows and Linux decode only JPEG, PNG, GIF, WebP and SVG for
+# now; the other pictures are registered for macOS. The clips are registered on macOS only, the one
+# platform whose folders list clips: the kinds a folder lists (internal/folder's videos) other than
+# MTS, M2TS, MXF and CRM. LaunchServices makes the only app that names a type its default, at any
+# rank, and QuickTime Player names none of those four (it claims public.movie), so declaring them
+# would make Pica their default app.
 file_types:
   - name: JPEG image
     id: public.jpeg
@@ -228,3 +233,31 @@ file_types:
     mime: [image/x-phaseone-iiq]
     role: viewer
     conforms: [public.image]
+  - name: MPEG-4 movie
+    id: public.mpeg-4
+    extensions: [mp4]
+    mime: [video/mp4]
+    role: viewer
+    conforms: [public.movie]
+    platforms: [macos]
+  - name: QuickTime movie
+    id: com.apple.quicktime-movie
+    extensions: [mov]
+    mime: [video/quicktime]
+    role: viewer
+    conforms: [public.movie]
+    platforms: [macos]
+  - name: MPEG-4 video
+    id: com.apple.m4v-video
+    extensions: [m4v]
+    mime: [video/x-m4v]
+    role: viewer
+    conforms: [public.mpeg-4]
+    platforms: [macos]
+  - name: AVI movie
+    id: public.avi
+    extensions: [avi]
+    mime: [video/avi]
+    role: viewer
+    conforms: [public.movie]
+    platforms: [macos]

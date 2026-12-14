@@ -12,8 +12,8 @@ Pica treats every folder on your drive or NAS as a ready-to-browse shoot. No cat
 
 Open images in whichever way fits your workflow:
 
-- **Finder / File Manager**: Double-click any supported photo, or right-click and choose **Open With → Pica**.
-- **Drag and Drop**: Drag a single photo or an entire folder onto the Pica window or Dock icon.
+- **Finder / File Manager**: Double-click any supported photo, or right-click and choose **Open With → Pica**. On a Mac, **Open With** offers Pica for MP4, MOV, M4V and AVI clips too; double-clicking a clip still opens it in QuickTime Player, or whichever app your Mac opens that kind of video with, since Pica never takes over as a clip's default app. AVCHD's MTS and M2TS, MXF and CRM clips aren't in **Open With**, because listing Pica there would make it their default app; open them from Pica's window instead.
+- **Drag and Drop**: Drag a single photo, a clip on a Mac, or an entire folder onto the Pica window or Dock icon.
 - **File Menu & Shortcuts**: Press `⌘O` (**File → Open…**, or **Open…** in an empty window) to pick a photo, or on a Mac a video clip, or `⇧⌘O` (**File → Open Folder…**) to open a directory.
 - **Command Line**: Run `open -a Pica /path/to/photo.arw` or `open -a Pica /path/to/folder`.
 
@@ -93,7 +93,7 @@ If your camera writes both a RAW file and a companion JPEG or HEIF (`DSC01061.AR
 
 ## Playing Clips
 
-On a Mac, a folder's video clips sit among its photos in name order, so a card's or an import's clips are a step away: MP4, MOV and M4V, AVCHD's MTS and M2TS, AVI, MXF and Canon's CRM, the same kinds the [Import window](./importing.md) copies as video.
+On a Mac, a folder's video clips sit among its photos in name order, so a card's or an import's clips are a step away: MP4, MOV and M4V, AVCHD's MTS and M2TS, AVI, MXF and Canon's CRM, the same kinds the [Import window](./importing.md) copies as video. A clip you find in Finder, Spotlight or Downloads opens in Pica with **Open With → Pica** or a drop on the Dock icon (MP4, MOV, M4V and AVI), a drop on the window or `⌘O` (every kind), and brings its folder along, as a photo does.
 
 - **Arriving at a clip** shows its first frame, paused: the photo before it stays on screen until the frame is ready (about a tenth of a second for a 4K HEVC clip), so nothing flashes and nothing starts playing on its own.
 - **Play and pause** with `Space`, a click on the picture, or **Play** in the bottom toolbar, which over a clip holds Play/Pause, the time played, a scrubber, the clip's length and **Mute** (`M`) in place of zoom and rotate. The toolbar fades 2 seconds after playing starts; move the pointer to bring it back.
