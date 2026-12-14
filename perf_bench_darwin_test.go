@@ -1466,12 +1466,14 @@ func TestPerfBenchPhotoLoadWarmOnMac(t *testing.T) {
 		targetIdx := idx
 		postNow(vRef, func() { vRef.goTo(targetIdx) })
 		waitCond(t, 25*time.Second, "zoom100 goto", func() bool {
-			if vRef.index.GetUntracked() != targetIdx {
-				return false
-			}
-			p := vRef.currentUntracked()
-			_, ok := vRef.rawFrames[p]
-			return ok
+			// rawFrames is the engine's: read it there, not while it writes.
+			return onEngine(vRef, func() bool {
+				if vRef.index.GetUntracked() != targetIdx {
+					return false
+				}
+				_, ok := vRef.rawFrames[vRef.currentUntracked()]
+				return ok
+			})
 		})
 		time.Sleep(200 * time.Millisecond)
 		p := vRef.currentUntracked()
