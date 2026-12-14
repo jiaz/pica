@@ -12,7 +12,7 @@ Pica is engineered from the ground up for speed and low resource footprint: one 
 
 Browsing hundreds of 30–50 MB camera RAWs over a home or studio NAS (SMB) is where most viewers stutter. Pica uses four coordinated strategies to keep network folders responsive:
 
-1. **Hero-first SMB bandwidth protection**: While Pica is developing the currently displayed hero RAW over SMB, background thumbnail extraction workers automatically pause so network bandwidth stays uncontended.
+1. **Hero-first SMB bandwidth protection**: While Pica is developing the currently displayed hero RAW over SMB, background thumbnail extraction workers automatically pause so network bandwidth stays uncontended. Opening another folder stops developing the RAW you were on, so the new folder's first photo and Filmstrip load without waiting behind it.
 2. **Instant disk-cached thumbnails during RAW loads**: Thumbnails already cached on your local SSD are served immediately even while a hero RAW is actively developing—so the Filmstrip and All Photos Grid stay lively instead of waiting.
 3. **Strict visible-viewport Grid priority & stable resize**: When opening or rapidly scrolling a large All Photos Grid, Pica prioritizes thumbnails strictly visible on screen, cancels stale offscreen work, keeps NAS files warm in the OS file cache while extracting thumbnails (cropping letterbox black bars from cameras' small EXIF previews automatically), and keeps Grid columns stable during live window resizing.
 4. **Two-tier persistent SSD caching**:

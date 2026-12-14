@@ -409,6 +409,7 @@ func (v *viewer) openDir(dir string) {
 	v.opening++
 	n := v.opening
 	v.openingDir = clean
+	v.resyncRaw() // a RAW of the folder left stops developing
 	v.src.setActiveDir(clean)
 	v.src.setOpening(true)
 	v.dir.Set(clean)

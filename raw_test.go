@@ -866,3 +866,50 @@ func TestRealRawProgressiveOnMac(t *testing.T) {
 		t.Logf("back (LRU) %s ready in %v", prevName, time.Since(tBack).Round(time.Millisecond))
 	}
 }
+
+// Opening another folder stops developing the RAW shown, which would read the
+// whole file while the new folder's first photo and filmstrip wait for
+// theirs, and starts nothing until the folder is listed.
+func TestOpeningAnotherFolderStopsDevelopingTheRAW(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("holds a RAW development and a folder's listing, as only a headless test can")
+	}
+	fake := &fakeRawEngine{block: make(chan struct{}), blockOn: "a.arw", fullW: 4608, fullH: 3072}
+	origEngine, origDelay := newRawEngine, rawSettleDelay
+	newRawEngine = func() rawengine.Engine { return fake }
+	rawSettleDelay = 0
+	var v *viewer
+	onViewerCreated = func(nv *viewer) { v = nv }
+	t.Cleanup(func() {
+		close(fake.block)
+		newRawEngine, rawSettleDelay, onViewerCreated = origEngine, origDelay, nil
+	})
+
+	raws, other := t.TempDir(), t.TempDir()
+	raw := filepath.Join(raws, "a.arw")
+	jpg := filepath.Join(other, "b.jpg")
+	for _, p := range []string{raw, jpg} {
+		if err := os.WriteFile(p, []byte("fake"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold := holdFolderReads(t)
+	app := nsgotest.Start(t, Root, nsgotest.Size(900, 600))
+	app.ImageSizes = map[string]core.Size{
+		fileURL(raw): {Width: 1616, Height: 1080},
+		fileURL(jpg): {Width: 1616, Height: 1080},
+	}
+	app.DropFiles("id:stage", fileURL(raw))
+	shown(t, app, "a.arw")
+	app.WaitUntil(2*time.Second, func() bool { return fake.countFor("a.arw") == 1 })
+
+	release := hold(other)
+	app.Post(func() { v.openDir(other) })
+	app.WaitUntil(2*time.Second, func() bool { return fake.wasCanceled("a.arw") })
+	app.Settle()
+	if n := fake.countFor("a.arw"); n != 1 {
+		t.Fatalf("a.arw developed %d times while another folder was listed, want 1", n)
+	}
+	release()
+	shown(t, app, "b.jpg")
+}
