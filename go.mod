@@ -41,3 +41,11 @@ require (
 )
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
+
+// Temporary soft fork on jiaz/nsgo (branch pica: the NSGo above plus pending
+// upstream fixes); drop once merged upstream and Pica upgrades:
+//   - Network-volume image files are read in one pass before decoding, so the
+//     Inspector's histogram, EXIF reads and RAW/JPEG switches find the file in
+//     the system cache instead of reading it from the server again (branch
+//     fix/apple-network-image-read, https://github.com/nsgo-dev/nsgo/pull/4533).
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261213.0.20261214055022-7a2a4ec606cc

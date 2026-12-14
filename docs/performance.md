@@ -205,6 +205,14 @@ large folders never read is the stress suite's (below).
 - `browse.rapid_tap_ms` (p50/p95): Stepping every 200 ms.
 - `browse.scrub_recovery_ms`: Holding `→` at 80 ms/step across 10 photos, then landing on the final photo → time to viewable & full render.
 - `browse.blank_frame_pct`: Percentage of navigation steps that reveal an empty/blank stage (**target: 0%**).
+- With the filmstrip open, photos are decoded ahead only once its cells in view have their
+  thumbnails, so a step after a short pause might land on a photo not decoded yet.
+  `TestStripSteppingSpeedOnMac` (`strip_step_speed_darwin_test.go`) checks it on photos never
+  read: `PICA_STRIP_STEP=<dir>:<index>` names a folder on the NAS and where to start (a place no
+  run before it read), and it steps after 400, 800 and 1500 ms on each photo, timing each step to
+  its photo on screen and counting those decoded ahead (`PICA_STRIP_STEP_OUT` names a file a
+  line of JSON is appended to). On 5–12 MB JPEGs never read, 23 or 24 of 24 steps land on a photo
+  decoded ahead, in about 1 ms, as before this rule.
 
 ### M10. NAS Folder Open & Sidebar Listing (`folder.*`)
 - `folder.read_nas_ms`: Direct `folder.Read` + natural sort + RAW+JPEG pairing on real NAS directories (medium ~180 files, paired ~346 files, large ~730–840 files).

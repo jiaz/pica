@@ -73,15 +73,20 @@ type sources struct {
 	maxUpgradeWorkers  int
 
 	// Engine-goroutine state.
-	changed   *core.Signal[uint64]
-	signals   map[sourceKey]*core.Signal[uint64] // per-key reactive signals so 1 thumb doesn't wake 60 cells
-	kept      map[sourceKey]core.ImageSource
-	previews  map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
-	pending   map[sourceKey]bool
-	persisted map[string]bool      // RAW paths already persisted from in-memory sourceFull
-	clips     map[string]clipThumb // clips' lengths and sizes, once their thumbnails are read
-	order     []sourceKey          // least recently used first (for kept)
-	bytes     int
+	changed  *core.Signal[uint64]
+	signals  map[sourceKey]*core.Signal[uint64] // per-key reactive signals so 1 thumb doesn't wake 60 cells
+	kept     map[sourceKey]core.ImageSource
+	previews map[string]core.ImageSource // instant low-res grid previews awaiting 512px upgrade
+	pending  map[sourceKey]bool
+	// stripAsked counts filmstrip cells starting to wait for a thumbnail,
+	// a post after they ask (a cell asks while it builds), so stripWaiting's
+	// callers see new waiting cells; stripAskPosted coalesces those posts.
+	stripAsked     *core.Signal[uint64]
+	stripAskPosted bool
+	persisted      map[string]bool      // RAW paths already persisted from in-memory sourceFull
+	clips          map[string]clipThumb // clips' lengths and sizes, once their thumbnails are read
+	order          []sourceKey          // least recently used first (for kept)
+	bytes          int
 
 	// rawEngine says whether a RAW engine develops RAWs after their previews
 	// show (set by the viewer). engineOnly holds the RAWs whose full source
@@ -131,6 +136,7 @@ func newSources(cx *core.Scope) *sources {
 		scrollUpgradeDelay: defaultScrollUpgradeDelay,
 		maxUpgradeWorkers:  defaultMaxUpgradeWorkers,
 		changed:            core.NewSignal(cx, uint64(0)),
+		stripAsked:         core.NewSignal(cx, uint64(0)),
 		signals:            map[sourceKey]*core.Signal[uint64]{},
 		kept:               map[sourceKey]core.ImageSource{},
 		previews:           map[string]core.ImageSource{},
@@ -270,7 +276,7 @@ func (s *sources) setActiveDir(dir string) {
 	s.cond.Broadcast()
 	s.mu.Unlock()
 	for _, k := range dropped {
-		delete(s.pending, k)
+		delete(s.pending, k) // another folder's: the window follows the folder itself
 	}
 	for k := range s.signals {
 		if dir == "" || filepath.Clean(filepath.Dir(k.path)) != dir {
@@ -580,8 +586,40 @@ func (s *sources) ofThumb(path string, kind sourceKind) (core.ImageSource, bool)
 	if !s.pending[k] {
 		s.pending[k] = true
 		s.enqueueJob(thumbJob{key: k})
+		if kind == sourceStrip && !s.stripAskPosted {
+			s.stripAskPosted = true
+			s.cx.Post(func() {
+				s.stripAskPosted = false
+				s.stripAsked.Update(func(n uint64) uint64 { return n + 1 })
+			})
+		}
 	}
 	return core.ImageSource{}, false
+}
+
+// dropPending forgets that k's thumbnail is on its way, waking what waits on
+// it (its cell, stripWaiting's callers) as keep does when it lands.
+func (s *sources) dropPending(k sourceKey) {
+	if s.pending[k] {
+		delete(s.pending, k)
+		s.notify(k)
+	}
+}
+
+// stripWaiting reports whether a filmstrip cell still waits for its
+// thumbnail. It tracks each waiting cell's signal and stripAsked, so a
+// caller runs again when a cell starts waiting and when the last of them
+// lands or is dropped.
+func (s *sources) stripWaiting() bool {
+	s.stripAsked.Get()
+	waiting := false
+	for k := range s.pending {
+		if k.kind == sourceStrip {
+			s.signalFor(k).Get()
+			waiting = true
+		}
+	}
+	return waiting
 }
 
 func (s *sources) enqueueJob(job thumbJob) {
@@ -757,7 +795,7 @@ func (s *sources) thumbWorker() {
 		s.cx.Post(func() {
 			if err != nil {
 				if job.upgrade && !errors.Is(err, thumbcache.ErrUseOriginal) {
-					delete(s.pending, k)
+					s.dropPending(k)
 				} else {
 					s.keep(k, core.Src(fileURL(k.path)))
 				}
@@ -775,7 +813,7 @@ func (s *sources) thumbWorker() {
 				if stillWanted {
 					s.enqueueJob(thumbJob{key: k, upgrade: true})
 				} else {
-					delete(s.pending, k)
+					s.dropPending(k)
 				}
 				return
 			}
@@ -1014,7 +1052,7 @@ func (s *sources) releaseOrRequeue(job thumbJob) {
 	if stillWanted {
 		s.enqueueJob(job)
 	} else {
-		delete(s.pending, job.key)
+		s.dropPending(job.key)
 	}
 }
 
