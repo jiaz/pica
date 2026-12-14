@@ -73,7 +73,9 @@ color management for free.
      Color`/`Standard`, embedded DNG profiles, user-installed `.dcp`/`.xmp` profiles in Pica's
      `camera-profiles` folder, plus auto-discovered local Adobe Camera Raw `Adobe Raw` and
      `Camera Matching` profiles when installed). Background thumbnail
-     workers pause while the hero RAW develops so NAS/SMB bandwidth stays uncontended, and
+     workers pause while the hero RAW develops so NAS/SMB bandwidth stays uncontended; opening
+     another folder stops developing the RAW shown and develops nothing until the folder is
+     listed, so the new folder's first photo and filmstrip don't wait behind a whole RAW's read; and
      the frame swaps in place with no blank frame while updating Info and zoom math to the true
      full-resolution dimensions. When a RAW has camera profiles, the right sidebar's **Basic
      Adjustment** section shows its **Profile** field; clicking it or `P` opens the **profile
