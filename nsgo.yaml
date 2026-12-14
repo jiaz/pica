@@ -47,9 +47,11 @@ updates:
 # The pictures and clips Pica opens from the Finder, the Dock and Open With. Each imports the
 # system's own type, so Pica adds itself as a viewer, offered in Open With, without claiming the
 # type or becoming its default app. Windows and Linux decode only JPEG, PNG, GIF, WebP and SVG for
-# now; the other pictures are registered for macOS. The clips are the kinds a folder lists
-# (internal/folder's videos), registered on macOS only, the one platform whose folders list clips;
-# Canon's Cinema RAW Light has no system type, so it is declared under Canon's name.
+# now; the other pictures are registered for macOS. The clips are registered on macOS only, the one
+# platform whose folders list clips: the kinds a folder lists (internal/folder's videos) other than
+# MTS, M2TS, MXF and CRM. LaunchServices makes the only app that names a type its default, at any
+# rank, and QuickTime Player names none of those four (it claims public.movie), so declaring them
+# would make Pica their default app.
 file_types:
   - name: JPEG image
     id: public.jpeg
@@ -252,29 +254,10 @@ file_types:
     role: viewer
     conforms: [public.mpeg-4]
     platforms: [macos]
-  - name: AVCHD video
-    id: public.avchd-mpeg-2-transport-stream
-    extensions: [mts, m2ts]
-    role: viewer
-    conforms: [public.mpeg-2-transport-stream]
-    platforms: [macos]
   - name: AVI movie
     id: public.avi
     extensions: [avi]
     mime: [video/avi]
-    role: viewer
-    conforms: [public.movie]
-    platforms: [macos]
-  - name: MXF movie
-    id: org.smpte.mxf
-    extensions: [mxf]
-    mime: [application/mxf]
-    role: viewer
-    conforms: [public.movie]
-    platforms: [macos]
-  - name: Canon Cinema RAW Light movie
-    id: com.canon.crm-movie
-    extensions: [crm]
     role: viewer
     conforms: [public.movie]
     platforms: [macos]
