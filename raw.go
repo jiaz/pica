@@ -1049,6 +1049,23 @@ func (v *viewer) nextRawPrefetch(cur string) string {
 	return ""
 }
 
+// resyncRaw runs syncRawUpgrade again, for a change it doesn't track.
+func (v *viewer) resyncRaw() {
+	if v.rawSync != nil {
+		v.rawSync.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+// leavingFolder reports whether a folder other than the one shown is being
+// listed to replace it.
+func (v *viewer) leavingFolder() bool {
+	if v.openingDir == "" {
+		return false
+	}
+	f := v.folder.GetUntracked()
+	return f == nil || filepath.Clean(f.Dir) != v.openingDir
+}
+
 // syncRawUpgrade is a reactive effect that coordinates progressive RAW
 // rendering for the current photo, instant GPU profile re-rendering, and
 // directional background prefetching for immediate RAW neighbors.
@@ -1086,6 +1103,16 @@ func (v *viewer) syncRawUpgrade() {
 		if path == "" {
 			v.raw.Evict("")
 		}
+		return
+	}
+	if v.leavingFolder() {
+		// Another folder is being listed, and its first photo replaces this
+		// one: developing this one would read a whole RAW off the disk or
+		// the network while that photo and its filmstrip wait for theirs.
+		v.releaseRawHold("")
+		v.rawHeroBusy.Set(false)
+		v.cancelRawTimer()
+		v.cancelRawJob()
 		return
 	}
 	if stage.W <= 0 || stage.H <= 0 {
