@@ -33,7 +33,9 @@ and free of accidental cache contamination:
 > the canonical folders they open before their window appears, and keep the files open
 > until they end (`holdInSystemCache` in `perf_syscache_darwin_test.go`); `ram-hot`
 > rows run inside those tests. A launch scenario in these tiers holds the file it
-> launches on, and launches once unmeasured on a folder. Their numbers are decoding and
+> launches on, and launches once unmeasured on a folder. A hold that fetches gigabytes from
+> the NAS can push the files it read first back out of the cache, open as they are, so a
+> grid-to-photo step reads its photo again just before it starts. Their numbers are decoding and
 > Pica's own caches, and `nas-cold` alone times the transfer. Each of these suites' JSON
 > records under `system_cache` how many files and megabytes it holds and how fast it
 > read them: files the system already had arrive at memory speed, the rest at the link's

@@ -1509,6 +1509,13 @@ func TestPerfBenchPhotoLoadWarmOnMac(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 
 		p := vRef.currentUntracked()
+		// The tier holds its files in the system cache, but a hold that
+		// fetched gigabytes from the NAS can push early ones back out:
+		// read the photo again so the step times what the tier means
+		// (decoding and Pica's caches), not the transfer.
+		if f, _, err := openAndRead(p, make([]byte, 1<<20)); err == nil {
+			f.Close()
+		}
 		clearRec()
 		t0 := time.Now()
 		postNow(vRef, func() { vRef.closeGrid() })
