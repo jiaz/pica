@@ -641,6 +641,13 @@ func (e *stressEvents) install() {
 		first(e.placeAt, p)
 		e.mu.Unlock()
 	}
+	// A clip's picture is its player's first frame, which can show once the
+	// player opens: a folder whose first item is a clip shows that.
+	onClipLoad = func(p string) {
+		e.mu.Lock()
+		first(e.photoAt, p)
+		e.mu.Unlock()
+	}
 	onRawFrame = func(p string) {
 		e.mu.Lock()
 		first(e.rawAt, p)

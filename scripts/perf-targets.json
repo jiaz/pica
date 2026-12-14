@@ -89,7 +89,7 @@
     {"group": "Large folders, hurried user", "metric": "S.tap.*.landing_full_ms", "max": 1500, "what": "The last tap on a RAW never read: the developed photo", "source": "proposed"},
     {"group": "Large folders, hurried user", "metric": "S.folder_hop.*.listed_ms", "max": 500, "what": "Six folders opened 150 ms apart: the last one listed", "source": "proposed"},
     {"group": "Large folders, hurried user", "metric": "S.folder_hop.grid.preview_fill_100_ms", "max": 1000, "what": "Six folders opened 150 ms apart in the grid: the last one's visible cells showing", "source": "proposed"},
-    {"group": "Large folders, hurried user", "metric": "S.folder_hop.single.viewable_ms", "max": 500, "what": "Six folders opened 150 ms apart: the last one's first photo on screen", "source": "proposed"},
+    {"group": "Large folders, hurried user", "metric": "S.folder_hop.single.viewable_ms", "max": 500, "what": "Six folders opened 150 ms apart: the last one's first photo or clip on screen", "source": "proposed"},
     {"group": "Large folders, hurried user", "metric": "S.view_toggle.fps", "min": 55, "what": "Switching grid, filmstrip and Inspector every 150 ms while a folder loads: frames per second", "source": "proposed"},
     {"group": "Large folders, hurried user", "metric": "S.view_toggle.interval_max_ms", "max": 50, "what": "Switching views every 150 ms: the longest frame", "source": "proposed"},
     {"group": "Large folders, hurried user", "metric": "S.view_toggle.viewable_ms", "max": 350, "what": "After the switches: the photo on screen", "source": "proposed"},

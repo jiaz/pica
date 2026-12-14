@@ -237,7 +237,7 @@ it, the suite takes the largest real folders in `nas_folders`.
 | `S.fling.large` | Flings the grid from the top to the folder's end in 1.5 s, easing out | frame pacing, landing cells showing and sharp after it stops |
 | `S.hold_scrub.<large\|raw>` | Holds `→` (a step every 33 ms, macOS's fastest key repeat) for 60 photos, filmstrip shown | share of steps whose photo showed before the next one (`in_time_pct`), what the stage showed each frame (`stage_own/thumbnail/stale/blank_pct`), the last photo viewable and full after letting go, photos loaded after the user had passed them (`full_loads_behind`) |
 | `S.tap.<large\|raw>` | Taps `→` every 150 ms for 20 photos | the same |
-| `S.folder_hop.<grid\|single>` | Opens six sibling folders 150 ms apart, as clicks in the sidebar do | the last one listed, its visible cells (grid) or first photo (single); thumbnails and photos of folders already left landing after the last click (`stale_*_loads`) |
+| `S.folder_hop.<grid\|single>` | Opens six sibling folders 150 ms apart, as clicks in the sidebar do | the last one listed, its visible cells (grid) or first photo or clip (single, a clip once its player opens); thumbnails and photos of folders already left landing after the last click (`stale_*_loads`) |
 | `S.view_toggle` | Switches grid, filmstrip and Inspector 16 times, 150 ms apart, while the folder loads | frame pacing, the longest frame, the photo after |
 | `S.priority.<case>.<large\|raw>` | `grid_enter_busy`: Enter on a cell 100 ms after scrolling the grid somewhere new; `strip_end_busy`: to the folder's end with the filmstrip just shown | the photo viewable and full while thumbnails compete with it |
 
