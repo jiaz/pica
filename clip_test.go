@@ -457,13 +457,14 @@ func TestClipCellsShowTheirFrameMarkAndLength(t *testing.T) {
 		}
 		// The photos' cells show their pictures, with no clip marks.
 		for _, name := range []string{"a.png", "d.png", "e.png"} {
-			found := false
-			for _, v := range app.Query("label:" + name) {
-				found = found || (v.Kind == nsgotest.KindImage && (len(v.Image.Source.Data) > 0 || v.Image.Source.URI != ""))
-			}
-			if !found {
-				t.Fatalf("%s: %s's cell shows no picture", where, name)
-			}
+			app.WaitUntil(2*time.Second, func() bool {
+				for _, v := range app.Query("id:" + where + " >> label:" + name) {
+					if v.Kind == nsgotest.KindImage && (len(v.Image.Source.Data) > 0 || v.Image.Source.URI != "") {
+						return true
+					}
+				}
+				return false
+			})
 		}
 	}
 	app.Key("t")
