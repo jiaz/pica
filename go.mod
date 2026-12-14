@@ -48,4 +48,4 @@ tool github.com/nsgo-dev/nsgo/cmd/nsgo
 //     so the clip kinds are offered in Finder's Open With on macOS and the
 //     Windows and Linux packages offer none (branch feat/file-types-platforms,
 //     https://github.com/nsgo-dev/nsgo/pull/4632).
-replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261214.0.20261214183234-4e5ccf7e3e08
+replace github.com/nsgo-dev/nsgo => github.com/jiaz/nsgo v0.0.1-nightly.20261214.0.20261214190304-458a3e02fe56
