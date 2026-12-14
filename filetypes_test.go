@@ -21,7 +21,7 @@ func TestFileTypesDeclareMIMEForLinux(t *testing.T) {
 		t.Fatal("nsgo.yaml declares no file_types")
 	}
 	for _, ft := range cfg.FileTypes {
-		if !strings.HasPrefix(ft.ID, cfg.ID+".") && len(ft.MIME) == 0 {
+		if ft.On("linux") && !strings.HasPrefix(ft.ID, cfg.ID+".") && len(ft.MIME) == 0 {
 			t.Errorf("imported file_types entry %q (%s) has no mime types; Linux builds require mime for extensions outside NSGo's built-in table", ft.Name, ft.ID)
 		}
 	}

@@ -141,16 +141,22 @@ H.264 in AVI, FFV1, a file with only sound, a broken one) says so on the stage, 
 “name”.`, with **Open in Default App**, which opens it in the app macOS gives its type. Elsewhere a
 folder lists no clips. On macOS File › Open and the empty window's Open offer the clips with the
 pictures, in a panel titled `Choose a photo or video`, and a clip opened so opens with its folder as
-a photo does. Finder's Open With offers the picture formats above; `open -a Pica clip.mov` opens a
-clip too.
+a photo does. Finder's Open With offers Pica for every one of these kinds on macOS, as a viewer
+that is never their default app: QuickTime Player, or whatever app macOS gives the type, stays the
+default, and double-clicking a clip still opens it there. A clip opened with Pica from Open With,
+the Dock icon, the window or `open -a Pica clip.mov` opens paused on its first frame with its
+folder, as a photo does, or says it can't play as it would in its folder. Windows and Linux register
+no clip kinds.
 
 ## v1 features
 
 ### Opening
 
-- Double-click in Finder (Pica registers the picture formats above as a viewer), Open With, drag onto the
-  window or the Dock icon, File > Open (a photo, or a clip on macOS) or File > Open Folder…, both also buttons in the
-  empty window, and `open -a Pica photo.jpg` from a terminal.
+- Double-click in Finder (Pica registers the picture formats above, and on macOS the clips, as a
+  viewer), Open With, drag onto the window or the Dock icon, File > Open (a photo, or a clip on macOS)
+  or File > Open Folder…, both also buttons in the empty window, and `open -a Pica photo.jpg` from a
+  terminal. A clip opens in Pica from Open With, a drag or a terminal, never on a double-click,
+  since Pica is never a clip's default app.
 - When launched without a photo or folder, Pica follows its startup setting: **Last opened folder**
   (the default; falls back to the empty window on first launch or if the folder was moved),
   **Default folder** (the system Pictures folder by default, customizable to any folder), or
