@@ -2,8 +2,8 @@ name: Preview Release
 
 # Builds and publishes the rolling Pica Preview release for macOS (Apple silicon) and
 # Windows (x64) on every merge to main (and on manual dispatch). Pica Preview installs side
-# by side as Pica Preview (com.flintwright.pica.preview) with its own Sparkle and WinSparkle
-# update feeds under the rolling `preview` prerelease tag so stable Pica users are never
+# by side as Pica Preview (com.flintwright.pica.preview) with its own update feed
+# (nsgo-update.yaml, and the appcasts copies built before NSGo's own updater read) under the rolling `preview` prerelease tag so stable Pica users are never
 # affected. The Windows build is an untested preview and is not code-signed.
 #
 # Pull requests that touch this workflow, cmd/previewrelease, or the preview icons run
@@ -205,16 +205,20 @@ jobs:
             fi
           done
 
-          # Verify Preview bundle identity and Sparkle feed configuration.
+          # Verify the Preview bundle's identity and its update feed: NSGo's updater reads the
+          # signed nsgo-update.yaml under the preview tag, whose URL the executable carries, and
+          # SUPublicEDKey stays in Info.plist so copies still on Sparkle install this build from
+          # the legacy appcasts.
           plist="$app_path/Contents/Info.plist"
           got_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
           got_display="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")"
           got_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
-          got_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist")"
-          got_auto="$(/usr/libexec/PlistBuddy -c 'Print :SUAutomaticallyUpdate' "$plist")"
-          want_feed="https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/appcast-macos_arm64.xml"
-          if [ "$got_id" != "$PREVIEW_BUNDLE_ID" ] || [ "$got_display" != "$PREVIEW_APP_NAME" ] || [ "$got_build" != "$BUILD_NUMBER" ] || [ "$got_feed" != "$want_feed" ] || [ "$got_auto" != "true" ]; then
-            echo "::error::Unexpected Info.plist values: id=$got_id display=$got_display build=$got_build feed=$got_feed auto=$got_auto"
+          got_edkey="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$plist" 2>/dev/null || true)"
+          want_feed="https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/nsgo-update.yaml"
+          got_feed=missing
+          if grep -aqF "$want_feed" "$app_path/Contents/MacOS/$PREVIEW_APP_NAME"; then got_feed=ok; fi
+          if [ "$got_id" != "$PREVIEW_BUNDLE_ID" ] || [ "$got_display" != "$PREVIEW_APP_NAME" ] || [ "$got_build" != "$BUILD_NUMBER" ] || [ -z "$got_edkey" ] || [ "$got_feed" != ok ]; then
+            echo "::error::Unexpected Preview bundle: id=$got_id display=$got_display build=$got_build SUPublicEDKey=${got_edkey:-missing} feed $want_feed: $got_feed"
             exit 1
           fi
 
@@ -225,7 +229,8 @@ jobs:
           rm -rf dist/releases/winget
 
           # Provide stable-URL aliases of the DMG and the Windows setup for direct download links,
-          # alongside the versioned files that Sparkle, WinSparkle and the install scripts reference.
+          # alongside the versioned files that the update manifest, the legacy appcasts and the
+          # install scripts reference.
           for pair in "macos-arm64.dmg" "windows-x64-setup.exe"; do
             versioned="dist/releases/pica-preview-${PREVIEW_VERSION}-${pair}"
             alias="dist/releases/pica-preview-${pair}"
@@ -235,7 +240,7 @@ jobs:
 
           ls -l dist/releases
           if [ -n "$NSGO_UPDATES_KEY" ]; then
-            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml
+            ls dist/releases/nsgo-update.yaml dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml
           fi
 
       - name: Check the Mac's signature and notarization
@@ -322,7 +327,7 @@ jobs:
           curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/install.sh | sh
           \`\`\`
 
-          Once installed, Pica Preview automatically downloads new builds in the background via Sparkle and updates on restart (or anytime from **Pica Preview → Check for Updates…**).
+          Once installed, Pica Preview automatically downloads new builds in the background and updates on restart (or anytime from **Pica Preview → Check for Updates…**).
 
           ### Install Pica Preview (Windows x64)
 
@@ -332,7 +337,7 @@ jobs:
           irm https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIEW_TAG/install.ps1 | iex
           \`\`\`
 
-          It installs for your user beside a stable Pica and updates itself through WinSparkle.
+          It installs for your user beside a stable Pica and updates itself.
           EOF
           } > notes.md
 
@@ -341,17 +346,26 @@ jobs:
           versioned_exe="pica-preview-${PREVIEW_VERSION}-windows-x64-setup.exe"
 
           if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # 1. Upload the new versioned DMG and Windows setup first so any reader fetching the
-            #    new appcasts always finds their enclosure assets already live.
+            # 1. Upload the new versioned DMG and Windows setup (and the release notes the update
+            #    manifest keeps in a file of their own when they are long) first so any reader
+            #    fetching the new manifest or appcasts always finds what they name already live.
+            notes_files=()
+            for f in releases/nsgo-update-notes-*.md; do
+              if [ -f "$f" ]; then notes_files+=("$f"); fi
+            done
             gh release upload "$PREVIEW_TAG" \
               "releases/${versioned_dmg}" \
               "releases/${versioned_dmg}.sha256" \
               "releases/${versioned_exe}" \
               "releases/${versioned_exe}.sha256" \
+              "${notes_files[@]}" \
               --repo "$GITHUB_REPOSITORY" --clobber
 
-            # 2. Atomically replace the appcasts, installer scripts, and stable aliases.
+            # 2. Atomically replace the update manifest, the appcasts, installer scripts, and
+            #    stable aliases.
             gh release upload "$PREVIEW_TAG" \
+              releases/nsgo-update.yaml \
+              releases/nsgo-update.yaml.sha256 \
               releases/appcast-macos_arm64.xml \
               releases/appcast-macos_arm64.xml.sha256 \
               releases/appcast-windows_x64.xml \
@@ -372,19 +386,22 @@ jobs:
               --title "$title" \
               --notes-file notes.md
 
-            # 4. Delete superseded versioned preview DMGs and setups once they are a day old. An installed
-            #    copy can still hold the previous appcast (read just before step 2, or served from
-            #    GitHub's cached download redirect, or behind an update alert left open), and it
-            #    downloads that appcast's DMG afterwards: deleting it at once fails that download
-            #    with Sparkle's "An error occurred while downloading the update".
+            # 4. Delete superseded versioned preview DMGs, setups and notes files once they are a
+            #    day old. An installed copy can still hold the previous manifest or appcast (read
+            #    just before step 2, or served from GitHub's cached download redirect, or behind an
+            #    update alert left open), and it downloads what that lists afterwards: deleting it at
+            #    once fails that download (Sparkle's "An error occurred while downloading the update").
             cutoff="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
             stale="$(gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
               --jq ".assets[] | select(.createdAt < \"$cutoff\") | .name" \
-              | grep -E '^pica-preview-.+-(macos-arm64\.dmg|windows-x64-setup\.exe)(\.sha256)?$' || true)"
+              | grep -E '^(pica-preview-.+-(macos-arm64\.dmg|windows-x64-setup\.exe)(\.sha256)?|nsgo-update-notes-.+\.md)$' || true)"
             for asset in $stale; do
               case "$asset" in
                 "$versioned_dmg" | "${versioned_dmg}.sha256" | "$versioned_exe" | "${versioned_exe}.sha256") continue ;;
               esac
+              for f in "${notes_files[@]}"; do
+                if [ "$asset" = "$(basename "$f")" ]; then continue 2; fi
+              done
               gh release delete-asset "$PREVIEW_TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
             done
           else

@@ -50,7 +50,7 @@ func runConfig(args []string) error {
 	feed := fs.String("feed", "", "HTTPS base URL of the preview updates feed")
 	appleIcon := fs.String("apple-icon", "assets/AppIcon-preview.icns", "macOS app icon path")
 	pngIcon := fs.String("png-icon", "assets/Icon-preview.png", "PNG app icon path")
-	autoDownloads := fs.Bool("auto-downloads", true, "enable Sparkle automatic_downloads")
+	autoDownloads := fs.Bool("auto-downloads", true, "enable updates.automatic_downloads")
 	localeFile := fs.String("locale", "", "optional source locale YAML (e.g. locales/en.yaml) whose appName should be updated")
 	appName := fs.String("app-name", "Pica Preview", "display app name written to -locale when set")
 	if err := fs.Parse(args); err != nil {
@@ -95,7 +95,7 @@ var localeAppNameRe = regexp.MustCompile(`(?m)^appName:\s*.*$`)
 
 // setLocaleAppName updates the top-level appName entry in a locale YAML file so
 // NSGo uses the preview display name in Info.plist (CFBundleDisplayName),
-// Sparkle appcasts, install.sh, and the app UI.
+// update manifest and appcasts, install.sh, and the app UI.
 func setLocaleAppName(src, appName string) (string, error) {
 	appName = strings.TrimSpace(appName)
 	if appName == "" {

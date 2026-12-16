@@ -1576,7 +1576,7 @@ func (v *viewer) menu(tr locales.Messages) []desktop.MenuItem {
 	noDir := v.dir.Get() == ""
 	noParent := v.parentDir() == ""
 	appMenu := []desktop.MenuItem{{Role: desktop.MenuAbout}}
-	// A release updates itself (Sparkle, WinSparkle); dev builds and tests don't, so they leave the
+	// A release updates itself (NSGo's updater); dev builds and tests don't, so they leave the
 	// item out, as NSGo's default menu does.
 	if updater.CapabilityOf(v.cx).Managed == updater.ManagedSelf {
 		appMenu = append(appMenu, desktop.MenuItem{Label: tr.MenuCheckForUpdates(), OnSelect: func() { updater.Check(v.cx) }})

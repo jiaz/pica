@@ -37,10 +37,11 @@ licenses:
 release:
   github: jiaz/pica
 
-# Pica updates itself from its GitHub releases: Sparkle on macOS and WinSparkle on Windows read the
-# latest release's appcast daily and install what this key's secret half signed. The release
-# workflow signs with it (NSGO_UPDATES_KEY, docs/releasing.md); a build without it writes no
-# appcast.
+# Pica updates itself from its GitHub releases: NSGo's updater reads the latest release's
+# nsgo-update.yaml daily and installs what this key's secret half signed; copies built with NSGo 0.6
+# read its appcasts through Sparkle and WinSparkle (updates.legacy_appcasts, on by default). The
+# release workflow signs with it (NSGO_UPDATES_KEY, docs/releasing.md); a build without it signs
+# nothing.
 updates:
   key: u6aUOuNrItio/UqWrB9/ymM0FKU0MageAT8wK40sslg=
 
