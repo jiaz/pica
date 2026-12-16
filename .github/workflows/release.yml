@@ -102,7 +102,8 @@ jobs:
 
       - name: Build
         env:
-          # Signs the installers and writes the appcasts the installed apps update from.
+          # Signs the installers and writes the update manifest (and the appcasts copies built
+          # before NSGo's own updater read) the installed apps update from.
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ] && [ -z "$NSGO_UPDATES_KEY" ]; then
@@ -123,7 +124,7 @@ jobs:
             fi
           done
           if [ -n "$NSGO_UPDATES_KEY" ]; then
-            ls dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml dist/releases/appcast-linux_x64.xml
+            ls dist/releases/nsgo-update.yaml dist/releases/appcast-macos_arm64.xml dist/releases/appcast-windows_x64.xml dist/releases/appcast-linux_x64.xml
           fi
 
       - name: Check the Mac's signature and notarization

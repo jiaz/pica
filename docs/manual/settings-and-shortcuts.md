@@ -35,20 +35,20 @@ Controls what appears when you launch Pica directly from Spotlight, Launchpad, o
 
 ## Updates, Release Notes & Pica Preview
 
-- **Automatic Signed Updates**: Installed copies check daily for signed updates via **Sparkle** (macOS) or **WinSparkle** (Windows), showing curated release notes before installing. Choose **Pica → Check for Updates…** to check immediately.
+- **Automatic Signed Updates**: Installed copies check daily for signed updates from Pica's GitHub releases, showing the curated release notes of every version since yours before installing. Choose **Pica → Check for Updates…** to check immediately.
 - **In-App Release Notes**: Choose **Pica → Release Notes…** (or **Release Notes…** in the top bar's `•••` menu) to browse every version's changelog with version filtering and direct links to [pica.flintwright.com/releases](https://pica.flintwright.com/releases/).
-- **Pica Preview (rolling builds for macOS and Windows)**: Want to test new features as soon as they merge to `main`? Install **Pica Preview** side-by-side (`Pica Preview.app`, mint icon, isolated preferences and silent background Sparkle updates) without touching your stable `Pica.app`:
+- **Pica Preview (rolling builds for macOS and Windows)**: Want to test new features as soon as they merge to `main`? Install **Pica Preview** side-by-side (`Pica Preview.app`, mint icon, isolated preferences and silent background updates) without touching your stable `Pica.app`:
   ```sh
   curl -fsSL https://github.com/jiaz/pica/releases/download/preview/install.sh | sh
   ```
-  On Windows (x64), Pica Preview is an early **Testing** build whose features and performance have not been fully tested. It installs for your user beside a stable Pica and updates itself through WinSparkle. It is not code-signed, so SmartScreen asks before the first run (**More info → Run anyway**). Install it in PowerShell, or download [`pica-preview-windows-x64-setup.exe`](https://github.com/jiaz/pica/releases/download/preview/pica-preview-windows-x64-setup.exe):
+  On Windows (x64), Pica Preview is an early **Testing** build whose features and performance have not been fully tested. It installs for your user beside a stable Pica and updates itself. It is not code-signed, so SmartScreen asks before the first run (**More info → Run anyway**). Install it in PowerShell, or download [`pica-preview-windows-x64-setup.exe`](https://github.com/jiaz/pica/releases/download/preview/pica-preview-windows-x64-setup.exe):
   ```powershell
   irm https://github.com/jiaz/pica/releases/download/preview/install.ps1 | iex
   ```
 
 ## Privacy & Local-Only Guarantee
 
-Pica runs entirely offline on your machine. It never uploads photos, never builds hidden cloud libraries, never writes sidecar files into your folders, and collects zero analytics or telemetry. Network requests occur **only** when checking GitHub Releases for app updates (Sparkle) or when you explicitly click **Download Lensfun**.
+Pica runs entirely offline on your machine. It never uploads photos, never builds hidden cloud libraries, never writes sidecar files into your folders, and collects zero analytics or telemetry. Network requests occur **only** when checking GitHub Releases for app updates or when you explicitly click **Download Lensfun**.
 
 ---
 
