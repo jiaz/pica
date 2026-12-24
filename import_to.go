@@ -452,7 +452,7 @@ func importPopFace(cx *core.Scope, icon func() *core.SVG, text, note func() stri
 			StyleFunc:   func() core.Style { return core.Style{Color: colors.Muted()} },
 		})
 	}
-	children = append(children, core.View{Style: core.Style{FlexGrow: 1}}, ui.Icon(icons.ChevronDown, 12, colors.Muted))
+	children = append(children, core.View{Style: core.Style{FlexGrow: 1}}, iconView(icons.ChevronDown, 12, colors.Muted))
 	return core.View{
 		Style: core.Style{
 			Direction:    core.Row,

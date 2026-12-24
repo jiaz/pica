@@ -152,10 +152,10 @@ func (v *viewer) sidebarToggleButton(cx *core.Scope) core.Node {
 					JustifyContent:   core.JustifyCenter,
 					Hover:            &core.Style{Background: ui.Alpha(colors.Text(), 0.12)},
 					Active:           &core.Style{Background: ui.Alpha(colors.Text(), 0.20)},
-					FocusVisible:     ui.FocusRing(cx, -2),
+					FocusVisible:     ui.FocusRing(-2),
 				})
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.sidebarShown.Get() {
 					return icons.PanelLeftFill()
 				}
@@ -903,10 +903,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.Icon(icons.Plus, 14, colors.Muted)},
+			Children: []core.Node{iconView(icons.Plus, 14, colors.Muted)},
 		},
 	}
 
@@ -929,10 +929,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.Icon(icons.FolderOpen, 14, colors.Muted)},
+			Children: []core.Node{iconView(icons.FolderOpen, 14, colors.Muted)},
 		},
 	}
 
@@ -1268,10 +1268,10 @@ func (v *viewer) sidebar(cx *core.Scope) core.Node {
 						return core.Style{
 							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-							FocusVisible: ui.FocusRing(cx, -2),
+							FocusVisible: ui.FocusRing(-2),
 						}
 					},
-					Children: []core.Node{ui.Icon(icons.ArrowUp, 14, colors.Muted)},
+					Children: []core.Node{iconView(icons.ArrowUp, 14, colors.Muted)},
 				},
 			}
 		},
@@ -1798,7 +1798,7 @@ func (v *viewer) dragFolderPreview(cx *core.Scope, name string) core.Node {
 			})
 		},
 		Children: []core.Node{
-			ui.Icon(icons.Folder, 14, colors.Text),
+			iconView(icons.Folder, 14, colors.Text),
 			core.Text{
 				Content:       validUTF8(name),
 				MaxLines:      1,
@@ -1894,7 +1894,7 @@ func (v *viewer) sidebarPinAction(cx *core.Scope, testID string, pathFn func() s
 								Opacity:    core.Alpha(1),
 								Background: ui.Alpha(colors.Text(), 0.22),
 							},
-							FocusVisible: ui.FocusRing(cx, -2),
+							FocusVisible: ui.FocusRing(-2),
 						}
 					},
 					Children: []core.Node{
@@ -2043,7 +2043,7 @@ func (v *viewer) sidebarRowButton(cx *core.Scope, testID string, nameFn func() s
 					Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.21)},
 					Active:       &core.Style{Background: core.RGBA(0xffffff, 0.26)},
 					GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: core.RGBA(0xffffff, 0.21)}},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			}
 			return core.Style{
@@ -2051,7 +2051,7 @@ func (v *viewer) sidebarRowButton(cx *core.Scope, testID string, nameFn func() s
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
 				GroupStyle:   &core.GroupStyle{Hover: &core.Style{Background: ui.Alpha(colors.Text(), 0.08)}},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
 		Children: []core.Node{

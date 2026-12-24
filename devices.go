@@ -303,7 +303,7 @@ func (v *viewer) cardPillView(cx *core.Scope) core.Node {
 			return s
 		},
 		Children: []core.Node{
-			ui.Icon(icons.SDCard, 15, func() core.Color { return ui.Alpha(colors.Text(), 0.78) }),
+			iconView(icons.SDCard, 15, func() core.Color { return ui.Alpha(colors.Text(), 0.78) }),
 			core.View{
 				Style: core.Style{
 					Direction:  core.Row,
@@ -404,7 +404,7 @@ func (v *viewer) cardPillView(cx *core.Scope) core.Node {
 					}
 				},
 				Children: []core.Node{
-					ui.Icon(icons.X, 11, colors.Muted),
+					iconView(icons.X, 11, colors.Muted),
 				},
 			},
 		},
@@ -723,7 +723,7 @@ func (v *viewer) sidebarImportButton(cx *core.Scope, item func() cardwatch.Volum
 					Background:   colors.Accent(),
 					Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.85)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.7)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{
@@ -761,7 +761,7 @@ func (v *viewer) sidebarEjectButton(cx *core.Scope, item func() cardwatch.Volume
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.22)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{

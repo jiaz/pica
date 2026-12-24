@@ -118,11 +118,12 @@ func (v *viewer) pinch(e core.GestureEvent) {
 }
 
 // wheel zooms around the pointer with Command or Control held, and
-// otherwise pans a zoomed photo as a scroll moves content.
-func (v *viewer) wheel(e core.WheelEvent) {
+// otherwise pans a zoomed photo as a scroll moves content. It keeps every
+// scroll over the stage from the views around it.
+func (v *viewer) wheel(e core.WheelEvent) bool {
 	s, ok := v.shownStage()
 	if !ok {
-		return
+		return true
 	}
 	z := v.zoom.GetUntracked()
 	switch {
@@ -132,6 +133,7 @@ func (v *viewer) wheel(e core.WheelEvent) {
 	case s.Zoomed(z):
 		v.zoom.Set(s.Pan(z, float64(e.Delta.X), float64(e.Delta.Y)))
 	}
+	return true
 }
 
 // drag pans a zoomed photo with the pointer.

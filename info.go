@@ -315,11 +315,11 @@ func (v *viewer) infoLine(cx *core.Scope, row func() infoRow, index func() int) 
 						return core.Style{
 							Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
 							Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-							FocusVisible: ui.FocusRing(cx, -2),
+							FocusVisible: ui.FocusRing(-2),
 						}
 					},
 					Children: []core.Node{
-						ui.IconOf(func() *core.SVG {
+						iconViewOf(func() *core.SVG {
 							if copied() {
 								return icons.Check()
 							}

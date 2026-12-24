@@ -104,16 +104,16 @@ func (v *viewer) winAppMenuButton(cx *core.Scope, popupAt func() core.Point) cor
 				if v.appMenuOpen.Get() {
 					return core.Style{
 						Background:   ui.Alpha(colors.Text(), 0.14),
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.Icon(icons.Menu, 15, colors.Text)},
+			Children: []core.Node{iconView(icons.Menu, 15, colors.Text)},
 		},
 	}
 }
@@ -151,16 +151,16 @@ func (v *viewer) winSidebarToggle(cx *core.Scope) core.Node {
 						Background:   tints.Accent(),
 						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
 						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.sidebarShown.Get() {
 					return icons.PanelLeftFill()
 				}
@@ -203,16 +203,16 @@ func (v *viewer) winRightSidebarToggle(cx *core.Scope) core.Node {
 						Background:   tints.Accent(),
 						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
 						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.infoShown.Get() {
 					return icons.PanelRightFill()
 				}
@@ -250,16 +250,16 @@ func winModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label 
 			if active() {
 				return core.Style{
 					Background:   ui.Alpha(colors.Text(), 0.14),
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			}
 			return core.Style{
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
-		Children: []core.Node{ui.Icon(icon, 14, ink)},
+		Children: []core.Node{iconView(icon, 14, ink)},
 	}
 	return ui.Tooltip{
 		Placement: core.PlaceBottom,
@@ -387,7 +387,7 @@ func (v *viewer) winTitleBar(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				ui.Icon(icons.ChevronDown, 12, colors.Muted),
+				iconView(icons.ChevronDown, 12, colors.Muted),
 			},
 		},
 		Children: v.navMenuItems(cx),
@@ -555,16 +555,16 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						Background:   tints.Accent(),
 						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
 						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.sidebarShown.Get() {
 					return icons.PanelLeftFill()
 				}
@@ -601,16 +601,16 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 					if active() {
 						return core.Style{
 							Background:   ui.Alpha(colors.Text(), 0.14),
-							FocusVisible: ui.FocusRing(cx, -2),
+							FocusVisible: ui.FocusRing(-2),
 						}
 					}
 					return core.Style{
 						Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 						Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				},
-				Children: []core.Node{ui.Icon(icon, 14, ink)},
+				Children: []core.Node{iconView(icon, 14, ink)},
 			},
 		}
 	}
@@ -712,7 +712,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				ui.Icon(icons.ChevronDown, 12, colors.Muted),
+				iconView(icons.ChevronDown, 12, colors.Muted),
 			},
 		},
 		Children: v.navMenuItems(cx),
@@ -808,16 +808,16 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 				if v.appMenuOpen.Get() {
 					return core.Style{
 						Background:   ui.Alpha(colors.Text(), 0.14),
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.Icon(icons.Menu, 16, colors.Text)},
+			Children: []core.Node{iconView(icons.Menu, 16, colors.Text)},
 		},
 	}
 
@@ -842,7 +842,7 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						Background:     ui.Alpha(colors.Text(), 0.08),
 						Hover:          &core.Style{Background: ui.Alpha(colors.Text(), 0.15)},
 						Active:         &core.Style{Background: ui.Alpha(colors.Text(), 0.22)},
-						FocusVisible:   ui.FocusRing(cx, -2),
+						FocusVisible:   ui.FocusRing(-2),
 					}
 				},
 				Children: []core.Node{glyph},
@@ -872,9 +872,9 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 			Margin:     core.Edges{Left: 4},
 		},
 		Children: []core.Node{
-			winCircleBtn("linux-window-min", func() string { return locales.WindowMinimize(cx) }, func() { desktop.MinimizeWindow(cx) }, ui.Icon(icons.Minus, 13, colors.Text)),
+			winCircleBtn("linux-window-min", func() string { return locales.WindowMinimize(cx) }, func() { desktop.MinimizeWindow(cx) }, iconView(icons.Minus, 13, colors.Text)),
 			winCircleBtn("linux-window-max", func() string { return locales.WindowMaximize(cx) }, func() { desktop.ToggleMaximize(cx) }, maxIcon),
-			winCircleBtn("linux-window-close", func() string { return locales.WindowClose(cx) }, func() { desktop.CloseWindow(cx) }, ui.Icon(icons.X, 13, colors.Text)),
+			winCircleBtn("linux-window-close", func() string { return locales.WindowClose(cx) }, func() { desktop.CloseWindow(cx) }, iconView(icons.X, 13, colors.Text)),
 		},
 	}
 
@@ -906,16 +906,16 @@ func (v *viewer) linuxHeaderBar(cx *core.Scope) core.Node {
 						Background:   tints.Accent(),
 						Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
 						Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.infoShown.Get() {
 					return icons.PanelRightFill()
 				}
@@ -999,7 +999,7 @@ func (v *viewer) winCaptionButtons(cx *core.Scope) core.Node {
 						JustifyContent: core.JustifyCenter,
 						Hover:          &core.Style{Background: hoverBg},
 						Active:         &core.Style{Background: activeBg},
-						FocusVisible:   ui.FocusRing(cx, -2),
+						FocusVisible:   ui.FocusRing(-2),
 					}
 				},
 				Children: []core.Node{glyph(fg)},

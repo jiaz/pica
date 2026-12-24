@@ -219,7 +219,7 @@ func (w *importWindow) sourcePopup(cx *core.Scope) core.Node {
 					},
 				},
 			},
-			ui.Icon(icons.ChevronDown, 14, colors.Muted),
+			iconView(icons.ChevronDown, 14, colors.Muted),
 		},
 	}
 	return ui.Menu{

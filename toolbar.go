@@ -315,10 +315,10 @@ func toolbarAction(cx *core.Scope, tip core.Placement, testID string, icon func(
 			return core.Style{
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
-		Children: []core.Node{ui.IconOf(icon, 16, colors.Text)},
+		Children: []core.Node{iconViewOf(icon, 16, colors.Text)},
 	}
 	return ui.Tooltip{
 		Placement: tip,
@@ -339,9 +339,9 @@ func toolbarToggle(cx *core.Scope, tip core.Placement, testID string, icon, acti
 		}
 		return colors.Text()
 	}
-	glyph := ui.Icon(icon, 16, ink)
+	glyph := iconView(icon, 16, ink)
 	if activeIcon != nil {
-		glyph = ui.IconOf(func() *core.SVG {
+		glyph = iconViewOf(func() *core.SVG {
 			if on() {
 				return activeIcon()
 			}
@@ -368,13 +368,13 @@ func toolbarToggle(cx *core.Scope, tip core.Placement, testID string, icon, acti
 					Background:   tints.Accent(),
 					Hover:        &core.Style{Background: ui.Alpha(colors.Accent(), 0.24)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Accent(), 0.30)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			}
 			return core.Style{
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
 		Children: []core.Node{glyph},
@@ -413,16 +413,16 @@ func navModeSegment(cx *core.Scope, testID string, icon func() *core.SVG, label 
 			if active() {
 				return core.Style{
 					Background:   ui.Alpha(colors.Text(), 0.16),
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			}
 			return core.Style{
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
-		Children: []core.Node{ui.Icon(icon, 14, ink)},
+		Children: []core.Node{iconView(icon, 14, ink)},
 	}
 	return ui.Tooltip{
 		Placement: core.PlaceBottom,
@@ -622,7 +622,7 @@ func (v *viewer) navBar(cx *core.Scope) core.Node {
 						},
 					}
 				},
-				Children: []core.Node{ui.Icon(icons.Ellipsis, 16, colors.Text)},
+				Children: []core.Node{iconView(icons.Ellipsis, 16, colors.Text)},
 			},
 			Children: v.moreMenuItems(cx),
 		},
@@ -1019,7 +1019,7 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.10)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{
@@ -1129,7 +1129,7 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 								core.Show{
 									When: func() bool { return !v.toolbarCompact() },
 									Then: func(cx *core.Scope) core.Node {
-										return ui.Icon(icons.Layers, 15, colors.Text)
+										return iconView(icons.Layers, 15, colors.Text)
 									},
 								},
 								core.Text{
@@ -1146,7 +1146,7 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 										}
 									},
 								},
-								ui.Icon(icons.ChevronDown, 12, colors.Muted),
+								iconView(icons.ChevronDown, 12, colors.Muted),
 							},
 						},
 						Children: []core.Node{
@@ -1245,7 +1245,7 @@ func (v *viewer) toolbarPill(cx *core.Scope, top bool) core.Node {
 						},
 					}
 				},
-				Children: []core.Node{ui.Icon(icons.Ellipsis, 16, colors.Text)},
+				Children: []core.Node{iconView(icons.Ellipsis, 16, colors.Text)},
 			},
 			Children: v.overflowMenuItems(cx),
 		},
@@ -1474,7 +1474,7 @@ func (v *viewer) copyFeedback(cx *core.Scope) core.Node {
 			return s
 		},
 		Children: []core.Node{
-			ui.IconOf(func() *core.SVG {
+			iconViewOf(func() *core.SVG {
 				if v.copyNoticeKind.Get().failed() {
 					return icons.Eject()
 				}

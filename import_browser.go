@@ -415,7 +415,7 @@ func (w *importWindow) tile(cx *core.Scope, index func() int) core.Node {
 						When: func() bool { return importThumbPath(item()) != "" },
 						Then: func(cx *core.Scope) core.Node { return w.tileImage(cx, item, dim) },
 						Else: func(cx *core.Scope) core.Node {
-							return ui.Icon(icons.Film, 28, func() core.Color {
+							return iconView(icons.Film, 28, func() core.Color {
 								if dim() {
 									return ui.Alpha(colors.Text(), 0.12)
 								}

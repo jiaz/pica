@@ -153,14 +153,14 @@ func (v *viewer) releaseNotesContent(cx *core.Scope, showHeader bool) core.Node 
 				if active() {
 					return core.Style{
 						Background:   colors.AccentFill(),
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Background:   ui.Alpha(colors.Text(), 0.06),
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.12)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.18)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{

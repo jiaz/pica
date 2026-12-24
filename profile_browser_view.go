@@ -59,11 +59,11 @@ func (v *viewer) profileBrowserPane(cx *core.Scope) core.Node {
 			return core.Style{
 				Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.10)},
 				Active:       &core.Style{Background: core.RGBA(0xffffff, 0.15)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
 		Children: []core.Node{
-			ui.Icon(icons.ChevronLeft, 12, colors.Text),
+			iconView(icons.ChevronLeft, 12, colors.Text),
 			core.Text{
 				ContentFunc: func() string { return locales.InspectorProfile(cx) },
 				MaxLines:    1,
@@ -303,7 +303,7 @@ func (v *viewer) profileRow(cx *core.Scope, l *profileList, name string) core.No
 			}
 			s := core.Style{Background: core.RGBA(0xffffff, 0.11)}
 			if byKeys {
-				ring := ui.FocusRing(cx, -2)
+				ring := ui.FocusRing(-2)
 				s.OutlineWidth, s.OutlineColor, s.OutlineOffset = ring.OutlineWidth, ring.OutlineColor, ring.OutlineOffset
 			}
 			return s
@@ -316,7 +316,7 @@ func (v *viewer) profileRow(cx *core.Scope, l *profileList, name string) core.No
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						TestID:   "profile-check:" + name,
-						Children: []core.Node{ui.Icon(icons.Check, 14, colors.Accent)},
+						Children: []core.Node{iconView(icons.Check, 14, colors.Accent)},
 					}
 				},
 			},

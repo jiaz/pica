@@ -34,7 +34,7 @@ func TestInfoPanelSaysWhatThePhotoSays(t *testing.T) {
 	app.Key("i")
 	app.WaitFor("text:Apple iPhone 15 Pro", time.Second)
 	for _, want := range []string{
-		"IMG_0001.jpg", filepath.Dir(path), "4032 × 3024 (12.2 MP)", "JPG", "Color profile", "Display P3",
+		"IMG_0001.jpg", homeAbbreviated(filepath.Dir(path)), "4032 × 3024 (12.2 MP)", "JPG", "Color profile", "Display P3",
 		"50 mm (75 mm in 35 mm)", "ƒ/1.8", "1/125 s", "200", "−2/3 EV", "Did not fire",
 		"November 20, 2026", "UTC−08:00", "47.6100° N, 122.2000° W",
 	} {

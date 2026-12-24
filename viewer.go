@@ -1518,7 +1518,7 @@ func (v *viewer) message(cx *core.Scope) core.Node {
 						JustifyContent: core.JustifyCenter,
 					}
 				},
-				Children: []core.Node{ui.IconOf(func() *core.SVG {
+				Children: []core.Node{iconViewOf(func() *core.SVG {
 					if v.clipCannotPlay() {
 						return icons.Film()
 					}
