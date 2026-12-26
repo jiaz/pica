@@ -285,10 +285,10 @@ func (v *viewer) rightSidebarToggleButton(cx *core.Scope) core.Node {
 					JustifyContent:   core.JustifyCenter,
 					Hover:            &core.Style{Background: ui.Alpha(colors.Text(), 0.12)},
 					Active:           &core.Style{Background: ui.Alpha(colors.Text(), 0.20)},
-					FocusVisible:     ui.FocusRing(cx, -2),
+					FocusVisible:     ui.FocusRing(-2),
 				})
 			},
-			Children: []core.Node{ui.IconOf(func() *core.SVG {
+			Children: []core.Node{iconViewOf(func() *core.SVG {
 				if v.infoShown.Get() {
 					return icons.PanelRightFill()
 				}
@@ -413,12 +413,12 @@ func (v *viewer) renderInspectorSection(cx *core.Scope, sec inspectorSection) co
 			}
 			return core.Style{Transform: core.Transform{Rotate: deg}}
 		},
-		Children: []core.Node{ui.Icon(icons.ChevronRight, 11, colors.Muted)},
+		Children: []core.Node{iconView(icons.ChevronRight, 11, colors.Muted)},
 	}
 
 	headerChildren := []core.Node{arrow}
 	if sec.icon != nil {
-		headerChildren = append(headerChildren, ui.Icon(sec.icon, 13, colors.Muted))
+		headerChildren = append(headerChildren, iconView(sec.icon, 13, colors.Muted))
 	}
 	headerChildren = append(headerChildren, core.Text{
 		ContentFunc: func() string { return sec.title(cx) },
@@ -451,7 +451,7 @@ func (v *viewer) renderInspectorSection(cx *core.Scope, sec inspectorSection) co
 			return core.Style{
 				Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.06)},
 				Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.11)},
-				FocusVisible: ui.FocusRing(cx, -2),
+				FocusVisible: ui.FocusRing(-2),
 			}
 		},
 		Children: headerChildren,
@@ -588,7 +588,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 						BorderColor:  core.RGBA(0xffffff, 0.12),
 						Hover:        &core.Style{Background: core.RGBA(0xffffff, 0.11)},
 						Active:       &core.Style{Background: core.RGBA(0xffffff, 0.15)},
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				},
 				Children: []core.Node{
@@ -607,7 +607,7 @@ func (v *viewer) basicAdjustmentSectionBody(cx *core.Scope) core.Node {
 						},
 					},
 					// It opens a panel, not a menu.
-					ui.Icon(icons.ChevronRight, 12, colors.Muted),
+					iconView(icons.ChevronRight, 12, colors.Muted),
 				},
 			}
 			return core.View{

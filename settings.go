@@ -300,7 +300,7 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				core.Show{
 					When: active,
 					Then: func(cx *core.Scope) core.Node {
-						return ui.Icon(icons.Check, 11, colors.OnAccent)
+						return iconView(icons.Check, 11, colors.OnAccent)
 					},
 				},
 			},
@@ -413,13 +413,13 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				if active() {
 					return core.Style{
 						Background:   colors.AccentFill(),
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{
@@ -561,13 +561,13 @@ func (v *viewer) settingsContent(cx *core.Scope) core.Node {
 				if active() {
 					return core.Style{
 						Background:   colors.AccentFill(),
-						FocusVisible: ui.FocusRing(cx, -2),
+						FocusVisible: ui.FocusRing(-2),
 					}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{
@@ -697,12 +697,12 @@ func settingsChoice(cx *core.Scope, testID string, options []settingsOption, cur
 			},
 			StyleFunc: func() core.Style {
 				if active() {
-					return core.Style{Background: colors.AccentFill(), FocusVisible: ui.FocusRing(cx, -2)}
+					return core.Style{Background: colors.AccentFill(), FocusVisible: ui.FocusRing(-2)}
 				}
 				return core.Style{
 					Hover:        &core.Style{Background: ui.Alpha(colors.Text(), 0.08)},
 					Active:       &core.Style{Background: ui.Alpha(colors.Text(), 0.14)},
-					FocusVisible: ui.FocusRing(cx, -2),
+					FocusVisible: ui.FocusRing(-2),
 				}
 			},
 			Children: []core.Node{

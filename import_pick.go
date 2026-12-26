@@ -266,7 +266,7 @@ func importLink(cx *core.Scope, testID string, text func() string, enabled func(
 		Disabled:  func() bool { return !enabled() },
 		OnPress:   func(core.PressEvent) { press() },
 		Style:     core.Style{Group: "import-link", Padding: core.Edges{Top: 2, Right: 2, Bottom: 2, Left: 2}, CornerRadius: 4},
-		StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(cx, 2)} },
+		StyleFunc: func() core.Style { return core.Style{FocusVisible: ui.FocusRing(2)} },
 		Children: []core.Node{core.Text{
 			ContentFunc: text,
 			MaxLines:    1,

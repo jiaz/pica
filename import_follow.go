@@ -326,7 +326,7 @@ func (v *viewer) importPill(cx *core.Scope) core.Node {
 						Active: &core.Style{Background: ui.Alpha(colors.Text(), 0.20)},
 					}
 				},
-				Children: []core.Node{ui.Icon(icons.X, 11, colors.Muted)},
+				Children: []core.Node{iconView(icons.X, 11, colors.Muted)},
 			},
 		},
 	}

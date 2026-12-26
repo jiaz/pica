@@ -625,7 +625,7 @@ func (v *viewer) histogramSectionBody(cx *core.Scope) core.Node {
 								JustifyContent: core.JustifyCenter,
 								Hover:          &core.Style{Background: core.RGBA(0xffffff, 0.14)},
 								Active:         &core.Style{Background: core.RGBA(0xffffff, 0.22)},
-								FocusVisible:   ui.FocusRing(cx, -1),
+								FocusVisible:   ui.FocusRing(-1),
 							}
 						},
 						Children: []core.Node{
