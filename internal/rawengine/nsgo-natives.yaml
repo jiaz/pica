@@ -1,25 +1,25 @@
 version: 2
 # Prebuilt libpica_raw shared libraries built by CI
-# (release raw-ffi-b7cb7526ed38). NSGo downloads, caches, verifies SHA-256, signs,
+# (release raw-ffi-8d32a454e186). NSGo downloads, caches, verifies SHA-256, signs,
 # and bundles these automatically on every `nsgo dev`, `nsgo build`, and
 # `nsgo test -target ...` run, failing the build if any library is missing or
 # mismatched.
-# source-hash: b7cb7526ed38
+# source-hash: 8d32a454e186
 libraries:
   macos_arm64:
     - name: libpica_raw.dylib
-      url: https://github.com/jiaz/pica/releases/download/raw-ffi-b7cb7526ed38/libpica_raw-macos-arm64.dylib
-      sha256: "409aca28ce84bf6f903a1da34faa86ef7a32dcd87641b71415c72c0917732f68"
+      url: https://github.com/jiaz/pica/releases/download/raw-ffi-8d32a454e186/libpica_raw-macos-arm64.dylib
+      sha256: "91dbd9292613791113e8b9c255bddb1a04546e9d4b9bf1c82949090189912107"
       licenses: [licenses/RAWmakase-MIT.txt, licenses/Adobe-DNG-SDK.txt]
   windows_x64:
     - name: pica_raw.dll
-      url: https://github.com/jiaz/pica/releases/download/raw-ffi-b7cb7526ed38/pica_raw-windows-x64.dll
-      sha256: "3f754c280fedd8031d424bee720212021e38142cc2d6b0962e9df9e7c7df361e"
+      url: https://github.com/jiaz/pica/releases/download/raw-ffi-8d32a454e186/pica_raw-windows-x64.dll
+      sha256: "3be1d8fe792fd674325b18e766876b8b770ca834e36b9e68f95a3d801c3ac769"
       licenses: [licenses/RAWmakase-MIT.txt, licenses/Adobe-DNG-SDK.txt]
   linux_x64:
     - name: libpica_raw.so
-      url: https://github.com/jiaz/pica/releases/download/raw-ffi-b7cb7526ed38/libpica_raw-linux-x64.so
-      sha256: "c54fcae76106381d04ebafea73113108b1515b93bcf682db8f50852aa9fc141e"
+      url: https://github.com/jiaz/pica/releases/download/raw-ffi-8d32a454e186/libpica_raw-linux-x64.so
+      sha256: "3a1f3982d3140950d984383940802ab3bfb3d59d026f9c067ca274e7d8336faf"
       licenses: [licenses/RAWmakase-MIT.txt, licenses/Adobe-DNG-SDK.txt]
   macos_x64: []
   windows_arm64: []
