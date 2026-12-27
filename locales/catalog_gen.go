@@ -810,28 +810,292 @@ var keyOfText = [numTexts]string{
 	"importStopAndQuit",
 }
 
-// textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("PicaOpen a photoDrop a photo or a folder here.Open…Open Folder…Choose a photoChoose a photo or videoChoose a folder of photosOpen in Default AppOKFileOpen…Open Folder…Import…EditViewActual SizeZoom to FitZoom InZoom OutPhotoRotate LeftRotate RightRAW ProfileLens CorrectionSwitch to RAWShow in FinderShow in ExplorerShow in FolderMove to TrashInspectorSingle PhotoAll PhotosFilmstripShow ClippingKeep Toolbar VisibleGroup RAW + JPEGDefault in PairFull ScreenExit Full ScreenCopyCopy File PathCopy PathCopied File PathCopied Folder PathRAWJPEGHEICHEIFPhotos in this folderNavigation and viewMorePhoto controlsPhoto ActionsSwitch RAW / JPEGFitPlayPauseMuteUnmutePlayback positionHistogramBasic AdjustmentProfileLens CorrectionInfoBlacksShadowsExposureHighlightsWhitesShow Shadow ClippingShow Highlight ClippingAnalyzing…UnavailableRGBEnable Profile CorrectionsAdobe ProfileBuilt-inLensfunLoading lens profile…Lens correction unavailable.No matching lens profile found.Distortion and vignetting correction disabled.Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.Download LensfunDownloading Lensfun…CancelRetryBUILT-INADOBE RAWCAMERA MATCHINGCUSTOMLoading…UnavailableNo profiles for this photoFILENameFolderSizeDimensionsLengthFormatPaired fileRAW profileLens correctionColor profileCAMERACameraLensFocal lengthApertureShutterISOExposureFlashFiredDid not fireTAKENDateLocationGoNext PhotoPrevious PhotoFirst PhotoLast PhotoParent FolderPrevious FolderNext FolderFolders SidebarSettings…Release Notes…Check for Updates…WindowMenuMenu  AltMinimizeMaximizeCloseFoldersParent FolderDevicesEjectImport…DismissPlacesNavigationSibling FoldersSubfoldersBackNo subfoldersPicturesDesktopDownloadsPin to PlacesRemove from PlacesPin Folder…Choose a folder to pin to PlacesDrop to pin to PlacesSettingsWhen Pica opensOpening a photo or folder from Finder or the command line always opens it directly.Last opened folderOpens the empty window if none yetDefault folderPictures folderEmpty windowStart with the Open a photo screenChoose…PicturesChoose a default startup folderToolbarFloating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits between the view switch and the ••• menu.Photo toolbarStep, zoom and rotateFloatingTop BarThumbnail cacheThumbnails are stored locally to speed up browsing large or network folders.Disk usageCalculating…No cached thumbnailsClear CacheMaximum sizeOldest thumbnails are removed above this limitLens profilesLensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.Distortion alignmentMatch Lightroom Classic or the camera's JPEGLightroomCameraLensfun databaseNot installed (~0.5 MB download)DownloadUpdateRemoveDoneRelease NotesAllView on WebDoneImportFROMNo sourceImport fromcardChoose Folder…Choose a Folder to Import FromInclude subfoldersNothing to import fromPut a card in, or choose a folder.Tile sizeRAW+JTOPhotosVideosOrganizeChoose a Folder to Import Photos IntoChoose a Folder to Import Videos IntoWith the photosBy year and dateBy dateIn one folderFolder nameFolder nameNewAllRAWJPEGVideoTick AllUntick AllImportedEverything here is already importedNothing here matches these filtersShow AllNothing to importOPTIONSVerify copiesEject card when doneCancelImportStopStopping…Importing photosless than a minute leftWaitingCopyingCopiedFailed · every copy verified · card ejectedStopped · The import stopped · DoneShow PhotosShow VideosShow Photos and VideosTry AgainFailedConnect it in Finder or choose another folder.Untick some or choose another folder.The copy didn't match the original when it was checked.Pica couldn't read it.It's no longer where it was read.Pica isn't allowed to read it.Pica couldn't write it to its folder.Pica isn't allowed to write to its folder.There was no room left for it.Its card or folder was disconnected.Its folder was disconnected.Pica couldn't copy it.ShowShow the imported photosShow the imported videosShow the imported photos and videosOpen ImportOpen the Import windowAn import is runningKeep ImportingStop and Quit",
-	[]uint16{
-		4, 12, 30, 7, 14, 14, 23, 25, 19, 2, 4, 7, 14, 9, 4, 4,
-		11, 11, 7, 8, 5, 11, 12, 11, 15, 13, 14, 16, 14, 13, 9, 12,
-		10, 9, 13, 20, 16, 15, 11, 16, 4, 14, 9, 16, 18, 3, 4, 4,
-		4, 21, 19, 4, 14, 13, 17, 3, 4, 5, 4, 6, 17, 9, 16, 7,
-		15, 4, 6, 7, 8, 10, 6, 20, 23, 12, 11, 1, 1, 1, 26, 13,
-		8, 7, 23, 28, 31, 46, 97, 16, 22, 6, 5, 8, 9, 15, 6, 10,
-		11, 26, 4, 4, 6, 4, 10, 6, 6, 11, 11, 15, 13, 6, 6, 4,
-		12, 8, 7, 3, 8, 5, 5, 12, 5, 4, 8, 2, 10, 14, 11, 10,
-		13, 15, 11, 15, 11, 16, 20, 6, 4, 9, 8, 8, 5, 7, 13, 7,
-		5, 9, 7, 6, 10, 15, 10, 4, 13, 8, 7, 9, 13, 18, 13, 32,
-		21, 8, 15, 83, 18, 34, 14, 15, 12, 34, 9, 8, 31, 7, 153, 13,
-		21, 8, 7, 15, 76, 10, 14, 20, 11, 12, 46, 13, 216, 20, 44, 9,
-		6, 16, 32, 8, 6, 6, 4, 13, 3, 11, 4, 6, 4, 9, 11, 4,
-		16, 30, 18, 22, 34, 9, 5, 2, 6, 6, 8, 37, 37, 15, 16, 7,
-		13, 11, 11, 3, 3, 3, 4, 5, 8, 10, 8, 35, 34, 8, 17, 7,
-		13, 20, 6, 6, 4, 11, 16, 23, 7, 7, 6, 6, 23, 16, 11, 22,
-		4, 11, 11, 22, 9, 6, 46, 37, 55, 22, 33, 30, 37, 42, 30, 36,
-		28, 22, 4, 24, 24, 35, 11, 22, 20, 14, 13,
-	})
+// textsEn are the messages without arguments in en, one a line.
+var textsEn = i18n.NewTextLines(`
+Pica
+Open a photo
+Drop a photo or a folder here.
+Open…
+Open Folder…
+Choose a photo
+Choose a photo or video
+Choose a folder of photos
+Open in Default App
+OK
+File
+Open…
+Open Folder…
+Import…
+Edit
+View
+Actual Size
+Zoom to Fit
+Zoom In
+Zoom Out
+Photo
+Rotate Left
+Rotate Right
+RAW Profile
+Lens Correction
+Switch to RAW
+Show in Finder
+Show in Explorer
+Show in Folder
+Move to Trash
+Inspector
+Single Photo
+All Photos
+Filmstrip
+Show Clipping
+Keep Toolbar Visible
+Group RAW + JPEG
+Default in Pair
+Full Screen
+Exit Full Screen
+Copy
+Copy File Path
+Copy Path
+Copied File Path
+Copied Folder Path
+RAW
+JPEG
+HEIC
+HEIF
+Photos in this folder
+Navigation and view
+More
+Photo controls
+Photo Actions
+Switch RAW / JPEG
+Fit
+Play
+Pause
+Mute
+Unmute
+Playback position
+Histogram
+Basic Adjustment
+Profile
+Lens Correction
+Info
+Blacks
+Shadows
+Exposure
+Highlights
+Whites
+Show Shadow Clipping
+Show Highlight Clipping
+Analyzing…
+Unavailable
+R
+G
+B
+Enable Profile Corrections
+Adobe Profile
+Built-in
+Lensfun
+Loading lens profile…
+Lens correction unavailable.
+No matching lens profile found.
+Distortion and vignetting correction disabled.
+Download Lensfun (~0.5 MB, CC BY-SA 3.0) as a fallback when no built-in or Adobe profile matches.
+Download Lensfun
+Downloading Lensfun…
+Cancel
+Retry
+BUILT-IN
+ADOBE RAW
+CAMERA MATCHING
+CUSTOM
+Loading…
+Unavailable
+No profiles for this photo
+FILE
+Name
+Folder
+Size
+Dimensions
+Length
+Format
+Paired file
+RAW profile
+Lens correction
+Color profile
+CAMERA
+Camera
+Lens
+Focal length
+Aperture
+Shutter
+ISO
+Exposure
+Flash
+Fired
+Did not fire
+TAKEN
+Date
+Location
+Go
+Next Photo
+Previous Photo
+First Photo
+Last Photo
+Parent Folder
+Previous Folder
+Next Folder
+Folders Sidebar
+Settings…
+Release Notes…
+Check for Updates…
+Window
+Menu
+Menu  Alt
+Minimize
+Maximize
+Close
+Folders
+Parent Folder
+Devices
+Eject
+Import…
+Dismiss
+Places
+Navigation
+Sibling Folders
+Subfolders
+Back
+No subfolders
+Pictures
+Desktop
+Downloads
+Pin to Places
+Remove from Places
+Pin Folder…
+Choose a folder to pin to Places
+Drop to pin to Places
+Settings
+When Pica opens
+Opening a photo or folder from Finder or the command line always opens it directly.
+Last opened folder
+Opens the empty window if none yet
+Default folder
+Pictures folder
+Empty window
+Start with the Open a photo screen
+Choose…
+Pictures
+Choose a default startup folder
+Toolbar
+Floating, the toolbar shows over the bottom of the photo as you move the pointer. In the top bar, it sits between the view switch and the ••• menu.
+Photo toolbar
+Step, zoom and rotate
+Floating
+Top Bar
+Thumbnail cache
+Thumbnails are stored locally to speed up browsing large or network folders.
+Disk usage
+Calculating…
+No cached thumbnails
+Clear Cache
+Maximum size
+Oldest thumbnails are removed above this limit
+Lens profiles
+Lensfun is used only as a fallback when no Adobe or camera built-in lens profile matches (CC BY-SA 3.0). Distortion alignment adjusts Sony E-mount metadata tables between Lightroom Classic and in-camera JPEG framing.
+Distortion alignment
+Match Lightroom Classic or the camera's JPEG
+Lightroom
+Camera
+Lensfun database
+Not installed (~0.5 MB download)
+Download
+Update
+Remove
+Done
+Release Notes
+All
+View on Web
+Done
+Import
+FROM
+No source
+Import from
+card
+Choose Folder…
+Choose a Folder to Import From
+Include subfolders
+Nothing to import from
+Put a card in, or choose a folder.
+Tile size
+RAW+J
+TO
+Photos
+Videos
+Organize
+Choose a Folder to Import Photos Into
+Choose a Folder to Import Videos Into
+With the photos
+By year and date
+By date
+In one folder
+Folder name
+Folder name
+New
+All
+RAW
+JPEG
+Video
+Tick All
+Untick All
+Imported
+Everything here is already imported
+Nothing here matches these filters
+Show All
+Nothing to import
+OPTIONS
+Verify copies
+Eject card when done
+Cancel
+Import
+Stop
+Stopping…
+Importing photos
+less than a minute left
+Waiting
+Copying
+Copied
+Failed
+ · every copy verified
+ · card ejected
+"Stopped · "
+"The import stopped · "
+Done
+Show Photos
+Show Videos
+Show Photos and Videos
+Try Again
+Failed
+Connect it in Finder or choose another folder.
+Untick some or choose another folder.
+The copy didn't match the original when it was checked.
+Pica couldn't read it.
+It's no longer where it was read.
+Pica isn't allowed to read it.
+Pica couldn't write it to its folder.
+Pica isn't allowed to write to its folder.
+There was no room left for it.
+Its card or folder was disconnected.
+Its folder was disconnected.
+Pica couldn't copy it.
+Show
+Show the imported photos
+Show the imported videos
+Show the imported photos and videos
+Open Import
+Open the Import window
+An import is running
+Keep Importing
+Stop and Quit
+`)
 
 // texts returns the messages without arguments in lang, nil for a
 // language the catalog lacks.
