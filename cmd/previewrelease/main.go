@@ -253,7 +253,7 @@ func runNotes(args []string) error {
 	sha := fs.String("sha", "", "git commit SHA")
 	repo := fs.String("repo", "jiaz/pica", "GitHub owner/repo")
 	out := fs.String("out", "", "output Markdown file path")
-	limit := fs.Int("limit", 25, "maximum number of commits to include")
+	limit := fs.Int("limit", 15, "maximum number of non-dependency commits to include")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -273,9 +273,12 @@ func runNotes(args []string) error {
 		baseTag = strings.TrimSpace(string(b))
 	}
 
-	gitArgs := []string{"log", "--first-parent", "-n", strconv.Itoa(*limit), "--format=%H\x1f%s\x1f%b\x1e"}
+	gitArgs := []string{"log", "--first-parent", "--format=%H\x1f%s\x1f%b\x1e"}
 	if baseTag != "" {
 		gitArgs = append(gitArgs, baseTag+"..HEAD")
+	} else {
+		fetchLimit := max(*limit*5, 200)
+		gitArgs = append(gitArgs, "-n", strconv.Itoa(fetchLimit))
 	}
 	rawLog, err := exec.Command("git", gitArgs...).Output()
 	if err != nil {
@@ -331,7 +334,42 @@ func parseGitLog(raw string) []gitCommit {
 	return commits
 }
 
-var mergePRPattern = regexp.MustCompile(`^Merge pull request #(\d+) from `)
+var (
+	mergePRPattern    = regexp.MustCompile(`^Merge pull request #(\d+) from `)
+	depUpgradePattern = regexp.MustCompile(`^chore\((?:build|deps)\):\s+(?:upgrade|update|bump)\s+([a-zA-Z0-9._-]+)\s+to\s+([^\s]+)$`)
+	depPinPattern     = regexp.MustCompile(`^chore\((?:build|deps)\):\s+pin\s+([a-zA-Z0-9._-]+)\s+([^\s]+)$`)
+)
+
+type depUpdate struct {
+	Name  string
+	Verb  string
+	Ref   string
+	Count int
+}
+
+// commitDisplayTitle returns the human-facing title of c (the PR title line
+// for a GitHub merge commit, otherwise its commit subject).
+func commitDisplayTitle(c gitCommit) string {
+	if mergePRPattern.MatchString(c.Subject) {
+		if title := firstNonEmptyLine(c.Body); title != "" {
+			return title
+		}
+	}
+	return c.Subject
+}
+
+// parseDepUpdate recognizes automated single-dependency upgrade and pin
+// commits so they can be collapsed into a concise summary instead of flooding
+// preview release notes. Commits with extra explanation stay in the main list.
+func parseDepUpdate(title string) (depUpdate, bool) {
+	if m := depUpgradePattern.FindStringSubmatch(title); m != nil {
+		return depUpdate{Name: m[1], Verb: "updated to", Ref: m[2], Count: 1}, true
+	}
+	if m := depPinPattern.FindStringSubmatch(title); m != nil {
+		return depUpdate{Name: m[1], Verb: "pinned to", Ref: m[2], Count: 1}, true
+	}
+	return depUpdate{}, false
+}
 
 func formatCommitBullet(c gitCommit) string {
 	short := c.SHA
@@ -350,6 +388,13 @@ func formatCommitBullet(c gitCommit) string {
 		return fmt.Sprintf("- %s (%s)", c.Subject, short)
 	}
 	return fmt.Sprintf("- %s", c.Subject)
+}
+
+func formatDepUpdateBullet(d depUpdate) string {
+	if d.Count > 1 {
+		return fmt.Sprintf("- `%s` %s `%s` (%d updates)", d.Name, d.Verb, d.Ref, d.Count)
+	}
+	return fmt.Sprintf("- `%s` %s `%s`", d.Name, d.Verb, d.Ref)
 }
 
 func firstNonEmptyLine(s string) string {
@@ -393,23 +438,65 @@ func renderPreviewNotes(in previewNotesInput) string {
 		fmt.Fprintf(&b, " on %s", in.BuiltAt.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	b.WriteString(".\n\n")
-	b.WriteString("Installs side by side as **Pica Preview.app** with its own automatic update channel, leaving stable Pica untouched.\n\n")
+	b.WriteString("Installs side by side with stable Pica on its own automatic update channel.\n\n")
+
+	var changes []gitCommit
+	var deps []depUpdate
+	depIndex := make(map[string]int)
+	for _, c := range in.Commits {
+		if dep, ok := parseDepUpdate(commitDisplayTitle(c)); ok {
+			key := strings.ToLower(dep.Name)
+			if idx, exists := depIndex[key]; exists {
+				deps[idx].Count++
+			} else {
+				depIndex[key] = len(deps)
+				deps = append(deps, dep)
+			}
+			continue
+		}
+		changes = append(changes, c)
+	}
 
 	if in.BaseTag != "" {
 		fmt.Fprintf(&b, "### Changes since %s\n\n", in.BaseTag)
 	} else {
 		b.WriteString("### Recent changes\n\n")
 	}
-	if len(in.Commits) == 0 {
+
+	switch {
+	case len(changes) == 0 && len(deps) == 0:
 		b.WriteString("- No new commits since the latest stable release.\n")
-	} else {
-		limit := len(in.Commits)
+	case len(changes) == 0:
+		for _, d := range deps {
+			b.WriteString(formatDepUpdateBullet(d))
+			b.WriteByte('\n')
+		}
+	default:
+		limit := len(changes)
 		if in.MaxItems > 0 && limit > in.MaxItems {
 			limit = in.MaxItems
 		}
-		for _, c := range in.Commits[:limit] {
+		for _, c := range changes[:limit] {
 			b.WriteString(formatCommitBullet(c))
 			b.WriteByte('\n')
+		}
+		if remaining := len(changes) - limit; remaining > 0 {
+			noun := "changes"
+			if remaining == 1 {
+				noun = "change"
+			}
+			if in.Repo != "" && in.BaseTag != "" && in.SHA != "" {
+				fmt.Fprintf(&b, "- …and [%d earlier %s](https://github.com/%s/compare/%s...%s)\n", remaining, noun, in.Repo, in.BaseTag, in.SHA)
+			} else {
+				fmt.Fprintf(&b, "- …and %d earlier %s\n", remaining, noun)
+			}
+		}
+		if len(deps) > 0 {
+			b.WriteString("\n### Dependency updates\n\n")
+			for _, d := range deps {
+				b.WriteString(formatDepUpdateBullet(d))
+				b.WriteByte('\n')
+			}
 		}
 	}
 	return b.String()
