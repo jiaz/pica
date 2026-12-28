@@ -1194,12 +1194,12 @@ dependencies = [
 [[package]]
 name = "rawmakase-cancel"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 
 [[package]]
 name = "rawmakase-core"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "anyhow",
  "rawmakase-cancel",
@@ -1214,7 +1214,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-decode"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1250,7 +1250,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-engine"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1266,7 +1266,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-interop"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "anyhow",
  "brotli-decompressor 6.4.1",
@@ -1280,7 +1280,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-model"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "anyhow",
  "flate2",
@@ -1302,7 +1302,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-raw"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 dependencies = [
  "jxl-oxide",
  "memmap2",
@@ -1317,7 +1317,7 @@ dependencies = [
 [[package]]
 name = "rawmakase-tiff"
 version = "0.1.0"
-source = "git+https://github.com/pch/rawmakase?rev=5cef4e7f0ef21eba69d18cdab208d12b168e50ea#5cef4e7f0ef21eba69d18cdab208d12b168e50ea"
+source = "git+https://github.com/pch/rawmakase?rev=918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7#918ea1a2c3d872a2aeccb52ccb2dd1e33dce2bd7"
 
 [[package]]
 name = "rayon"
