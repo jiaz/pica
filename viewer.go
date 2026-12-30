@@ -198,8 +198,10 @@ type viewer struct {
 	detailsRead           *core.Signal[uint64]
 
 	// sidebarPanel, infoPanel and stripPanel are the folder sidebar, the
-	// inspector and the filmstrip on screen, sliding as they are toggled.
+	// inspector and the filmstrip on screen, sliding as they are toggled;
+	// panelArea is the window's content, whose layout their slides animate.
 	sidebarPanel, infoPanel, stripPanel *panel
+	panelArea                           *core.Ref
 
 	// Lightroom-style Histogram & clipping warning state (histogram.go).
 	histCache          map[histKey]*histEntry
@@ -309,6 +311,7 @@ type viewer struct {
 }
 
 func newViewer(cx *core.Scope) *viewer {
+	panelArea := &core.Ref{}
 	v := &viewer{
 		cx:        cx,
 		folder:    core.NewSignal[*folder.Folder](cx, nil),
@@ -332,9 +335,10 @@ func newViewer(cx *core.Scope) *viewer {
 		pairPrefer:          core.NewPersisted(cx, "view.groupRawJpegPrefer", pairPreferJPEG, core.PersistOptions{}),
 		gridShown:           core.NewSignal(cx, false),
 		gridKept:            core.NewSignal(cx, ""),
-		sidebarPanel:        newPanel(cx),
-		infoPanel:           newPanel(cx),
-		stripPanel:          newPanel(cx),
+		panelArea:           panelArea,
+		sidebarPanel:        newPanel(cx, panelArea),
+		infoPanel:           newPanel(cx, panelArea),
+		stripPanel:          newPanel(cx, panelArea),
 		details:             map[string]details{},
 		detailsRead:         core.NewSignal(cx, uint64(0)),
 		changes:             core.NewSignal(cx, uint64(0)),
@@ -1179,6 +1183,7 @@ func (v *viewer) view() core.Node {
 	v.infoPanel.mark = func() any { return v.current() }
 	v.stripPanel.follow(v.cx, func() bool { return v.stripShown.Get() && !v.gridShown.Get() && v.folder.Get() != nil }, v.stripShown.Get)
 	return core.View{
+		Ref: v.panelArea,
 		StyleFunc: func() core.Style {
 			s := core.Style{FlexGrow: 1}
 			if dedicatedTitleBar(v.cx) {

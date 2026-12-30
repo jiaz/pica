@@ -45,6 +45,7 @@ const (
 // that shows or hides it (the grid taking the stage, the last photo going)
 // does so at once.
 type panel struct {
+	area    *core.Ref // the view whose layout the slide animates
 	mounted *core.Signal[bool]
 	open    *core.Signal[bool]
 	hidden  *core.Signal[bool]
@@ -65,8 +66,10 @@ type panel struct {
 	marked any
 }
 
-func newPanel(cx *core.Scope) *panel {
-	return &panel{mounted: core.NewSignal(cx, false), open: core.NewSignal(cx, false), hidden: core.NewSignal(cx, false)}
+// newPanel makes a panel that slides within area, the view holding it and
+// what it pushes and resizes.
+func newPanel(cx *core.Scope, area *core.Ref) *panel {
+	return &panel{area: area, mounted: core.NewSignal(cx, false), open: core.NewSignal(cx, false), hidden: core.NewSignal(cx, false)}
 }
 
 // built says whether p's content is built: mounted, and not hidden for
@@ -129,7 +132,7 @@ func (p *panel) set(cx *core.Scope, want, animate bool) {
 	case want && core.Untracked(cx, p.kept):
 		// Kept as it was: it shows and slides in the same commit.
 		p.hidden.Set(false)
-		cx.AnimateLayout(panelSlide)
+		p.area.AnimateLayout(panelSlide)
 		p.open.Set(true)
 	case want && (!p.mounted.GetUntracked() || p.hidden.GetUntracked()):
 		// The content mounts, or shows again, in a slot of no size first,
@@ -140,17 +143,17 @@ func (p *panel) set(cx *core.Scope, want, animate bool) {
 		cx.Post(func() {
 			cx.RequestAnimationFrame(func(time.Time) {
 				if p.gen == gen {
-					cx.AnimateLayout(panelSlide)
+					p.area.AnimateLayout(panelSlide)
 					p.open.Set(true)
 				}
 			})
 		})
 	case want:
 		// Reopened while still sliding out.
-		cx.AnimateLayout(panelSlide)
+		p.area.AnimateLayout(panelSlide)
 		p.open.Set(true)
 	default:
-		cx.AnimateLayout(panelSlide)
+		p.area.AnimateLayout(panelSlide)
 		p.open.Set(false)
 		cx.Post(func() {
 			cx.AfterFunc(panelSlideDuration, func() {
