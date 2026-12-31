@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/ebitengine/purego v0.11.3
-	github.com/nsgo-dev/nsgo v0.8.1-nightly.20261230.0.20261230105509-957ea2d33f11
+	github.com/nsgo-dev/nsgo v0.8.1-nightly.20261231.0.20261231115506-9385d3ef1f2b
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.51.0
 )
