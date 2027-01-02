@@ -97,6 +97,84 @@ func TestRenderPreviewNotesFormatsPRMerges(t *testing.T) {
 	}
 }
 
+func TestRenderPreviewNotesCollapsesDependencyUpdates(t *testing.T) {
+	commits := []gitCommit{
+		{SHA: "1111111", Subject: "Merge pull request #220 from jiaz/chore-upgrade-nsgo", Body: "chore(build): upgrade nsgo to bde129474a5b"},
+		{SHA: "2222222", Subject: "chore(build): pin libpica_raw raw-ffi-7ab673d67629"},
+		{SHA: "3333333", Subject: "Merge pull request #219 from jiaz/chore-upgrade-rawmakase", Body: "chore(build): upgrade rawmakase to 918ea1a2"},
+		{SHA: "4444444", Subject: "chore(build): pin libpica_raw raw-ffi-8d32a454e186"},
+		{SHA: "5555555", Subject: "Merge pull request #218 from jiaz/chore-upgrade-nsgo", Body: "chore(build): upgrade nsgo to e439035f90f5"},
+		{SHA: "6666666", Subject: "Merge pull request #207 from jiaz/feat-clip-open-with", Body: "feat(files): offer Pica in Finder's Open With for clips"},
+		{SHA: "7777777", Subject: "Merge pull request #199 from jiaz/chore-drop-nsgo-fork", Body: "chore(build): upgrade nsgo to ac60fb6 and drop the soft fork"},
+		{SHA: "8888888", Subject: "Merge pull request #196 from jiaz/perf-defer-window-title", Body: "perf(viewer): set the window's title a frame after each step"},
+	}
+
+	md := renderPreviewNotes(previewNotesInput{
+		Version:  "0.1.8-preview.574",
+		Build:    "574",
+		SHA:      "1111111abcdef",
+		Repo:     "jiaz/pica",
+		BaseTag:  "v0.1.8",
+		BuiltAt:  time.Date(2026, 12, 28, 17, 7, 0, 0, time.UTC),
+		Commits:  commits,
+		MaxItems: 2,
+	})
+
+	for _, want := range []string{
+		"### Changes since v0.1.8",
+		"- feat(files): offer Pica in Finder's Open With for clips (#207)",
+		"- chore(build): upgrade nsgo to ac60fb6 and drop the soft fork (#199)",
+		"- …and [1 earlier change](https://github.com/jiaz/pica/compare/v0.1.8...1111111abcdef)",
+		"### Dependency updates",
+		"- `nsgo` updated to `bde129474a5b` (2 updates)",
+		"- `libpica_raw` pinned to `raw-ffi-7ab673d67629` (2 updates)",
+		"- `rawmakase` updated to `918ea1a2`",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("notes missing %q:\n%s", want, md)
+		}
+	}
+	for _, unwanted := range []string{
+		"upgrade nsgo to e439035f90f5",
+		"raw-ffi-8d32a454e186",
+		"perf(viewer): set the window's title",
+	} {
+		if strings.Contains(md, unwanted) {
+			t.Errorf("notes unexpectedly contained %q:\n%s", unwanted, md)
+		}
+	}
+}
+
+func TestRenderPreviewNotesOnlyDependencyUpdates(t *testing.T) {
+	commits := []gitCommit{
+		{SHA: "1111111", Subject: "Merge pull request #220 from jiaz/chore-upgrade-nsgo", Body: "chore(build): upgrade nsgo to bde129474a5b"},
+		{SHA: "2222222", Subject: "chore(build): pin libpica_raw raw-ffi-7ab673d67629"},
+	}
+
+	md := renderPreviewNotes(previewNotesInput{
+		Version: "0.1.9-preview.1",
+		Build:   "1",
+		BaseTag: "v0.1.9",
+		Commits: commits,
+	})
+
+	if strings.Contains(md, "No new commits") {
+		t.Errorf("notes falsely reported no new commits:\n%s", md)
+	}
+	if strings.Contains(md, "### Dependency updates") {
+		t.Errorf("expected dependency bullets directly under Changes heading when no other commits exist:\n%s", md)
+	}
+	for _, want := range []string{
+		"### Changes since v0.1.9",
+		"- `nsgo` updated to `bde129474a5b`",
+		"- `libpica_raw` pinned to `raw-ffi-7ab673d67629`",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("notes missing %q:\n%s", want, md)
+		}
+	}
+}
+
 func TestPatchInstallScript(t *testing.T) {
 	sample := `#!/bin/sh
 #   curl -fsSL https://github.com/jiaz/pica/releases/latest/download/install.sh | sh
